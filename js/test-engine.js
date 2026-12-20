@@ -62,6 +62,7 @@ export class TestEngine {
     this.perQuestionTimer = null;
     this.finished = false;
     this.advancing = false;
+    this.autoAdvancedAt = 0;
 
     this.timer = new Countdown(
       this.remainingSec,
@@ -453,7 +454,7 @@ export class TestEngine {
     const prev = $('#btn-prev');
     if (prev) prev.addEventListener('click', () => this.goTo(this.index - 1));
     const next = $('#btn-next');
-    if (next) next.addEventListener('click', () => { if (!this.advancing) this.goTo(this.index + 1); });
+    if (next) next.addEventListener('click', () => { if (!this.advancing && performance.now() - this.autoAdvancedAt > 700) this.goTo(this.index + 1); });
     const finish = $('#btn-finish');
     if (finish) finish.addEventListener('click', () => this.confirmFinish());
     const quit = $('#btn-quit');
@@ -515,6 +516,7 @@ export class TestEngine {
         setTimeout(() => {
           this.advancing = false;
           if (this.finished || this.index !== answeredIndex) return;
+          this.autoAdvancedAt = performance.now();
           if (this.index < this.questions.length - 1) this.goTo(this.index + 1);
           else this.finish(false);
         }, 220);

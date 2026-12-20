@@ -113,8 +113,8 @@ h3{font-size:1.05em;color:var(--navy);margin:1em 0 .4em}
 .stimulus>*{min-width:0;max-width:100%}
 .stimulus svg,.choice figure svg,.matrix-demo svg,.review-item svg{
   max-width:100%;height:auto;display:block;margin:auto}
-.stimulus .big{font-size:2.4em;font-weight:800;letter-spacing:.12em;color:var(--navy);
-  font-variant-numeric:tabular-nums;word-break:break-all}
+.stimulus .big{font-size:clamp(1.3em,6vw,2.4em);font-weight:800;letter-spacing:.12em;color:var(--navy);
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .choices{display:grid;gap:12px;margin:18px 0}
 .choices.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .choices.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
