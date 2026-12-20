@@ -294,3 +294,40 @@ L'architecture prépare ces évolutions sans les simuler.
 - Navigation regroupée à 15 entrées (Éditeur/Statistiques via
   À propos ; Double tâche et Comportement & conditions au menu).
   PWA cache v6, couverture complète vérifiée.
+
+## Étapes 41-46 (2026-12-20)
+
+- **Passation complète (41)** : `passation.js` pur (5 phases, 6
+  configurations, vérification technique, compréhension, complétude)
+  + `views-passation.js` ; moteur : stepper de phases, verrouillage
+  des réponses après validation (`lockAnswers`, indices verrouillés
+  persistés, aucun retour arrière), phase de clôture avec
+  vérification de complétude avant enregistrement définitif,
+  configuration enregistrée dans session et historique.
+- **Rapport expert (42)** : `expert-report.js` pur (12 sections,
+  commentaires à seuils documentés depuis les données observées,
+  filtre de vocabulaire interdit, anciennes entrées = « non
+  enregistré ») + `views-expert-report.js` (détaillé/synthétique,
+  graphique SVG) ; PDF maison aligné (commentaires en conclusion,
+  11 sections conservées).
+- **Laboratoire (43)** : `lab.js` (6 laboratoires sur la banque,
+  défis générés jouables, statistiques) + `views-lab.js` ; moteur en
+  mode entraînement, historique `labHistory` séparé (sauvegarde
+  incluse), jamais dans l'indice ni le profil.
+- **Non verbal (44)** : `nonverbal.js` (critères d'éligibilité
+  documentés, 151/417 définitions éligibles, exemples non notés par
+  type intercalés, consignes courtes auto-suffisantes, rotations
+  générées à unicité vérifiée) + `views-nonverbal.js` ;
+  `kind/source:'nonverbal'`, exclu des agrégats généraux, rapport
+  spécifique, avertissement culture/scolarité explicite.
+- **Ergonomie (45)** : `ergonomics.js` pur (5 dispositions, priorité
+  documentée, `LAYOUT_VERSION` dans l'instantané de comparabilité,
+  changements signalés dans À propos), CSS responsive sans
+  suppression de règles, prévisualisation éditeur avant publication
+  (téléphone/ordinateur).
+- **Validation (46)** : `tools/verify.mjs` étendu (situations
+  limites simulées : rechargement, hors ligne, interruption,
+  réponse manquante, question mal configurée, temps écoulé, données
+  corrompues, banque vide, évaluations successives, GitHub Pages) et
+  `VALIDATION.md`. Navigation regroupée à 15 entrées. PWA cache v7,
+  couverture 71/71 vérifiée par l'audit.

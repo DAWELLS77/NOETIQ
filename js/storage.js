@@ -27,6 +27,7 @@ export const DATA_KEYS = [
   'profile', 'settings', 'history', 'session', 'questionUsage',
   'trainingHistory', 'trainingState', 'examinerSessions', 'normTable',
   'customQuestions', // étape 26 : questions personnalisées (éditeur)
+  'labHistory', // étape 43 : laboratoire cognitif, séparé des évaluations
   'schemaVersion',
 ];
 const memoryFallback = new Map();
@@ -222,6 +223,7 @@ function cleanDetail(d) {
     ...(typeof d.deferredPhase === 'string' ? { deferredPhase: d.deferredPhase.slice(0, 50) } : {}),
     ...(typeof d.deferredGroup === 'string' ? { deferredGroup: d.deferredGroup.slice(0, 100) } : {}),
     ...(typeof d.questionVersion === 'string' ? { questionVersion: d.questionVersion.slice(0, 50) } : {}),
+    ...(typeof d.nonverbalType === 'string' ? { nonverbalType: d.nonverbalType.slice(0, 50) } : {}),
     ...(['number','string'].includes(typeof d.previousRuleAnswer)
       ? { previousRuleAnswer: typeof d.previousRuleAnswer === 'string' ? d.previousRuleAnswer.slice(0, 200) : d.previousRuleAnswer } : {}),
     ...(typeof d.isTarget === 'boolean' ? { isTarget: d.isTarget } : {}),
@@ -315,6 +317,17 @@ export function cleanHistoryEntry(entry) {
   if (entry.source === 'examiner') out.source = 'examiner';
   // Étape 37 : entrée double tâche expérimentale, rapport séparé borné.
   if (entry.source === 'dual-task') out.source = 'dual-task';
+  // Étape 44 : parcours non verbal analysé séparément.
+  if (entry.source === 'nonverbal') out.source = 'nonverbal';
+  if (isPlainObject(entry.nonverbal)) out.nonverbal = cleanPlainData(entry.nonverbal);
+  // Étape 41 : configuration de passation complète (verrouillage inclus).
+  if (isPlainObject(entry.passation)) out.passation = cleanPlainData(entry.passation);
+  if (entry.lockAnswers === true) out.lockAnswers = true;
+  // Étape 43 : champs laboratoire (historique séparé).
+  for (const k of ['labId','challengeId','level']) {
+    if (typeof entry[k] === 'string') out[k] = entry[k].slice(0, 100);
+  }
+  if (['libre','chronometre'].includes(entry.labMode)) out.labMode = entry.labMode;
   if (entry.experimental === true) out.experimental = true;
   if (isPlainObject(entry.dualTask)) {
     const dt = cleanPlainData(entry.dualTask);
@@ -463,9 +476,12 @@ export function cleanSession(raw) {
       ? raw.sectionStarts.filter(isPlainObject).slice(0, 50).map((s) => ({
         index: cleanInt(s.index, { min: 0, fallback: 0 }),
         domain: cleanString(s.domain, 50),
+        family: cleanString(s.family, 50),
+        label: cleanString(s.label, 100),
       }))
       : [],
     practiceCount: cleanInt(raw.practiceCount, { min: 0, fallback: 0 }),
+    practiceAtStart: raw.practiceAtStart !== false,
     evaluation: isPlainObject(raw.evaluation) ? {
       id: cleanString(raw.evaluation.id, 100),
       name: cleanString(raw.evaluation.name, 200),
@@ -488,6 +504,12 @@ export function cleanSession(raw) {
     behaviorState: isPlainObject(raw.behaviorState)
       ? cleanBehaviorState(raw.behaviorState, questions.length) : null,
     sessionJournal: cleanJournal(raw.sessionJournal),
+    // Étapes 41/44 : passation complète / non verbal, reprise fidèle.
+    passation: isPlainObject(raw.passation) ? cleanPlainData(raw.passation) : null,
+    lockAnswers: raw.lockAnswers === true,
+    lockedIndices: Array.isArray(raw.lockedIndices)
+      ? raw.lockedIndices.map((v) => cleanInt(v, { min: 0 })).filter((v) => v !== null).slice(0, 500)
+      : [],
   };
 }
 
@@ -560,6 +582,20 @@ export function loadTrainingState() {
 
 export function saveTrainingState(state) {
   return save('trainingState', isPlainObject(state) ? cleanPlainData(state) : state);
+}
+
+/* ---------- Étape 43 : laboratoire cognitif, STRICTEMENT séparé ----------
+   Clé propre : jamais mélangé à l'historique d'évaluations, jamais
+   dans l'indice expérimental ni le profil. */
+export function loadLabHistory() {
+  return cleanHistoryList(load('labHistory', []), 300);
+}
+export function addLabEntry(entry) {
+  const h = loadLabHistory();
+  const clean = cleanHistoryEntry(entry);
+  if (clean) h.unshift(clean);
+  save('labHistory', h.slice(0, 300));
+  return h;
 }
 
 /* ---------- Étape 20 : sessions examinateur ---------- */
@@ -641,6 +677,7 @@ export function exportAllData() {
       trainingHistory: loadTrainingHistory(),
       trainingState: loadTrainingState(),
       examinerSessions: loadExaminerSessions(),
+      labHistory: loadLabHistory(),
       normTable: isPlainObject(normTable) ? cleanPlainData(normTable) : null,
     },
   };
@@ -684,6 +721,7 @@ export function validateBackup(raw) {
   const rawHistory = section('history', 'array');
   const rawTraining = section('trainingHistory', 'array');
   const rawExaminer = section('examinerSessions', 'array');
+  const rawLab = section('labHistory', 'array');
   const data = {
     profile: section('profile', 'object') ? cleanProfile(src.profile) : null,
     settings: section('settings', 'object') ? cleanPlainData(src.settings) : null,
@@ -696,6 +734,7 @@ export function validateBackup(raw) {
       ? cleanPlainData(src.trainingState) : null,
     examinerSessions: rawExaminer
       ? rawExaminer.map(cleanExaminerSession).filter(Boolean).slice(0, 200) : null,
+    labHistory: rawLab ? cleanHistoryList(rawLab, 300) : null,
     normTable: section('normTable', 'object') ? cleanPlainData(src.normTable) : null,
   };
   if (src.session && !data.session) {
@@ -711,6 +750,7 @@ export function validateBackup(raw) {
     history: data.history ? data.history.length : 0,
     trainingHistory: data.trainingHistory ? data.trainingHistory.length : 0,
     examinerSessions: data.examinerSessions ? data.examinerSessions.length : 0,
+    labHistory: data.labHistory ? data.labHistory.length : 0,
     hasProfile: Boolean(data.profile),
     hasSettings: Boolean(data.settings),
     hasSession: Boolean(data.session),
@@ -750,6 +790,7 @@ export function importBackup(raw) {
     ['trainingHistory', data.trainingHistory],
     ['trainingState', data.trainingState],
     ['examinerSessions', data.examinerSessions],
+    ['labHistory', data.labHistory],
   ];
   for (const [key, value] of writes) {
     const done = value === null ? (remove(key), true) : save(key, value);

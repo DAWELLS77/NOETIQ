@@ -511,7 +511,7 @@ export function viewTracking(container, { navigate } = {}) {
   const child = profile.mode === 'child';
   const history = loadHistory();
   const evaluations = history.filter(
-    (e) => e && typeof e === 'object' && e.kind !== 'training' && e.kind !== 'dual-task',
+    (e) => e && typeof e === 'object' && e.kind !== 'training' && e.kind !== 'dual-task' && e.kind !== 'nonverbal',
   );
 
   const versionLabel = safeCall(() => scoringVersionLabel(), '');

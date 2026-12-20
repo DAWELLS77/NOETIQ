@@ -368,6 +368,8 @@ export function instantiate(question) {
 export function performanceByDomain(history = []) {
   const out = {};
   for (const entry of history) {
+    // Étape 44 : non verbal analysé séparément, hors sélection adaptative générale.
+    if (entry.kind === 'nonverbal' || entry.kind === 'dual-task') continue;
     for (const d of entry.profile || []) {
       if (!d.total) continue;
       out[d.id] = out[d.id] || { correct: 0, total: 0 };

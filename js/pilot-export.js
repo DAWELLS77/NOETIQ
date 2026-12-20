@@ -168,7 +168,7 @@ export function buildPilotExport({
     );
   }
   const sessions = (Array.isArray(history) ? history : [])
-    .filter((entry) => includeTraining || !isPlainObject(entry) || entry.kind !== 'training' && entry.kind !== 'dual-task')
+    .filter((entry) => includeTraining || !isPlainObject(entry) || entry.kind !== 'training' && entry.kind !== 'dual-task' && entry.kind !== 'nonverbal')
     .map(anonymizeSession)
     .filter(Boolean);
   const ageBracket = isPlainObject(profile) && KNOWN_AGE_BRACKETS.has(profile.ageBracket)

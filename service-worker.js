@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v6'; // étapes 36-40 : spatial expert, double tâche, comportement
+const CACHE_VERSION = 'v7'; // étapes 41-46 : passation, rapport expert, laboratoire, non verbal, ergonomie
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
@@ -100,6 +100,15 @@ const APP_SHELL = [
   './js/session-conditions.js',
   './js/fatigue.js',
   './js/views-behavior.js',
+  './js/passation.js',
+  './js/views-passation.js',
+  './js/expert-report.js',
+  './js/views-expert-report.js',
+  './js/lab.js',
+  './js/views-lab.js',
+  './js/nonverbal.js',
+  './js/views-nonverbal.js',
+  './js/ergonomics.js',
 ];
 
 /* URL absolues (résolues par rapport au scope du SW) des fichiers du

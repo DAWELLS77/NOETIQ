@@ -13,6 +13,7 @@
 import { esc, toast } from './ui.js';
 import { FAMILIES, LEVELS } from './config.js';
 import { DOMAINS } from './scoring.js';
+import { layoutClass, layoutForQuestion, QUESTION_LAYOUTS } from './ergonomics.js';
 import {
   MAX_CUSTOM_QUESTIONS, MAX_IMAGE_BYTES, MAX_SVG_BYTES, MAX_IMPORT_BYTES,
   sanitizeSvg, validateCustomQuestion, newCustomId,
@@ -161,7 +162,9 @@ export function viewEditor(container, ctx = {}) {
       : q.type === 'numeric'
         ? `${Number.isFinite(q.answer) ? q.answer : '—'}${q.unit ? ` ${q.unit}` : ''}`
         : (q.accepted.join(' / ') || '—');
+    const layout = QUESTION_LAYOUTS.find((l) => l.id === layoutForQuestion(q));
     return `
+    <section class="${esc(layoutClass(q))}">
       <p class="question-prompt">${esc(q.prompt || 'Énoncé de la question…')}</p>
       ${mediaImgHTML(q.media, 'Illustration de la question')}
       ${answerZone}
@@ -170,7 +173,35 @@ export function viewEditor(container, ctx = {}) {
         bonne réponse : ${esc(correct)}<br>
         Explication : ${esc(q.explanation || '—')}<br>
         ${esc(domainName(q.domain))} · ${esc(familyName(q.family))} · ${esc(q.level)} ·
-        ${esc(String(q.recommendedSec || '—'))} s recommandées</p>`;
+        ${esc(String(q.recommendedSec || '—'))} s recommandées ·
+        disposition d’épreuve : ${esc(layout ? layout.name : 'Textuelle')}</p>
+    </section>`;
+  }
+
+  // Étape 45 : prévisualisation avant publication, en double largeur
+  // simulée (téléphone ≈ 360 px et ordinateur pleine largeur), avec
+  // la disposition ergonomique réelle de la question. Rien n'est
+  // enregistré ni publié tant que le bouton d'enregistrement n'a pas
+  // été utilisé : l'aperçu ne fait que relire le brouillon.
+  function previewSectionHTML() {
+    return `
+      <div class="notice" style="margin:0 0 14px">
+        <strong>Prévisualisation avant publication —</strong>
+        voici comment la question s’affichera pendant un test, en
+        largeur téléphone simulée et en pleine largeur (ordinateur).
+        <strong>Rien n’est publié ni enregistré</strong> tant que tu
+        n’as pas cliqué sur le bouton d’enregistrement ci-dessous.
+      </div>
+      <div class="editor-preview-grid">
+        <figure class="editor-preview-frame editor-preview-phone">
+          <figcaption>Téléphone (largeur simulée ≈ 360 px)</figcaption>
+          <div class="editor-preview-screen">${previewHTML()}</div>
+        </figure>
+        <figure class="editor-preview-frame editor-preview-desktop">
+          <figcaption>Ordinateur / tablette (pleine largeur)</figcaption>
+          <div class="editor-preview-screen" aria-hidden="true">${previewHTML()}</div>
+        </figure>
+      </div>`;
   }
 
   function errorListHTML(title, messages) {
@@ -273,8 +304,8 @@ export function viewEditor(container, ctx = {}) {
         </div>
       </fieldset>
 
-      <h3>Aperçu fidèle (comme pendant un test)</h3>
-      <div class="card" id="ed-preview" style="background:var(--surface-soft)">${previewHTML()}</div>
+      <h3>Prévisualisation avant publication (aperçu fidèle, comme pendant un test)</h3>
+      <div class="card" id="ed-preview" style="background:var(--surface-soft)">${previewSectionHTML()}</div>
 
       <p style="${ROW_STYLE};margin-top:16px">
         <button type="button" class="btn" id="ed-save">
@@ -367,7 +398,7 @@ export function viewEditor(container, ctx = {}) {
   function refreshPreview() {
     readForm();
     const el = $('#ed-preview');
-    if (el) el.innerHTML = previewHTML();
+    if (el) el.innerHTML = previewSectionHTML();
   }
 
   function applySvgText(text) {

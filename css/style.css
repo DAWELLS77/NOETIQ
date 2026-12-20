@@ -390,3 +390,307 @@ textarea:focus{border-color:var(--blue);outline:none}
 
 /* Étapes 34-35 : stimuli multilignes attention/mémoire. */
 .question-prompt{white-space:pre-line}
+
+/* ============================================================
+   Étape 45 : ergonomie des épreuves (ergonomie-v2-2026-12-20)
+   Ajouts uniquement : aucune règle existante n'est supprimée.
+   Le coordinateur pose layoutClass(q) (js/ergonomics.js) sur la
+   section de la question, ex. <section class="card layout-matrices">.
+   Toutes les couleurs passent par les variables de thème : clair,
+   sombre, contraste élevé et mode enfant restent cohérents.
+   ============================================================ */
+
+/* --- Base commune aux 5 dispositions --- */
+.layout-textuelle,.layout-matrices,.layout-spatiale,
+.layout-memoire,.layout-chronometree{
+  min-width:0;overflow-wrap:break-word;
+}
+.layout-textuelle .question-prompt,.layout-matrices .question-prompt,
+.layout-spatiale .question-prompt,.layout-memoire .question-prompt,
+.layout-chronometree .question-prompt{
+  line-height:1.6;margin:.2em 0 .6em;
+}
+.layout-textuelle .stimulus,.layout-matrices .stimulus,
+.layout-spatiale .stimulus,.layout-memoire .stimulus,
+.layout-chronometree .stimulus{
+  margin-left:auto;margin-right:auto;text-align:center;max-width:100%;
+}
+/* Figures grandes mais toujours contenues dans l'écran. */
+.layout-textuelle .stimulus svg,.layout-matrices .stimulus svg,
+.layout-spatiale .stimulus svg,.layout-memoire .stimulus svg,
+.layout-chronometree .stimulus svg,
+.layout-textuelle .stimulus img,.layout-matrices .stimulus img,
+.layout-spatiale .stimulus img,.layout-memoire .stimulus img,
+.layout-chronometree .stimulus img{
+  max-width:100%;height:auto;display:block;margin:auto;
+}
+.layout-matrices .choice figure svg,.layout-spatiale .choice figure svg,
+.layout-chronometree .choice figure svg,.layout-memoire .choice figure svg,
+.layout-textuelle .choice figure svg{
+  max-width:100%;height:auto;display:block;margin:auto;
+}
+/* Zones tactiles : réponses ≥ 52 px de haut dans toutes les dispositions. */
+.layout-textuelle .choice,.layout-matrices .choice,.layout-spatiale .choice,
+.layout-memoire .choice,.layout-chronometree .choice{
+  min-height:52px;padding:14px;line-height:1.5;
+}
+.layout-textuelle .btn,.layout-matrices .btn,.layout-spatiale .btn,
+.layout-memoire .btn,.layout-chronometree .btn{min-height:52px}
+.layout-textuelle input[type=text],.layout-textuelle input[type=number],
+.layout-memoire input[type=text],.layout-memoire input[type=number],
+.layout-chronometree input[type=text],.layout-chronometree input[type=number]{
+  min-height:56px;font-size:1.1em;
+}
+
+/* --- Textuelle : colonne de lecture confortable --- */
+.layout-textuelle .question-prompt{max-width:68ch}
+.layout-textuelle .choices{max-width:760px}
+.layout-textuelle .stimulus{max-width:760px}
+.layout-textuelle .quote-box{max-width:68ch;line-height:1.65}
+
+/* --- Matrices : grande grille centrée, choix figurés en grille --- */
+.layout-matrices .stimulus{max-width:min(100%,560px);padding:16px}
+.layout-matrices .stimulus svg{width:min(100%,480px)}
+.layout-matrices .choices.cols-2,.layout-matrices .choices.cols-3{
+  max-width:720px;margin-left:auto;margin-right:auto;
+}
+.layout-matrices .choice{justify-content:center;text-align:center}
+.layout-matrices .choice figure{flex:1}
+.layout-matrices .choice figure svg{width:min(100%,190px)}
+.layout-matrices .matrix-choices .choice{min-height:64px}
+
+/* --- Spatiale : figure d'orientation bien visible --- */
+.layout-spatiale .stimulus{max-width:min(100%,540px);padding:16px}
+.layout-spatiale .stimulus svg{width:min(100%,440px)}
+.layout-spatiale .choices.cols-2,.layout-spatiale .choices.cols-3{
+  max-width:760px;margin-left:auto;margin-right:auto;
+}
+.layout-spatiale .choice{justify-content:center;text-align:center}
+.layout-spatiale .choice figure svg{width:min(100%,200px)}
+
+/* --- Mémoire : stimulus éphémère très lisible, rappel tactile --- */
+.layout-memoire .stimulus{max-width:min(100%,640px);padding:26px 18px}
+.layout-memoire .stimulus .big{
+  font-size:clamp(1.6em,8vw,3em);line-height:1.45;text-align:center;
+}
+.layout-memoire .pos-grid{max-width:100%}
+.layout-memoire .pos-cell{
+  min-width:52px;min-height:52px;touch-action:manipulation;
+}
+.layout-memoire .choices{max-width:720px;margin-left:auto;margin-right:auto}
+.layout-memoire label.field{max-width:560px;margin-left:auto;margin-right:auto}
+
+/* --- Chronométrée : rien ne bouge pendant la mesure ---
+   Animations et transitions supprimées dans la disposition (le
+   focus clavier, qui n'est pas une animation, reste renforcé
+   ci-dessous). L'animation d'entrée du conteneur est aussi coupée
+   quand il contient une question chronométrée. */
+.layout-chronometree *,.layout-chronometree *::before,
+.layout-chronometree *::after{
+  animation:none!important;transition:none!important;
+}
+.container:has(.layout-chronometree){animation:none}
+.layout-chronometree .stimulus{max-width:min(100%,640px)}
+.layout-chronometree .stimulus svg{width:min(100%,420px)}
+.layout-chronometree .question-prompt{font-size:1.2em}
+.layout-chronometree .choice{touch-action:manipulation}
+.layout-chronometree .timer{font-size:1.1em}
+
+/* --- Focus clavier renforcé (toutes dispositions) --- */
+.layout-textuelle :focus-visible,.layout-matrices :focus-visible,
+.layout-spatiale :focus-visible,.layout-memoire :focus-visible,
+.layout-chronometree :focus-visible{
+  outline:4px solid var(--blue);outline-offset:3px;
+}
+.layout-textuelle .choice:focus-visible,.layout-matrices .choice:focus-visible,
+.layout-spatiale .choice:focus-visible,.layout-memoire .choice:focus-visible,
+.layout-chronometree .choice:focus-visible{
+  border-color:var(--blue);background:var(--blue-soft);
+}
+body.high-contrast .layout-textuelle :focus-visible,
+body.high-contrast .layout-matrices :focus-visible,
+body.high-contrast .layout-spatiale :focus-visible,
+body.high-contrast .layout-memoire :focus-visible,
+body.high-contrast .layout-chronometree :focus-visible{
+  outline-width:5px;
+}
+
+/* --- Progression et chronomètre lisibles --- */
+.progress{height:12px;border:1px solid var(--line)}
+.progress>div{min-width:0}
+.test-head .timer{font-variant-numeric:tabular-nums;white-space:nowrap}
+.dots .dot{touch-action:manipulation}
+@media(max-width:560px){
+  .dots{gap:5px}
+  .dots .dot{width:44px;height:44px;min-width:44px}
+}
+
+/* --- Étape 41 : stepper de phases (phase-stepper) ---
+   Balisage attendu (flexible) : <ol class="phase-stepper">
+   <li class="phase-step done|current|todo" aria-current="step">…
+   Les alias .is-done/.is-current/.active sont aussi acceptés. */
+.phase-stepper{
+  display:flex;flex-wrap:wrap;gap:8px;list-style:none;
+  margin:16px 0;padding:0;counter-reset:phase-step;
+}
+.phase-stepper>li,.phase-stepper .phase-step{
+  flex:1 1 120px;min-width:0;display:flex;align-items:center;gap:10px;
+  padding:10px 14px;min-height:52px;border:2px solid var(--line);
+  border-radius:var(--radius);background:var(--surface-soft);
+  color:var(--muted);font-weight:700;line-height:1.35;
+}
+.phase-stepper .phase-step-num,.phase-stepper .step-num{
+  flex:none;width:32px;height:32px;border-radius:50%;
+  display:grid;place-items:center;border:2px solid var(--line);
+  background:var(--card);color:var(--muted);font-weight:800;
+}
+.phase-stepper .phase-step.done,.phase-stepper .phase-step.is-done,
+.phase-stepper>li.done,.phase-stepper>li.is-done{
+  color:var(--ok);border-color:var(--ok);background:var(--ok-bg);
+}
+.phase-stepper .phase-step.done .phase-step-num,
+.phase-stepper .phase-step.is-done .phase-step-num,
+.phase-stepper>li.done .step-num,.phase-stepper>li.is-done .step-num{
+  border-color:var(--ok);background:var(--ok-bg);color:var(--ok);
+}
+.phase-stepper .phase-step.current,.phase-stepper .phase-step.is-current,
+.phase-stepper .phase-step.active,.phase-stepper>li.current,
+.phase-stepper>li.is-current,.phase-stepper>li.active,
+.phase-stepper [aria-current="step"]{
+  color:var(--navy);border-color:var(--blue);background:var(--blue-soft);
+  box-shadow:var(--shadow);
+}
+.phase-stepper .phase-step.current .phase-step-num,
+.phase-stepper .phase-step.is-current .phase-step-num,
+.phase-stepper .phase-step.active .phase-step-num{
+  border-color:var(--blue);background:var(--blue);color:#fff;
+}
+html[data-theme="dark"] .phase-stepper .phase-step.current .phase-step-num,
+html[data-theme="dark"] .phase-stepper .phase-step.is-current .phase-step-num,
+html[data-theme="dark"] .phase-stepper .phase-step.active .phase-step-num{
+  color:#0b1526;
+}
+.phase-stepper .phase-step small,.phase-stepper>li small{
+  display:block;font-weight:400;color:var(--muted);
+}
+
+/* --- Laboratoire / ateliers (lab-grid, lab-card) --- */
+.lab-grid{
+  display:grid;gap:16px;margin:16px 0;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));
+}
+.lab-card{
+  display:flex;flex-direction:column;gap:10px;min-width:0;
+  background:var(--card);border:1px solid var(--line);
+  border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);
+}
+.lab-card h2,.lab-card h3{margin-top:0}
+.lab-card p{margin:0;color:var(--muted)}
+.lab-card .btn{margin-top:auto;align-self:flex-start}
+.lab-card svg,.lab-card img{max-width:100%;height:auto;display:block;margin:auto}
+body.child-mode .lab-card{border-width:2px}
+body.high-contrast .lab-card,body.high-contrast .phase-stepper>li{
+  border-width:2px;
+}
+
+/* --- Rapport expert (expert-report) : sections et barres --- */
+.expert-report{display:grid;gap:16px;min-width:0}
+.expert-report>section,.expert-report .expert-section,
+.expert-report .report-section{
+  background:var(--card);border:1px solid var(--line);
+  border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);
+  min-width:0;overflow-wrap:break-word;
+}
+.expert-report h2,.expert-report h3{margin-top:0}
+.expert-report .table-wrap{max-width:100%}
+.expert-bar,.expert-report .bar-row{
+  display:grid;grid-template-columns:minmax(110px,1fr) 2fr auto;
+  gap:10px;align-items:center;margin:10px 0;min-height:32px;
+}
+.expert-bar .bar-label,.expert-report .bar-label{font-weight:700;color:var(--navy)}
+.expert-bar .bar-track,.expert-report .bar-track,
+.expert-report .expert-bar-track{
+  height:16px;background:var(--line);border-radius:999px;overflow:hidden;
+  border:1px solid var(--line);min-width:0;
+}
+.expert-bar .bar-fill,.expert-report .bar-fill,
+.expert-report .expert-bar-fill{
+  height:100%;background:var(--blue);border-radius:999px;
+  max-width:100%;transition:width .4s ease;
+}
+.expert-bar .bar-fill.ok,.expert-report .bar-fill.ok{background:var(--ok)}
+.expert-bar .bar-fill.warn,.expert-report .bar-fill.warn{background:var(--warn)}
+.expert-bar .bar-fill.bad,.expert-report .bar-fill.bad{background:var(--bad)}
+.expert-bar .bar-value,.expert-report .bar-value{
+  font-variant-numeric:tabular-nums;font-weight:800;color:var(--navy);
+  white-space:nowrap;
+}
+@media(max-width:560px){
+  .expert-bar,.expert-report .bar-row{
+    grid-template-columns:1fr auto;
+  }
+  .expert-bar .bar-track,.expert-report .bar-track{
+    grid-column:1/-1;order:3;
+  }
+}
+@media print{
+  .expert-report>section,.expert-report .expert-section,
+  .lab-card{box-shadow:none;break-inside:avoid}
+  .expert-bar .bar-fill,.expert-report .bar-fill{transition:none}
+}
+
+/* --- Prévisualisation éditeur (étape 45) : téléphone + ordinateur --- */
+.editor-preview-grid{
+  display:grid;gap:18px;align-items:start;
+}
+@media(min-width:900px){
+  .editor-preview-grid{grid-template-columns:360px minmax(0,1fr)}
+}
+.editor-preview-frame{margin:0;min-width:0}
+.editor-preview-frame figcaption{
+  font-weight:700;color:var(--navy);margin-bottom:8px;
+}
+.editor-preview-screen{
+  border:2px solid var(--line);border-radius:var(--radius);
+  background:var(--card);padding:16px;min-width:0;overflow:hidden;
+}
+.editor-preview-phone{max-width:360px;width:100%;margin:0 auto}
+.editor-preview-phone .editor-preview-screen{border-radius:20px}
+.editor-preview-desktop{max-width:100%}
+@media(min-width:900px){.editor-preview-phone{margin:0}}
+
+/* --- Responsive : téléphone / tablette / ordinateur --- */
+@media(max-width:560px){
+  .container{padding:18px 12px 36px}
+  .card{padding:16px}
+  .layout-matrices .stimulus,.layout-spatiale .stimulus{padding:10px}
+  .layout-matrices .stimulus svg{width:min(100%,92vw)}
+  .layout-spatiale .stimulus svg{width:min(100%,92vw)}
+  /* Choix figurés : 2 colonnes maximum sur téléphone (lisibilité),
+     choix textuels pleine largeur. */
+  .layout-matrices .choices.cols-3,.layout-spatiale .choices.cols-3,
+  .layout-chronometree .choices.cols-3{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .layout-textuelle .choices.cols-2,.layout-textuelle .choices.cols-3{
+    grid-template-columns:minmax(0,1fr);
+  }
+  .layout-matrices .choice,.layout-spatiale .choice{padding:10px 8px}
+  .layout-memoire .stimulus{padding:20px 12px}
+  .phase-stepper>li,.phase-stepper .phase-step{flex-basis:100%}
+  .test-nav .btn{flex:1 1 auto}
+}
+@media(min-width:561px) and (max-width:900px){
+  .layout-matrices .stimulus svg{width:min(100%,440px)}
+  .layout-spatiale .stimulus svg{width:min(100%,400px)}
+  .lab-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:901px){
+  .layout-textuelle .question-prompt{font-size:1.2em}
+  .layout-matrices .choice figure svg{width:min(100%,210px)}
+  .layout-spatiale .choice figure svg{width:min(100%,220px)}
+  .lab-grid{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+}
+@media(prefers-reduced-motion:reduce){
+  .expert-bar .bar-fill,.expert-report .bar-fill{transition:none}
+}

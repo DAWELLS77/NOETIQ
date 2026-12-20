@@ -19,6 +19,8 @@ import { formatDuration } from './timer.js';
 import {
   scoringVersionLabel, calibrationStatus, importNormTable, clearNormTable,
 } from './psychometrics.js';
+import { nonverbalReportHTML } from './nonverbal.js';
+import { ERGONOMY_CHANGES } from './ergonomics.js';
 
 function modeSelector(profile) {
   return `<div class="card" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between">
@@ -234,6 +236,12 @@ export function viewTests(container, { navigate, startTest }) {
     </p>
   </div>` : ''}
   ${difficultySelector(profile)}
+  <h2>Passation complète, laboratoire, non verbal (étapes 41-44)</h2>
+  <div class="grid grid-3">
+    <div class="card"><h3>Passation complète</h3><p class="muted">Expérience structurée en 5 phases : accueil et vérification technique, familiarisation, évaluation, clôture, rapport expert. Verrouillage des réponses au choix.</p><p><a class="btn" href="#/passation">Configurer la passation</a></p></div>
+    <div class="card"><h3>Laboratoire cognitif</h3><p class="muted">Six laboratoires d’exploration (logique, mémoire, perception, spatial, vitesse, numérique) et défis spéciaux. Séparé des évaluations, aucun score d’évaluation n’en est issu.</p><p><a class="btn" href="#/laboratoire">Entrer au laboratoire</a></p></div>
+    <div class="card"><h3>Raisonnement non verbal</h3><p class="muted">Figures, matrices et transformations, consignes très courtes et démonstrations visuelles. Analysé séparément ; pas une mesure culturellement neutre.</p><p><a class="btn" href="#/non-verbal">Découvrir le parcours</a></p></div>
+  </div>
   <h2>Évaluations approfondies</h2>
   <div class="grid grid-3">${EVALUATIONS.map((ev) => evaluationCard(ev, profile.mode)).join('')}</div>
   <h2>Parcours</h2>
@@ -450,9 +458,11 @@ export function viewReport(container, { id }) {
   container.innerHTML = `
     <p class="no-print" style="display:flex;gap:10px;flex-wrap:wrap">
       <a class="btn secondary small" href="#/resultats">← Historique</a>
-      <button type="button" class="btn small" id="btn-pdf">📄 Rapport PDF</button>
+      <a class="btn small" href="#/rapport-expert/${esc(entry.id)}">Rapport expert (12 parties)</a>
+      <button type="button" class="btn secondary small" id="btn-pdf">📄 Rapport PDF</button>
       <button type="button" class="btn secondary small" id="btn-print">🖨 Imprimer</button>
     </p>
+    ${(entry.kind === 'nonverbal' || entry.source === 'nonverbal') ? nonverbalReportHTML(entry) : ''}
     ${reportHTML(entry, { previous })}`;
   container.querySelector('#btn-print').addEventListener('click', () => window.print());
   container.querySelector('#btn-pdf').addEventListener('click', () => {
@@ -803,8 +813,30 @@ export function viewAbout(container) {
     <a href="#/matrices">Atelier matrices</a> · <a href="#/premium">Gratuit &amp; Premium</a> ·
     <a href="#/formes">Formes parallèles</a> · <a href="#/memoire-attention">Mémoire &amp; attention</a> ·
     <a href="#/editeur">Éditeur d’exercices</a> · <a href="#/statistiques">Statistiques des exercices</a> ·
+    <a href="#/examinateur">Examinateur</a> ·
+    <a href="#/passation">Passation complète</a> ·
+    <a href="#/laboratoire">Laboratoire cognitif</a> ·
+    <a href="#/non-verbal">Raisonnement non verbal</a> ·
     <a href="#/double-tache">Double tâche (expérimental)</a> ·
     <a href="#/comportement">Comportement &amp; conditions</a>.</p>
+    <h3>Passation complète, rapport expert, laboratoire, non verbal (étapes 41-46)</h3>
+    <p>La <a href="#/passation">Passation complète</a> structure l’expérience en 5 phases
+    (accueil et vérification technique, familiarisation, évaluation, clôture, rapport),
+    avec verrouillage des réponses au choix — expérience indépendante, jamais une
+    administration officielle WAIS/WISC. Le <strong>rapport expert</strong> (depuis chaque
+    rapport) décrit la session en 12 parties, avec des commentaires uniquement fondés sur
+    les résultats observés. Le <a href="#/laboratoire">Laboratoire cognitif</a> est un espace
+    d’exploration séparé des évaluations. Le parcours
+    <a href="#/non-verbal">Raisonnement non verbal</a> limite la dépendance au langage, sans
+    être culturellement neutre ni une mesure universelle de l’intelligence.
+    Accès aussi : <a href="#/examinateur">Examinateur</a> ·
+    <a href="#/formes">Formes parallèles</a> ·
+    <a href="#/memoire-attention">Mémoire &amp; attention</a>.</p>
+    <h3>Ergonomie des épreuves : changements signalés (étape 45)</h3>
+    <ul>${ERGONOMY_CHANGES.map((c) => `<li><strong>${esc(c.title)}</strong> — ${esc(c.description)} <span class="muted">(${esc(c.comparability)})</span></li>`).join('')}</ul>
+    <p class="muted">La version d’ergonomie est enregistrée dans chaque session et prise en
+    compte dans les avertissements de comparabilité : les conditions de passation ne sont
+    jamais modifiées en silence.</p>
     <h3>Interpréter ses progrès</h3>
     <p>Les scores s’améliorent aussi par familiarité avec les exercices (effets d’apprentissage).
     Compare tes évaluations avec prudence : une hausse de score ne prouve pas une hausse

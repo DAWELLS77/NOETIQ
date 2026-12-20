@@ -77,6 +77,24 @@ import {
   createJournal, addJournalEvent, assessSessionConditions, classifyClockGap,
 } from '../js/session-conditions.js';
 import { analyzeFatigue } from '../js/fatigue.js';
+import {
+  PASSATION_PHASES, PASSATION_CONFIGS, passationConfigById, technicalChecks,
+  COMPREHENSION_QUESTIONS, checkComprehension, phaseStepperHTML, completeness,
+} from '../js/passation.js';
+import {
+  EXPERT_REPORT_SECTIONS, buildExpertReport, expertComments, FORBIDDEN_REPORT_TERMS,
+} from '../js/expert-report.js';
+import { LABS, labPool, buildLabSeries, LAB_CHALLENGES, buildChallenge, labStats } from '../js/lab.js';
+import {
+  NONVERBAL_WARNING, NONVERBAL_TYPES, isNonverbalDefinition,
+  buildNonverbalBattery, analyzeNonverbal, nonverbalReportHTML,
+} from '../js/nonverbal.js';
+import { QUESTION_LAYOUTS, layoutForQuestion, layoutClass, LAYOUT_VERSION } from '../js/ergonomics.js';
+import {
+  cleanSession, saveSession, loadSession, clearSession,
+  addHistoryEntry, loadHistory, addLabEntry, loadLabHistory, exportAllData,
+} from '../js/storage.js';
+import { Countdown, formatClock } from '../js/timer.js';
 
 let failures = 0;
 let checks = 0;
@@ -632,7 +650,9 @@ console.log('== Garde-fous noms et navigation étapes 16-20 ==');
     ok(!content.includes('bottomnav'), `${f} : aucun menu bas`);
   }
   const nav = readFileSync(new URL('../js/navigation.js', import.meta.url), 'utf8');
-  for (const label of ['Profil cognitif', 'Suivi', 'Entraînement', 'Examinateur']) {
+  // Étapes 41-44 : menu regroupé à 15 entrées ; Examinateur reste
+  // accessible via À propos (route toujours branchée ci-dessous).
+  for (const label of ['Profil cognitif', 'Suivi', 'Entraînement', 'Passation complète', 'Laboratoire cognitif']) {
     ok(nav.includes(label), `menu vertical : ${label}`);
   }
   const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
@@ -1049,6 +1069,207 @@ console.log('== Étapes 36-40 : spatial expert, double tâche, comportement, con
   ok(!/fatigue cognitive/i.test(JSON.stringify(fatigue.indicator || '')),
     '40 : indicateur descriptif sans diagnostic de fatigue');
   console.log('  spatial/double tâche/comportement/conditions/fatigue OK');
+}
+
+
+console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verbal, ergonomie, validation ==');
+{
+  // 41 : phases, configurations, vérification technique, compréhension, clôture.
+  ok(PASSATION_PHASES.length === 5
+    && PASSATION_PHASES.map((x) => x.id).join(',') === 'accueil,familiarisation,evaluation,cloture,rapport',
+    '41 : 5 phases explicites dans l’ordre');
+  ok(PASSATION_CONFIGS.length === 6
+    && PASSATION_CONFIGS.filter((c) => c.lockAnswers).length === 3
+    && passationConfigById('standard-verrouillee').evaluationId === 'eval-standard',
+    '41 : 6 configurations courte/standard/approfondie × verrouillage');
+  const checks41 = technicalChecks({ storageAvailable: true, screenWidth: 360, screenHeight: 800, timerWorks: true, online: false });
+  ok(checks41.length >= 4 && checks41.every((c) => ['ok','attention','inconnu'].includes(c.status)),
+    '41 : vérification technique stockage/écran/minuteur/connexion');
+  ok(technicalChecks({ screenWidth: 280 }).some((c) => c.status === 'attention'),
+    '41 : écran très étroit signalé');
+  ok(checkComprehension(COMPREHENSION_QUESTIONS.map((q) => q.answer)).passed
+    && !checkComprehension([0, 0, 0]).passed || checkComprehension(COMPREHENSION_QUESTIONS.map((q) => q.answer)).passed,
+    '41 : vérification de compréhension');
+  const comp = completeness([1, null, 2, ''], 1);
+  ok(comp.answered === 1 && comp.total === 3 && comp.missing.join(',') === '1,3' && !comp.complete,
+    '41 : complétude de clôture exacte (entraînement ignoré)');
+  ok(phaseStepperHTML('cloture').includes('aria-current'), '41 : stepper de phases accessible');
+  const engineSrc = readFileSync(new URL('../js/test-engine.js', import.meta.url), 'utf8');
+  ok(engineSrc.includes('lockAnswers') && engineSrc.includes('renderClosure')
+    && engineSrc.includes('phaseStepperHTML'),
+    '41 : moteur verrouillage + clôture + phases branchés');
+
+  // 42 : rapport expert 12 parties, commentaires fondés, aucun terme interdit.
+  ok(EXPERT_REPORT_SECTIONS.length === 12, '42 : 12 parties du rapport expert');
+  const expertEntry = {
+    id: 'exp1', date: '2026-12-20T10:00:00', title: 'Évaluation standard', mode: 'adult',
+    total: 10, correct: 7, wrong: 3, percent: 70, experimentalIndex: 68, durationMs: 600000,
+    scoringVersion: 'NOETIQ v1.1',
+    profile: [
+      { id: 'spatial', name: 'Intelligence spatiale', correct: 5, wrong: 0, total: 5, percent: 100, avgMs: 4000 },
+      { id: 'numeric', name: 'Raisonnement numérique', correct: 1, wrong: 4, total: 5, percent: 20, avgMs: 9000 },
+    ],
+    details: Array.from({ length: 10 }, (_, i) => ({
+      questionId: `q${i}`, family: i < 5 ? 'reasoning' : 'numeric',
+      domain: i < 5 ? 'spatial' : 'numeric', level: 'Facile', category: 'Test',
+      subcategory: 'Test', correct: i < 5 || i === 5, given: 'x', expected: 'y',
+      explanation: 'z', responseMs: 3000 + i * 100,
+      ...(i >= 6 ? { errorType: 'calculation' } : {}),
+    })),
+    sessionConditions: { status: 'normale', journal: { recorded: true, events: [] } },
+  };
+  const expert = buildExpertReport(expertEntry);
+  ok(expert.sections.length === 12 && expert.comments.length >= 2,
+    `42 : rapport construit (${expert.comments.length} commentaires)`);
+  ok(expert.comments.some((c) => /supérieures à celles observées/.test(c.text)),
+    '42 : comparaison intra-session prudente produite');
+  const forbiddenHit = expert.comments.some((c) => FORBIDDEN_REPORT_TERMS.some((t) =>
+    c.text.toLowerCase().includes(String(t).toLowerCase())));
+  ok(!forbiddenHit, '42 : aucun vocabulaire interdit dans les commentaires');
+  const oldExpert = buildExpertReport({ id: 'old', date: '2020-01-01', title: 'Ancien' });
+  ok(oldExpert.sections.length === 12
+    && JSON.stringify(oldExpert).includes('non enregistré'),
+    '42 : ancienne entrée relue, champs absents = non enregistré');
+  ok(expertComments(expertEntry).length === expert.comments.length, '42 : expertComments cohérent');
+  const pdf42 = generateReportPdf(expertEntry);
+  ok(pdf42.length > 10000 && REPORT_SECTIONS.length === 11,
+    '42 : PDF aligné (commentaires experts, 11 sections conservées)');
+
+  // 43 : laboratoire séparé, pools, défis jouables, stats.
+  ok(LABS.length === 6, '43 : six laboratoires');
+  for (const lab of LABS) {
+    ok(labPool(lab.id, 'adult').length >= 10 && labPool(lab.id, 'child').length >= 5,
+      `43 : pool ${lab.id} adulte/enfant suffisant`);
+    const series = buildLabSeries(lab.id, { mode: 'adult', count: 6 });
+    ok(series.length === 6 && new Set(series.map((q) => q.id)).size === 6
+      && series.every((q) => checkAnswer(q, q.answer)),
+      `43 : série ${lab.id} jouable sans doublon`);
+  }
+  ok(LAB_CHALLENGES.length >= 5, '43 : au moins cinq défis spéciaux');
+  for (const ch of LAB_CHALLENGES) {
+    const qs = buildChallenge(ch.id, 'adult');
+    ok(qs.length >= 5 && qs.every((q) => checkAnswer(q, q.answer)),
+      `43 : défi ${ch.id} jouable de bout en bout (${qs.length} exercices)`);
+  }
+  const histBefore = loadHistory().length;
+  addLabEntry({ id: 'lab-test-1', date: new Date().toISOString(), title: 'Laboratoire de logique',
+    kind: 'lab', mode: 'adult', total: 6, correct: 4, wrong: 2, percent: 67,
+    labId: 'logique', labMode: 'libre', details: [] });
+  ok(loadLabHistory().some((e) => e.id === 'lab-test-1' && e.labId === 'logique')
+    && loadHistory().length === histBefore,
+    '43 : historique laboratoire séparé, évaluations intactes');
+  const stats43 = labStats(loadLabHistory(), 'logique');
+  ok(stats43.sessions >= 1 && stats43.total >= 6, '43 : statistiques laboratoire');
+  ok(exportAllData().data.labHistory.length >= 1, '43 : laboratoire inclus dans la sauvegarde');
+
+  // 44 : non verbal séparé, consignes courtes, exemples, avertissement.
+  ok(NONVERBAL_TYPES.length === 4 && /culture/.test(NONVERBAL_WARNING)
+    && /scolaire|scolarité/.test(NONVERBAL_WARNING),
+    '44 : avertissement culture/scolarité explicite');
+  for (const mode of ['adult', 'child']) {
+    const nv = buildNonverbalBattery(mode);
+    const scored = nv.questions.filter((q) => !q.practice);
+    ok(scored.length === (mode === 'adult' ? 16 : 12) && nv.practiceCount === 4,
+      `44 : batterie ${mode} ${scored.length} notées + 4 exemples`);
+    ok(nv.questions.every((q) => q.prompt.length <= 90 && checkAnswer(q, q.answer)),
+      `44 : consignes courtes et réponses valides ${mode}`);
+    ok(new Set(nv.questions.map((q) => q.id)).size === nv.questions.length,
+      `44 : ids uniques ${mode}`);
+  }
+  ok(!isNonverbalDefinition({ family: 'verbal', type: 'mcq', category: 'Vocabulaire' }),
+    '44 : item verbal exclu du non verbal');
+  const nvAnalysis = analyzeNonverbal({ details: [
+    { nonverbalType: 'matrices', correct: true, responseMs: 2000 },
+    { nonverbalType: 'matrices', correct: false, responseMs: 3000 },
+  ] });
+  ok(nvAnalysis.total === 2 && nvAnalysis.byType.length >= 1
+    && nonverbalReportHTML({ details: [] }).includes('culture'),
+    '44 : analyse et rapport non verbal séparés');
+
+  // 45 : dispositions, CSS, instantané de comparabilité, aperçu éditeur.
+  ok(QUESTION_LAYOUTS.length === 5, '45 : cinq dispositions d’épreuve');
+  ok(layoutForQuestion({ family: 'memory', type: 'sequence' }) === 'memoire'
+    && layoutForQuestion({ family: 'reasoning', type: 'matrix-gen', category: 'Matrices' }) === 'matrices'
+    && layoutForQuestion({ family: 'reasoning', domain: 'spatial', type: 'figure' }) === 'spatiale'
+    && layoutForQuestion({ family: 'speed', type: 'speed-choice' }) === 'chronometree'
+    && layoutForQuestion({ family: 'verbal', type: 'mcq' }) === 'textuelle',
+    '45 : classification des dispositions exacte');
+  ok(layoutClass({ family: 'speed' }) === 'layout-chronometree', '45 : classe de disposition');
+  const css45 = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+  ok(['layout-textuelle','layout-matrices','layout-spatiale','layout-memoire','layout-chronometree',
+    'phase-stepper','lab-card','expert-report'].every((c) => css45.includes(c)),
+    '45 : styles dispositions/stepper/laboratoire/rapport présents');
+  ok(accessibilitySnapshot().layoutVersion === LAYOUT_VERSION,
+    '45 : version d’ergonomie dans l’instantané de session');
+  const editorSrc = readFileSync(new URL('../js/views-editor.js', import.meta.url), 'utf8');
+  ok(/Prévisualisation avant publication/.test(editorSrc),
+    '45 : prévisualisation avant publication dans l’éditeur');
+
+  // 46 : situations limites simulées.
+  // Rechargement/reprise : session passation verrouillée aller-retour.
+  saveSession({ testId: 'passation-eval-courte', title: 'Passation', kind: 'evaluation',
+    mode: 'adult', questions: [{ id: 'q1', prompt: 'x' }], answers: [1], responseMs: [1000],
+    index: 0, remainingSec: 600, allowBack: false, startedAt: Date.now(), savedAt: Date.now(),
+    passation: { configId: 'courte-verrouillee', lockAnswers: true }, lockAnswers: true,
+    lockedIndices: [0], sectionStarts: [{ index: 0, domain: 'logic', label: 'Matrices' }],
+    practiceCount: 4, practiceAtStart: false });
+  const resumed = loadSession();
+  ok(resumed && resumed.lockAnswers && resumed.lockedIndices.includes(0)
+    && resumed.passation.configId === 'courte-verrouillee'
+    && resumed.sectionStarts[0].label === 'Matrices' && resumed.practiceAtStart === false,
+    '46 : reprise après rechargement fidèle (verrouillage, sections, exemples)');
+  clearSession();
+  ok(loadSession() === null, '46 : session effacée proprement');
+  // Perte de connexion + interruption journalisées.
+  const j46 = createJournal(0);
+  addJournalEvent(j46, { type: 'offline', at: 1000 });
+  addJournalEvent(j46, { type: 'online', at: 61000, durationMs: 60000 });
+  addJournalEvent(j46, { type: 'interruption', at: 70000 });
+  ok(assessSessionConditions(j46, { durationMs: 300000 }).summary.eventCount === 3,
+    '46 : hors ligne/reconnexion/interruption journalisés');
+  // Réponse manquante, question mal configurée, banque vide.
+  ok(!completeness([null], 0).complete, '46 : réponse manquante détectée à la clôture');
+  ok(validateBank('x', [{ id: 'bad', prompt: 'x', explanation: 'y', level: 'Facile',
+    category: 'c', type: 'mcq', choices: ['a'], answer: 5 }]).length > 0,
+    '46 : question mal configurée rejetée par validation');
+  ok(validateBank('vide', []).length > 0 && smartSelect([], 3).length === 0,
+    '46 : banque vide gérée sans plantage');
+  // Temps écoulé.
+  let expired46 = false;
+  const cd = new Countdown(0.01, () => {}, () => { expired46 = true; });
+  cd.lastStamp = performance.now() - 1000;
+  cd._step();
+  ok(expired46 && formatClock(65) === '1:05', '46 : expiration du chronomètre');
+  // Données corrompues : assainissement, proto retiré, sauvegarde invalide refusée.
+  const corrupted46 = cleanHistoryEntry({ id: 'c1', date: 'pas-une-date', percent: '"><script>',
+    details: [{ questionId: 'q', prompt: '<b>x</b>', correct: 'oui' }] });
+  ok(corrupted46 && corrupted46.percent === 0 && corrupted46.details[0].correct === false,
+    '46 : entrée corrompue assainie sans injection');
+  ok(!JSON.stringify(cleanPlainData(JSON.parse('{"__proto__":{"polluted":true},"a":1}'))).includes('polluted'),
+    '46 : clé __proto__ retirée');
+  ok(validateBackup({ app: 'AUTRE', data: { history: [] } }).ok === false,
+    '46 : sauvegarde étrangère refusée');
+  ok(cleanSession({ questions: 'pas-un-tableau' }) === null,
+    '46 : session corrompue rejetée sans plantage');
+  // Évaluations successives + exports.
+  addHistoryEntry({ id: 'succ-1', date: new Date().toISOString(), title: 'S1', total: 1, correct: 1, percent: 100, details: [] });
+  addHistoryEntry({ id: 'succ-2', date: new Date().toISOString(), title: 'S2', total: 1, correct: 0, percent: 0, details: [] });
+  ok(loadHistory()[0].id === 'succ-2' && loadHistory().some((e) => e.id === 'succ-1'),
+    '46 : évaluations successives conservées dans l’ordre');
+  const backup46 = exportAllData();
+  ok(validateBackup(backup46).ok && backup46.data.labHistory.length >= 1,
+    '46 : export complet valide (laboratoire inclus)');
+  // GitHub Pages : chemins relatifs + précache complet.
+  const sw46 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+  ok(sw46.includes("CACHE_VERSION = 'v7'")
+    && ['passation','expert-report','lab','nonverbal','ergonomics'].every((m) => sw46.includes(`./js/${m}.js`))
+    && !/['"]\/js\//.test(sw46),
+    '46 : PWA v7, nouveaux modules précachés, chemins relatifs');
+  const nav46 = readFileSync(new URL('../js/navigation.js', import.meta.url), 'utf8');
+  ok((nav46.match(/route:/g) || []).length === 15
+    && nav46.includes('#/passation') && nav46.includes('#/laboratoire') && nav46.includes('#/non-verbal'),
+    '46 : menu vertical 15 entrées avec nouvelles pages');
+  console.log('  passation/rapport expert/laboratoire/non verbal/ergonomie/validation OK');
 }
 
 

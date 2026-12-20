@@ -16,13 +16,18 @@
 //     reducedMotion:boolean,            // choix manuel
 //     systemReducedMotion:boolean,      // prefers-reduced-motion
 //     effectiveReducedMotion:boolean,   // manuel OU système
-//     showTimer:boolean,
+//     showTimer:boolean, restBreakSec:number,
+//     layoutVersion:string,             // étape 45, absent avant = inconnu
 //     resumedWithDifferentSettings?:boolean }
 // accessibilityDifferences(a,b) compare les valeurs EFFECTIVES
 // (thème résolu, animations effectives) : « auto » résolu en clair
 // et « clair » forcé sont les mêmes conditions de passation.
 
 import { load, save, loadProfile, saveProfile } from './storage.js';
+// Étape 45 : version d'ergonomie des épreuves (dispositions, zones
+// tactiles, taille des figures). ergonomics.js est pur (aucun import),
+// donc aucun cycle possible avec ce module.
+import { LAYOUT_VERSION } from './ergonomics.js';
 
 export const SETTINGS_KEY = 'settings';
 
@@ -163,6 +168,12 @@ export function accessibilitySnapshot(settings = loadSettings(), system = {}) {
     // Étape 40 : le repos entre domaines fait partie des conditions de
     // passation (comparabilité). Absent des anciens instantanés = inconnu.
     restBreakSec: clean.restBreakSec,
+    // Étape 45 : version d'ergonomie des épreuves (dispositions par
+    // type de question, zones tactiles ≥ 52 px, figures agrandies,
+    // aucune animation en chronométré). Fait partie des conditions de
+    // passation. Absent des anciens instantanés = inconnu (jamais
+    // inventé : accessibilityDifferences ignore le champ absent).
+    layoutVersion: LAYOUT_VERSION,
   };
 }
 
@@ -174,6 +185,7 @@ export const ACCESSIBILITY_LABELS = {
   effectiveReducedMotion: 'animations réduites',
   showTimer: 'affichage du chronomètre',
   restBreakSec: 'durée de repos entre domaines',
+  layoutVersion: 'version d’ergonomie des épreuves',
 };
 
 const COMPARED_FIELDS = Object.keys(ACCESSIBILITY_LABELS);
@@ -252,17 +264,28 @@ export function accessibilitySummary(snapshot) {
   if (typeof snapshot.restBreakSec === 'number' && snapshot.restBreakSec > 0) {
     parts.push(`repos entre domaines ${snapshot.restBreakSec} s`);
   }
+  if (typeof snapshot.layoutVersion === 'string' && snapshot.layoutVersion) {
+    parts.push(`ergonomie des épreuves ${snapshot.layoutVersion}`);
+  }
   if (snapshot.resumedWithDifferentSettings) {
     parts.push('réglages modifiés à la reprise de la session');
   }
   return parts.length ? parts.join(' · ') : 'réglages par défaut';
 }
 
-/** Raccourcis clavier documentés (page Paramètres + consignes). */
+/**
+ * Raccourcis clavier documentés (page Paramètres + consignes).
+ * Étape 45 : vérifiés dans le code — bindKeyboard() de
+ * js/test-engine.js (1 à 9 et flèches, ignorés pendant la saisie de
+ * texte et avec Ctrl/Meta/Alt), Entrée dans le champ de réponse
+ * (bindEvents de test-engine.js), Échap dans js/navigation.js.
+ * Aucun raccourci non implémenté n'est annoncé ici.
+ */
 export const KEYBOARD_SHORTCUTS = [
   { keys: 'Tab / Maj+Tab', action: 'Passer d’un élément interactif au suivant / précédent' },
   { keys: 'Entrée ou Espace', action: 'Activer le bouton ou le lien sélectionné' },
-  { keys: '1 à 9', action: 'Pendant un test : choisir la réponse correspondante (A = 1, B = 2…)' },
-  { keys: '← / →', action: 'Pendant un test : question précédente / suivante (si autorisé)' },
+  { keys: '1 à 9', action: 'Pendant un test : choisir la réponse correspondante (A = 1, B = 2…), hors saisie de texte' },
+  { keys: '← / →', action: 'Pendant un test : question précédente / suivante (si autorisé), hors saisie de texte' },
+  { keys: 'Entrée (dans le champ de réponse)', action: 'Valider en entraînement, ou passer à la question suivante / terminer le test' },
   { keys: 'Échap', action: 'Fermer le menu' },
 ];

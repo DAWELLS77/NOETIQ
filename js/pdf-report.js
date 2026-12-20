@@ -50,9 +50,14 @@
 //   REPORT_SECTIONS : titres des 11 sections, dans l'ordre.
 //   transliterateForPdf(text) -> string : texte ramené à WinAnsi (tests).
 //
-// Module autonome : aucun import (libellés des 6 domaines et des types
+// Étape 42 : commentaires experts descriptifs importés de
+// js/expert-report.js (fondés sur les données observées, seuils
+// documentés) et repris en conclusion, sans changer les 11 sections.
+// Sinon module autonome : libellés des 6 domaines et des types
 // d'erreur redéfinis localement, mêmes textes que js/scoring.js et
 // js/analysis.js, comme le fait déjà js/analysis.js pour les domaines).
+
+import { expertComments } from './expert-report.js';
 
 export const REPORT_SECTIONS = [
   'Couverture',
@@ -1192,6 +1197,14 @@ export function generateReportPdf(rawEntry, options = {}) {
     'donné ; ils ne définissent ni une capacité générale, ni un niveau ' +
     'd’intelligence.',
   );
+  // Étape 42 : commentaires automatiques descriptifs (données observées).
+  try {
+    const comments = expertComments(rawEntry);
+    if (comments.length) {
+      doc.subHeading('Commentaires descriptifs (rapport expert, étape 42)');
+      for (const c of comments.slice(0, 8)) doc.bullet(c.text);
+    }
+  } catch { /* rapport PDF jamais bloqué par les commentaires */ }
   doc.subHeading('Pistes prudentes pour la suite');
   if (e.toWork.length) {
     doc.bullet(`Entraîner en priorité : ${e.toWork.join(', ').toLowerCase()}, par sessions courtes et régulières.`);

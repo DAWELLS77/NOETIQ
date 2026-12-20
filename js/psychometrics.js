@@ -1056,7 +1056,7 @@ function evaluationEntries(history) {
   // Séparation entraînement : les entrées kind 'training' ne sont pas
   // des évaluations et ne nourrissent pas ces statistiques.
   return (Array.isArray(history) ? history : [])
-    .filter((e) => isPlainObject(e) && e.kind !== 'training' && e.kind !== 'dual-task');
+    .filter((e) => isPlainObject(e) && e.kind !== 'training' && e.kind !== 'dual-task' && e.kind !== 'nonverbal');
 }
 
 /**

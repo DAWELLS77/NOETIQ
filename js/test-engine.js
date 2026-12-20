@@ -26,6 +26,8 @@ import {
 import {
   buildDualTaskDetails, analyzeDualTask, DUAL_TASK_VERSION,
 } from './dual-task.js';
+import { phaseStepperHTML, completeness } from './passation.js';
+import { layoutClass } from './ergonomics.js';
 
 export class TestEngine {
   /* Options ajoutées aux étapes 19-20 (rétrocompatibles, défauts = comportement historique) :
@@ -39,7 +41,7 @@ export class TestEngine {
   constructor({ container, testId, title, kind, mode, questions, timeLimitMin, allowBack,
     session = null, onFinish, onExit, difficultyMode = 'standard', reserve = [],
     sectionStarts = [], practiceCount = 0, evaluation = null,
-    training = false, entryMeta = null }) {
+    training = false, entryMeta = null, passation = null, lockAnswers = false, practiceAtStart = true }) {
     this.training = Boolean(training);
     this.entryMeta = session ? (session.entryMeta || entryMeta) : entryMeta;
     this.feedback = null; // entraînement : correction affichée pour la question courante
@@ -48,7 +50,13 @@ export class TestEngine {
     this.title = title;
     this.kind = kind;
     this.mode = mode;
-    this.allowBack = allowBack;
+    // Étape 41 : passation complète + verrouillage optionnel des
+    // réponses après validation (choix explicite avant départ,
+    // enregistré dans session et historique ; aucun retour arrière).
+    this.passation = session ? (session.passation || passation) : passation;
+    this.lockAnswers = session ? session.lockAnswers === true : lockAnswers === true;
+    this.allowBack = this.lockAnswers ? false : allowBack;
+    this.closureStartedAt = null;
     this.onFinish = onFinish;
     this.onExit = onExit;
     this.profile = loadProfile();
@@ -69,6 +77,10 @@ export class TestEngine {
     this.reserve = [...reserve];
     this.sectionStarts = session ? (session.sectionStarts || []) : sectionStarts;
     this.practiceCount = session ? (session.practiceCount || 0) : practiceCount;
+    // Étape 44 : exemples non notés intercalés (un par type) : le
+    // chronomètre démarre dès le début, contrairement à l'entraînement
+    // initial des évaluations (practiceAtStart=true par défaut).
+    this.practiceAtStart = session ? session.practiceAtStart !== false : practiceAtStart !== false;
     this.evaluation = session ? (session.evaluation || null) : evaluation;
     this.transition = null;
     this.introPending = Boolean(this.evaluation && !session);
@@ -131,7 +143,7 @@ export class TestEngine {
     this.hiddenSince = null;
     this.blurSince = null;
 
-    this.locked = new Set();
+    this.locked = new Set(session && Array.isArray(session.lockedIndices) ? session.lockedIndices : []);
     // Phase d'affichage dès la première question si c'est une question
     // mémoire non répondue (avant : 'answer' d'office, séquence jamais
     // montrée quand le test commençait par de la mémoire).
@@ -169,7 +181,7 @@ export class TestEngine {
       this.persist();
       return;
     }
-    if (this.index >= this.practiceCount) this.timer.start();
+    if (!this.practiceAtStart || this.index >= this.practiceCount) this.timer.start();
     this.render();
     this.persist();
   }
@@ -181,18 +193,23 @@ export class TestEngine {
     const child = this.mode === 'child';
     this.container.innerHTML = `
     <section class="card formal-intro">
+      ${this.passation ? phaseStepperHTML('accueil') : ''}
       <p class="badge">${esc(this.evaluation.name)}</p>
       <h1>${esc(this.title)}</h1>
       <p class="lead">${this.settings.simpleLanguage
         ? 'Bienvenue. Tu vas répondre à des exercices. Un exercice à la fois. Tu peux faire des pauses entre les parties. Fais de ton mieux, tranquillement.'
         : child
           ? 'Bienvenue ! Tu vas faire des petits exercices de réflexion, de mémoire et de rapidité. Il n’y a pas de mauvaise note : fais de ton mieux, tranquillement.'
+          : this.kind === 'nonverbal'
+          ? 'Bienvenue dans le parcours de raisonnement non verbal : figures, matrices et transformations, consignes très courtes et exemples non notés avant chaque type. Ce parcours limite la dépendance aux connaissances linguistiques, sans être culturellement neutre.'
           : 'Bienvenue dans cette évaluation d’entraînement. Elle couvre les six domaines cognitifs, avec des transitions guidées et des pauses facultatives entre les domaines.'}</p>
       <h3>Conditions de passation</h3>
       <ul>
         <li>Installe-toi au calme, sans aide extérieure, pour un résultat représentatif.</li>
         <li>Commence par ${this.practiceCount} exercice(s) d’entraînement <strong>non notés</strong> pour te familiariser avec les consignes.</li>
         <li>Entre chaque domaine, une transition te proposera une pause : le chronomètre sera arrêté pendant la pause.</li>
+        ${this.passation ? `<li>Passation complète en 5 phases : accueil, familiarisation (entraînement non noté), évaluation, clôture avec vérification de complétude, rapport.</li>
+        <li>${this.lockAnswers ? '<strong>Réponses verrouillées après validation</strong> : une fois validée, une réponse ne peut plus être modifiée et le retour en arrière est désactivé.' : 'Réponses modifiables : tu peux revenir en arrière avant la clôture.'}</li>` : ''}
         <li>Mode de difficulté : <strong>${esc(difficultyModeConfig(this.difficultyMode).name)}</strong> — ${esc(difficultyModeConfig(this.difficultyMode).description)}</li>
         <li>Durée estimée : environ ${this.evaluation.estimatedMin} minutes${child ? ' (plus de temps t’est accordé)' : ''}.</li>
         <li>Clavier : touches <strong>1 à 9</strong> pour choisir une réponse, <strong>← / →</strong> pour changer de question si c’est autorisé.</li>
@@ -206,7 +223,7 @@ export class TestEngine {
     </section>`;
     this.container.querySelector('#btn-begin').addEventListener('click', () => {
       this.introPending = false;
-      if (!this.practiceCount) this.timer.start();
+      if (!this.practiceCount || !this.practiceAtStart) this.timer.start();
       this.render();
       this.persist();
     });
@@ -217,6 +234,7 @@ export class TestEngine {
   renderTransition() {
     const { nextIndex, section } = this.transition;
     const domain = DOMAINS.find((d) => d.id === section.domain);
+    const sectionName = section.label || (domain ? domain.name : section.domain);
     const child = this.mode === 'child';
     const done = this.answers.filter((a, i) => i >= this.practiceCount && a !== null && a !== '').length;
     this.container.innerHTML = `
@@ -224,10 +242,10 @@ export class TestEngine {
       <p class="badge">${nextIndex <= this.practiceCount ? 'Entraînement terminé' : 'Transition'}</p>
       <h1>${child ? 'Bravo, on continue ! 🌟' : 'Domaine suivant'}</h1>
       <p class="lead" style="margin:auto">${child
-        ? `Prochain jeu de réflexion : <strong>${esc(domain ? domain.name : section.domain)}</strong>. Tu peux souffler un peu avant de continuer.`
+        ? `Prochain jeu de réflexion : <strong>${esc(sectionName)}</strong>. Tu peux souffler un peu avant de continuer.`
         : this.settings.simpleLanguage
-          ? `Partie suivante : <strong>${esc(domain ? domain.name : section.domain)}</strong>. Tu peux te reposer un peu. Le temps est arrêté pendant la pause.`
-          : `Prochain domaine : <strong>${esc(domain ? domain.name : section.domain)}</strong>. Prends une pause si tu le souhaites : le chronomètre est arrêté.`}</p>
+          ? `Partie suivante : <strong>${esc(sectionName)}</strong>. Tu peux te reposer un peu. Le temps est arrêté pendant la pause.`
+          : `Prochain domaine : <strong>${esc(sectionName)}</strong>. Prends une pause si tu le souhaites : le chronomètre est arrêté.`}</p>
       <p class="muted">${done} réponse(s) enregistrée(s) · temps restant ${formatClock(this.remainingSec)}</p>
       ${this.settings.restBreakSec > 0 ? `<p class="muted" id="rest-timer" role="timer">
         Repos proposé : <strong>${formatClock(this.settings.restBreakSec)}</strong>
@@ -272,7 +290,7 @@ export class TestEngine {
       const target = this.transition.nextIndex;
       endPause();
       this.transition = null;
-      if (target >= this.practiceCount) this.timer.start();
+      if (!this.practiceAtStart || target >= this.practiceCount) this.timer.start();
       this.index = target;
       this.phase = this.needsShowPhase(this.current()) && this.answers[target] === null ? 'show' : 'answer';
       this.render();
@@ -441,7 +459,7 @@ export class TestEngine {
       allowBack: this.allowBack, startedAt: this.startedAt, savedAt: Date.now(),
       difficultyMode: this.difficultyMode,
       scoringVersion: SCORING_VERSION, sectionStarts: this.sectionStarts,
-      practiceCount: this.practiceCount, evaluation: this.evaluation,
+      practiceCount: this.practiceCount, practiceAtStart: this.practiceAtStart, evaluation: this.evaluation,
       difficultyHistory: this.difficultyHistory, adaptiveState: this.adaptiveState,
       evaluatedIndices: [...this.evaluatedIndices],
       entryMeta: this.entryMeta,
@@ -451,6 +469,9 @@ export class TestEngine {
       // Étapes 38-39 : conservés après reprise sécurisée.
       behaviorState: this.behaviorState,
       sessionJournal: this.sessionJournal,
+      passation: this.passation,
+      lockAnswers: this.lockAnswers,
+      lockedIndices: [...this.locked],
     });
     if (lastStorageError() && !this.persistWarned) {
       this.persistWarned = true;
@@ -480,6 +501,7 @@ export class TestEngine {
       if (i < this.index) recordBackNavigation(this.behaviorState, i);
     }
     this.closeVisit();
+    if (this.lockAnswers && i > this.index) this.locked.add(this.index);
     if (i > this.index) this.adaptAfter(this.index, i);
     // Transition entre domaines (évaluation approfondie) : écran de
     // pause, chronomètre arrêté, avant d'entrer dans la section suivante.
@@ -643,6 +665,7 @@ export class TestEngine {
     </div>` : '';
 
     this.container.innerHTML = `
+    ${this.passation ? phaseStepperHTML(q.practice ? 'familiarisation' : 'evaluation') : ''}
     <div class="test-head">
       <div>
         <h1 style="font-size:1.4em;margin:0">${esc(this.title)}</h1>
@@ -651,6 +674,7 @@ export class TestEngine {
         ${this.training
           ? '<span class="badge ok">Entraînement — hors évaluation, aucun score</span>'
           : `<span class="badge warn">Mode ${esc(difficultyModeConfig(this.difficultyMode).name)}</span>`}
+        ${this.lockAnswers && !this.training ? '<span class="badge warn">Réponses verrouillées après validation</span>' : ''}
         ${q.source === 'dual-task'
           ? '<span class="badge warn">Expérimental — hors indice</span>'
           : q.practice ? '<span class="badge ok">Entraînement — non noté</span>' : ''}</p>
@@ -661,11 +685,11 @@ export class TestEngine {
       <div style="width:${((this.index + 1) / total) * 100}%"></div>
     </div>
     ${dots}
-    <section class="card" aria-live="polite">
+    <section class="card question-card ${layoutClass(q)}" aria-live="polite">
       ${this.mode === 'child' ? '<p class="badge ok">À toi de jouer, tu vas y arriver !</p>' : ''}
       <p class="question-prompt">${esc(q.prompt)}</p>
       <div id="question-body">${this.renderBody(q)}</div>
-      ${this.locked.has(this.index) && !this.training ? '<p class="notice">Temps écoulé pour cette question : elle est verrouillée.</p>' : ''}
+      ${this.locked.has(this.index) && !this.training ? '<p class="notice">Cette réponse est verrouillée et ne peut plus être modifiée.</p>' : ''}
     </section>
     ${this.training && this.feedback && this.feedback.index === this.index ? `
     <div class="review-item ${this.feedback.correct ? 'correct' : 'wrong'}" aria-live="polite">
@@ -688,8 +712,8 @@ export class TestEngine {
         ${this.index < total - 1
           ? (q.family === 'speed'
             ? '<span class="muted">Réponds : la question suivante arrive automatiquement.</span><button type="button" class="btn secondary" id="btn-skip">Passer cette question</button>'
-            : '<button type="button" class="btn" id="btn-next">Suivant →</button>')
-          : '<button type="button" class="btn" id="btn-finish">Terminer le test</button>'}`}
+            : `<button type="button" class="btn" id="btn-next">${this.lockAnswers ? 'Valider et continuer →' : 'Suivant →'}</button>`)
+          : `<button type="button" class="btn" id="btn-finish">${this.passation ? 'Aller à la clôture' : 'Terminer le test'}</button>`}`}
       </div>
     </div>
     <p class="muted no-print" style="font-size:.88em">${this.settings.simpleLanguage
@@ -950,7 +974,55 @@ export class TestEngine {
     }));
   }
 
+  /* Étape 41 phase 4 — Clôture : vérification de complétude avant
+     enregistrement définitif. Chronomètre arrêté pendant la clôture ;
+     retour possible sauf réponses verrouillées (seule la question
+     courante, non encore validée, reste modifiable). */
+  renderClosure() {
+    const c = completeness(this.answers, this.practiceCount);
+    this.timer.pause();
+    this.closureStartedAt = Date.now();
+    const missingLabels = c.missing.map((i) => i + 1).join(', ');
+    this.container.innerHTML = `
+    ${phaseStepperHTML('cloture')}
+    <section class="card formal-intro">
+      <p class="badge">Phase 4 · Clôture</p>
+      <h1>Vérification avant enregistrement</h1>
+      <p class="lead">${c.answered} réponse(s) sur ${c.total} exercice(s) noté(s).</p>
+      ${c.complete
+        ? '<p class="notice">Toutes les questions notées ont une réponse. Tu peux enregistrer définitivement : le rapport (phase 5) sera généré.</p>'
+        : `<p class="notice">Il reste ${c.missing.length} question(s) sans réponse : n° ${esc(missingLabels)}. ${this.lockAnswers ? 'Les réponses déjà validées sont verrouillées ; seule la question courante peut encore être complétée.' : 'Tu peux revenir les compléter avant l’enregistrement définitif.'}</p>`}
+      <p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
+        <button type="button" class="btn" id="btn-closure-record">Enregistrer définitivement et voir le rapport</button>
+        <button type="button" class="btn secondary" id="btn-closure-back">${this.lockAnswers ? 'Revenir à la question courante' : 'Revenir aux questions'}</button>
+      </p>
+    </section>`;
+    const endClosurePause = () => {
+      if (this.recordBehavior && this.closureStartedAt !== null) {
+        addJournalEvent(this.sessionJournal, {
+          type: 'voluntary-pause', at: this.closureStartedAt,
+          durationMs: Date.now() - this.closureStartedAt,
+        });
+      }
+      this.closureStartedAt = null;
+    };
+    this.container.querySelector('#btn-closure-record').addEventListener('click', () => {
+      endClosurePause();
+      if (this.lockAnswers) this.locked.add(this.index);
+      this.finish(false);
+    });
+    this.container.querySelector('#btn-closure-back').addEventListener('click', () => {
+      endClosurePause();
+      this.timer.start();
+      if (!this.lockAnswers && c.missing.length) this.index = c.missing[0];
+      this.phase = this.needsShowPhase(this.current()) && this.answers[this.index] === null ? 'show' : 'answer';
+      this.render();
+      this.persist();
+    });
+  }
+
   confirmFinish() {
+    if (this.passation && !this.training) { this.renderClosure(); return; }
     const unanswered = this.answers.filter((a) => a === null || a === '' ||
       (Array.isArray(a) && a.length === 0)).length;
     if (unanswered > 0 && !this.confirmingFinish) {
@@ -1009,7 +1081,7 @@ export class TestEngine {
       };
       if (d.question.custom) detail.custom = true;
       // Étapes 32/34/35 : métadonnées fines pour calibration et rapports.
-      for (const k of ['memoryType','attentionModule','trialType','deferredPhase','deferredGroup','questionVersion']) {
+      for (const k of ['memoryType','attentionModule','trialType','deferredPhase','deferredGroup','questionVersion','nonverbalType']) {
         if (typeof d.question[k] === 'string') detail[k] = d.question[k];
       }
       if (typeof d.question.previousRuleAnswer === 'number' || typeof d.question.previousRuleAnswer === 'string') {
@@ -1093,6 +1165,8 @@ export class TestEngine {
       pointsPossible: summary.pointsPossible,
       details,
       accessibility: this.accessibility,
+      ...(this.passation ? { passation: this.passation } : {}),
+      ...(this.lockAnswers ? { lockAnswers: true } : {}),
       // Étape 26 : nombre de questions personnalisées dans la passation
       // (comparabilité, voir tracking.js). 0 = champ absent.
       ...(details.some((d) => d.custom)

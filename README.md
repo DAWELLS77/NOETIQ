@@ -454,3 +454,34 @@ statut qualifiant la session, jamais de disqualification ; aucune
 caméra/micro/biométrie), et analyse de variation intra-session
 (segments début/fin normalisés par difficulté, observations distinctes
 des interprétations, repos configurable entre domaines). PWA cache v6.
+
+## Étapes 41-46
+
+Passation complète `#/passation` en 5 phases explicites (accueil +
+vérification technique, familiarisation avec compréhension des
+consignes, évaluation, clôture avec vérification de complétude,
+rapport), 6 configurations courte/standard/approfondie × réponses
+libres ou **verrouillées après validation** (choix explicite,
+enregistré, aucun retour arrière) ; expérience indépendante, jamais
+une administration officielle WAIS/WISC. Rapport expert
+`#/rapport-expert/<id>` en 12 parties, formats détaillé et
+synthétique, commentaires automatiques uniquement fondés sur les
+résultats observés (seuils documentés, vocabulaire clinique filtré),
+PDF aligné sur ces commentaires ; anciens rapports conservés.
+Laboratoire cognitif `#/laboratoire` : six laboratoires (logique,
+mémoire, perception, spatial, vitesse, numérique), bibliothèque,
+niveaux, modes libre/chronométré, défis spéciaux, statistiques et
+historique **séparés** des évaluations. Raisonnement non verbal
+`#/non-verbal` : figures, matrices, transformations et symboles,
+consignes très courtes, démonstrations et exemples non notés par
+type, analyse et rapport séparés, avec avertissement explicite : pas
+culturellement neutre, pas une mesure universelle. Ergonomie :
+cinq dispositions d'épreuve (textuelle, matrices, spatiale, mémoire,
+chronométrée), zones tactiles ≥ 52 px, aucune animation en
+chronométré, prévisualisation éditeur téléphone/ordinateur, version
+d'ergonomie enregistrée dans l'instantané de session (comparabilité).
+Validation finale : `VALIDATION.md` (preuves chiffrées, expérimental,
+erreurs restantes, performance, limites psychométriques,
+recommandations). Menu regroupé à 15 entrées (Examinateur, Formes
+parallèles, Mémoire & attention via À propos). PWA cache v7,
+couverture complète vérifiée.

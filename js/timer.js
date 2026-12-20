@@ -17,8 +17,8 @@ export class Countdown {
 
   start() {
     if (this.interval || this.expired) return;
-    document.addEventListener('visibilitychange', this._onVisibility);
-    if (!document.hidden) this._resumeClock();
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this._onVisibility);
+    if (typeof document === 'undefined' || !document.hidden) this._resumeClock();
     this._emit();
   }
 
@@ -76,7 +76,7 @@ export class Countdown {
     if (this.interval) clearInterval(this.interval);
     this.interval = null;
     this.lastStamp = null;
-    document.removeEventListener('visibilitychange', this._onVisibility);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this._onVisibility);
   }
 }
 

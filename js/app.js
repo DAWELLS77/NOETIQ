@@ -28,6 +28,11 @@ import { viewMemoryAttention } from './views-memory-attention.js';
 import { viewDualTask, viewDualTaskReport } from './views-dual-task.js';
 import { buildDualTaskBattery } from './dual-task.js';
 import { viewBehavior } from './views-behavior.js';
+import { viewPassation } from './views-passation.js';
+import { viewExpertReport } from './views-expert-report.js';
+import { viewLab, viewLabDetail } from './views-lab.js';
+import { viewNonverbal } from './views-nonverbal.js';
+import { buildNonverbalBattery } from './nonverbal.js';
 import { buildParallelForm, formHistoryMetadata } from './parallel-forms.js';
 import { buildMemoryAttentionBattery } from './questions.js';
 import { evaluationById } from './config.js';
@@ -96,8 +101,10 @@ function startTest({ session = null, testId = null, family = null, parcours = nu
       sectionStarts: session.sectionStarts || [],
       practiceCount: session.practiceCount || 0,
       evaluation: session.evaluation || null,
+      passation: session.passation || null,
+      lockAnswers: session.lockAnswers === true,
       onFinish: (entry) => { activeEngine = null; navigate(`#/rapport/${entry.id}`); },
-      onExit: () => { activeEngine = null; navigate('#/tests'); },
+      onExit: () => { activeEngine = null; navigate(session.passation ? '#/passation' : '#/tests'); },
     });
   } else if (family) {
     const questions = questionsForFamily(family.id, mode, selectionOptions);
@@ -292,6 +299,91 @@ function startDualTask() {
   window.scrollTo({ top: 0 });
 }
 
+/* Étape 41 : passation complète en 5 phases (configuration choisie,
+   verrouillage explicite enregistré). Expérience indépendante. */
+function startPassation({ configId, evaluationId, lockAnswers, comprehension }) {
+  stopEngine();
+  const evaluation = evaluationById(evaluationId);
+  if (!evaluation) { toast('Configuration de passation introuvable.'); return; }
+  const profile = loadProfile();
+  const mode = profile.mode;
+  const difficultyMode = profile.difficultyMode || 'standard';
+  const built = buildEvaluation(evaluation, mode, {
+    difficultyMode, usage: loadQuestionUsage(),
+    performance: performanceByDomain(loadHistory()),
+    includeCustom: loadCustomStore().includeInEvaluations === true,
+  });
+  if (!built.questions.length) { toast('Aucune question disponible pour cette passation.'); return; }
+  const engine = new TestEngine({
+    container, testId: `passation-${evaluationId}`,
+    title: `Passation complète — ${evaluation.name}`,
+    kind: 'evaluation', mode, questions: built.questions,
+    timeLimitMin: evaluation.timeLimitMin * modeConfig(mode).timeFactor,
+    allowBack: !lockAnswers && difficultyMode !== 'adaptive' && evaluation.allowBack,
+    difficultyMode,
+    reserve: difficultyMode === 'adaptive'
+      ? reserveDefinitions(mode, difficultyMode, new Set(built.questions.map((q) => q.id))) : [],
+    sectionStarts: built.sectionStarts, practiceCount: built.practiceCount,
+    evaluation: { id: evaluation.id, name: evaluation.name, estimatedMin: evaluation.estimatedMin },
+    passation: { configId, evaluationId, lockAnswers: Boolean(lockAnswers),
+      comprehension: comprehension || null, version: 'passation-v1' },
+    lockAnswers: Boolean(lockAnswers),
+    onFinish: (entry) => { activeEngine = null; navigate(`#/rapport-expert/${entry.id}`); },
+    onExit: () => { activeEngine = null; navigate('#/passation'); },
+  });
+  activeEngine = engine;
+  renderNavigation('#/passation');
+  engine.start();
+  container.focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
+}
+
+/* Étape 43 : série de laboratoire = moteur en entraînement (correction
+   immédiate, aucune entrée d'évaluation) ; l'appelant enregistre le
+   résumé dans l'historique laboratoire séparé. */
+function startLabSeries({ title, testId, questions, timeLimitMin, onDone }) {
+  stopEngine();
+  if (!questions || !questions.length) { toast('Aucun exercice disponible dans ce laboratoire.'); return; }
+  const engine = new TestEngine({
+    container, testId: testId || 'laboratoire', title,
+    kind: 'training', mode: loadProfile().mode, questions,
+    timeLimitMin: timeLimitMin || 30, allowBack: false,
+    training: true,
+    onFinish: (summary) => { activeEngine = null; if (onDone) onDone(summary); },
+    onExit: () => { activeEngine = null; navigate('#/laboratoire'); },
+  });
+  activeEngine = engine;
+  renderNavigation('#/laboratoire');
+  engine.start();
+  container.focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
+}
+
+/* Étape 44 : parcours non verbal, analysé séparément (source marquée). */
+function startNonverbal() {
+  stopEngine();
+  const mode = loadProfile().mode;
+  const built = buildNonverbalBattery(mode, { usage: loadQuestionUsage() });
+  if (!built.questions.length) { toast('Parcours non verbal indisponible.'); return; }
+  const engine = new TestEngine({
+    container, testId: 'non-verbal',
+    title: 'Raisonnement non verbal', kind: 'nonverbal', mode,
+    questions: built.questions,
+    timeLimitMin: mode === 'child' ? 30 : 25,
+    allowBack: true, difficultyMode: 'standard', reserve: [],
+    sectionStarts: built.sectionStarts, practiceCount: built.practiceCount, practiceAtStart: false,
+    evaluation: { id: 'non-verbal', name: 'Raisonnement non verbal', estimatedMin: mode === 'child' ? 25 : 20 },
+    entryMeta: { source: 'nonverbal', nonverbal: { version: 'nonverbal-v1', types: built.types } },
+    onFinish: (entry) => { activeEngine = null; navigate(`#/rapport/${entry.id}`); },
+    onExit: () => { activeEngine = null; navigate('#/non-verbal'); },
+  });
+  activeEngine = engine;
+  renderNavigation('#/non-verbal');
+  engine.start();
+  container.focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
+}
+
 function render() {
   stopEngine();
   applyPreferences();
@@ -300,6 +392,7 @@ function render() {
   const ctx = {
     navigate, startTest, applyPreferences, startExaminerSession,
     startParallelForm, startMemoryAttention, startDualTask,
+    startPassation, startLabSeries, startNonverbal,
     officialIds: new Set(Object.values(banks).flat().map((q) => q.id)),
   };
 
@@ -311,7 +404,14 @@ function render() {
   else if (route.startsWith('#/comparer/')) {
     const [idA, idB] = route.slice('#/comparer/'.length).split('/');
     viewCompare(container, { ...ctx, idA, idB });
-  } else if (route === '#/analyse') viewAnalysis(container, ctx);
+  } else if (route === '#/passation') viewPassation(container, ctx);
+  else if (route.startsWith('#/rapport-expert/')) {
+    viewExpertReport(container, { ...ctx, id: route.slice('#/rapport-expert/'.length) });
+  } else if (route === '#/laboratoire') viewLab(container, ctx);
+  else if (route.startsWith('#/laboratoire/')) {
+    viewLabDetail(container, { ...ctx, id: route.slice('#/laboratoire/'.length) });
+  } else if (route === '#/non-verbal') viewNonverbal(container, ctx);
+  else if (route === '#/analyse') viewAnalysis(container, ctx);
   else if (route === '#/profil-cognitif') viewCognitiveProfile(container, ctx);
   else if (route === '#/suivi') viewTracking(container, ctx);
   else if (route === '#/entrainement') viewTraining(container, ctx);

@@ -8,7 +8,7 @@ import { buildMemoryAttentionReport } from './memory-attention.js';
 function pct(v) { return v === null || v === undefined ? '—' : `${Math.round(v * 100)} %`; }
 
 export function viewMemoryAttention(container, ctx = {}) {
-  const history = loadHistory().filter((e) => e.kind !== 'training' && e.kind !== 'dual-task');
+  const history = loadHistory().filter((e) => e.kind !== 'training' && e.kind !== 'dual-task' && e.kind !== 'nonverbal');
   const details = history.flatMap((e) => e.details || []);
   const report = buildMemoryAttentionReport(details);
   const memRows = ((report.memory && report.memory.byType) || []).filter((r) => r.total > 0);
