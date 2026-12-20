@@ -1,8 +1,12 @@
 // Vues de l'application : accueil, tests, détail, résultats/historique,
 // rapport, comparaison, profil, à propos.
 import { esc, icon, figureSVG, toast } from './ui.js';
-import { FAMILIES, PARCOURS, familyById, parcoursById, modeConfig } from './config.js';
-import { bankSize } from './questions.js';
+import {
+  FAMILIES, PARCOURS, EVALUATIONS, DIFFICULTY_MODES, familyById, parcoursById,
+  evaluationById, evaluationQuestionCount, modeConfig, difficultyModeConfig,
+} from './config.js';
+import { bankSize, familyTestCount, totalBankSize } from './questions.js';
+import { analyzeHistory, ANALYSIS_DISCLAIMER } from './analysis.js';
 import {
   loadProfile, saveProfile, loadHistory, deleteHistoryEntry,
   loadSession, clearSession, exportAllData, eraseAllData, storageAvailable,
@@ -39,6 +43,55 @@ function bindModeSelector(container, rerender) {
   });
 }
 
+/* Étape 12 : sélecteur de mode de difficulté (Standard/Adaptatif/Expert),
+   affiché avant chaque test et conservé dans le profil. */
+function difficultySelector(profile) {
+  const current = profile.difficultyMode || 'standard';
+  return `<div class="card" style="margin:16px 0">
+    <h3 style="margin-top:0">Mode de difficulté</h3>
+    <div class="difficulty-options" role="radiogroup" aria-label="Mode de difficulté">
+      ${Object.values(DIFFICULTY_MODES).map((d) => `
+      <button type="button" class="difficulty-option ${current === d.id ? 'selected' : ''}"
+        data-difficulty="${d.id}" role="radio" aria-checked="${current === d.id}">
+        <strong>${esc(d.name)}</strong>
+        <span>${esc(d.description)}</span>
+      </button>`).join('')}
+    </div>
+    <p class="muted" style="margin-bottom:0">Les scores en mode adaptatif ou expert restent des
+    indicateurs d’entraînement expérimentaux : ils ne sont pas assimilables à un QI standardisé.</p>
+  </div>`;
+}
+
+function bindDifficultySelector(container, rerender) {
+  container.querySelectorAll('[data-difficulty]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const profile = loadProfile();
+      profile.difficultyMode = btn.dataset.difficulty;
+      saveProfile(profile);
+      toast(`Mode ${difficultyModeConfig(profile.difficultyMode).name} sélectionné.`);
+      rerender();
+    });
+  });
+}
+
+function evaluationCard(ev, mode) {
+  const cfg = modeConfig(mode);
+  const count = evaluationQuestionCount(ev, mode);
+  const minutes = Math.round(ev.estimatedMin * cfg.timeFactor);
+  return `<article class="card family-card">
+    <div class="icon">${icon(ev.icon, 26)}</div>
+    <h3>${esc(ev.name)}</h3>
+    <p>${esc(ev.description)}</p>
+    <div class="meta-row">
+      <span class="badge">${count} exercices notés</span>
+      <span class="badge">+ ${ev.practice} entraînement</span>
+      <span class="badge">⏱ environ ${minutes} min</span>
+      <span class="badge">6 domaines</span>
+    </div>
+    <a class="btn" href="#/test/${ev.id}">Voir l’évaluation</a>
+  </article>`;
+}
+
 function familyCard(fam, mode) {
   const count = bankSize(fam.id, mode);
   const minutes = Math.round(fam.timeLimitMin * modeConfig(mode).timeFactor);
@@ -47,7 +100,8 @@ function familyCard(fam, mode) {
     <h3>${esc(fam.name)}</h3>
     <p>${esc(fam.description)}</p>
     <div class="meta-row">
-      <span class="badge">${count} exercices</span>
+      <span class="badge">${familyTestCount(mode)} exercices par test</span>
+      <span class="badge">Banque : ${count}</span>
       <span class="badge">⏱ ${minutes} min</span>
       <span class="badge">${fam.allowBack ? 'Retour autorisé' : 'Sans retour'}</span>
     </div>
@@ -137,6 +191,14 @@ export function viewHome(container, { navigate }) {
       <a class="btn" href="#/test/parcours-decouverte">Lancer le parcours Découverte</a>
     </div>`}
 
+  <h2>Évaluations approfondies</h2>
+  <p class="lead">Batteries complètes sur les six domaines, avec entraînement non noté,
+  transitions guidées et pauses facultatives. Banque totale actuelle :
+  <strong>${totalBankSize(profile.mode)} exercices</strong> accessibles en mode
+  ${profile.mode === 'child' ? 'Enfant' : 'Adulte'}, sélectionnés intelligemment
+  pour éviter les répétitions.</p>
+  <div class="grid grid-3">${EVALUATIONS.map((ev) => evaluationCard(ev, profile.mode)).join('')}</div>
+
   <h2>Les parcours</h2>
   <div class="grid grid-2">${PARCOURS.map((p) => parcoursCard(p, profile.mode)).join('')}</div>
 
@@ -164,11 +226,15 @@ export function viewTests(container, { navigate, startTest }) {
       <button type="button" class="btn secondary" id="btn-abandon">Abandonner la session</button>
     </p>
   </div>` : ''}
+  ${difficultySelector(profile)}
+  <h2>Évaluations approfondies</h2>
+  <div class="grid grid-3">${EVALUATIONS.map((ev) => evaluationCard(ev, profile.mode)).join('')}</div>
   <h2>Parcours</h2>
   <div class="grid grid-2">${PARCOURS.map((p) => parcoursCard(p, profile.mode)).join('')}</div>
   <h2>Tests par famille</h2>
   <div class="grid grid-3">${FAMILIES.map((f) => familyCard(f, profile.mode)).join('')}</div>
   `;
+  bindDifficultySelector(container, () => viewTests(container, { navigate, startTest }));
   if (session) {
     container.querySelector('#btn-resume').addEventListener('click', () => startTest({ session }));
     container.querySelector('#btn-restart').addEventListener('click', () => {
@@ -191,7 +257,20 @@ export function viewTestDetail(container, { id, navigate, startTest }) {
   let description;
   let meta;
   let startPayload;
-  if (id.startsWith('parcours-')) {
+  if (id.startsWith('eval-')) {
+    const ev = evaluationById(id);
+    if (!ev) { container.innerHTML = '<div class="card empty"><p>Évaluation introuvable.</p><a class="btn" href="#/tests">Retour aux tests</a></div>'; return; }
+    title = ev.name;
+    description = ev.description;
+    meta = [
+      `${evaluationQuestionCount(ev, profile.mode)} exercices notés`,
+      `${ev.practice} exercice(s) d’entraînement non notés`,
+      `⏱ environ ${Math.round(ev.estimatedMin * cfg.timeFactor)} minutes`,
+      '6 domaines cognitifs',
+      'Pauses facultatives entre domaines',
+    ];
+    startPayload = { testId: id, evaluation: ev };
+  } else if (id.startsWith('parcours-')) {
     const p = parcoursById(id.replace('parcours-', ''));
     if (!p) { container.innerHTML = '<div class="card empty"><p>Parcours introuvable.</p><a class="btn" href="#/tests">Retour aux tests</a></div>'; return; }
     const count = Object.values(p.plan).reduce((s, n) => s + Math.max(1, Math.round(n * cfg.questionScale)), 0);
@@ -210,7 +289,7 @@ export function viewTestDetail(container, { id, navigate, startTest }) {
     title = fam.name;
     description = fam.description;
     meta = [
-      `${bankSize(fam.id, profile.mode)} exercices`,
+      `${familyTestCount(profile.mode)} exercices (banque : ${bankSize(fam.id, profile.mode)})`,
       `⏱ ${Math.round(fam.timeLimitMin * cfg.timeFactor)} minutes`,
       fam.allowBack ? 'Retour en arrière autorisé' : 'Sans retour en arrière',
       `Niveaux : ${cfg.levels.join(', ')}`,
@@ -225,17 +304,21 @@ export function viewTestDetail(container, { id, navigate, startTest }) {
     <p class="lead">${esc(description)}</p>
     <div class="meta-row">${meta.map((m) => `<span class="badge">${esc(m)}</span>`).join('')}
       <span class="badge warn">Mode ${profile.mode === 'child' ? 'Enfant' : 'Adulte'}</span></div>
-    <h3>Consignes</h3>
+    <h3>Consignes standardisées</h3>
     <ul>
       <li>Une question à la fois ; ta session est sauvegardée automatiquement après chaque réponse.</li>
       <li>Le chronomètre se met en pause si tu changes d’onglet.</li>
+      <li>Installe-toi au calme, sans aide extérieure ni calculatrice, sauf consigne contraire.</li>
+      <li>Si une question te bloque, passe à la suivante quand le retour est autorisé plutôt que de rester dessus.</li>
       ${profile.mode === 'child'
         ? '<li>Prends ton temps, lis bien chaque question. Il n’y a pas de mauvaise note : c’est un entraînement !</li>'
         : '<li>Réponds sans aide extérieure pour un résultat représentatif de ton niveau du moment.</li>'}
       <li>À la fin : rapport complet, profil cognitif en 6 domaines et corrigé détaillé.</li>
     </ul>
-    <div class="notice">Évaluation expérimentale d’entraînement : elle ne remplace pas un examen
-    psychologique professionnel et ne produit pas de QI officiel.</div>
+    <div class="notice">Évaluation expérimentale d’entraînement, présentée de façon formelle
+    mais <strong>sans usurpation</strong> : ce n’est ni une administration officielle WAIS/WISC,
+    ni un examen psychologique professionnel, et elle ne produit pas de QI officiel.</div>
+    ${difficultySelector(profile)}
     <p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
       ${sameSession
         ? `<button type="button" class="btn" id="btn-resume">Reprendre la session en cours</button>
@@ -243,6 +326,7 @@ export function viewTestDetail(container, { id, navigate, startTest }) {
         : '<button type="button" class="btn" id="btn-start">Commencer</button>'}
     </p>
   </div>`;
+  bindDifficultySelector(container, () => viewTestDetail(container, { id, navigate, startTest }));
   const startBtn = container.querySelector('#btn-start');
   if (startBtn) startBtn.addEventListener('click', () => {
     if (sameSession) clearSession();
@@ -363,6 +447,104 @@ export function viewCompare(container, { idA, idB }) {
   container.innerHTML = `<p><a href="#/resultats">← Historique</a></p>${compareHTML(first, second)}`;
 }
 
+
+/* ---------- Étape 13 : page Analyse cognitive ---------- */
+export function viewAnalysis(container, { navigate }) {
+  const history = loadHistory();
+  const analysis = analyzeHistory(history);
+  if (!history.length || !analysis.totalQuestions) {
+    container.innerHTML = `<h1>Analyse cognitive</h1>
+    <div class="card empty"><div class="icon">🧠</div>
+      <p><strong>Pas encore de données à analyser.</strong><br>
+      Termine une première évaluation : tes erreurs seront classées ici par type,
+      catégorie et domaine, avec des exercices recommandés.</p>
+      <a class="btn" href="#/tests">Choisir un test</a></div>
+    <div class="notice" style="margin-top:16px">${esc(ANALYSIS_DISCLAIMER)}</div>`;
+    return;
+  }
+  const bar = (percent) => `<div class="progress"><div style="width:${percent || 0}%"></div></div>`;
+  container.innerHTML = `
+  <h1>Analyse cognitive</h1>
+  <p class="lead">Analyse de tes erreurs sur ${analysis.totalEvaluations} évaluation(s) :
+  ${analysis.totalErrors} erreur(s) sur ${analysis.totalQuestions} questions
+  (${analysis.errorRatePercent} % d’erreurs). Classification heuristique, à lire
+  comme des pistes d’entraînement, jamais comme un diagnostic.</p>
+
+  <div class="grid grid-4">
+    <div class="card"><div class="stat-num">${analysis.totalEvaluations}</div><p class="muted">Évaluations analysées</p></div>
+    <div class="card"><div class="stat-num">${analysis.totalQuestions}</div><p class="muted">Questions</p></div>
+    <div class="card"><div class="stat-num">${analysis.totalErrors}</div><p class="muted">Erreurs</p></div>
+    <div class="card"><div class="stat-num">${analysis.errorRatePercent} %</div><p class="muted">Taux d’erreur</p></div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h3>Erreurs les plus fréquentes</h3>
+    ${analysis.byErrorType.length ? analysis.byErrorType.map((t) => `
+      <p style="margin:12px 0 4px"><strong>${esc(t.name)}</strong>
+        <span class="muted">${t.count} fois · ${t.sharePercent} % des erreurs classées</span></p>
+      ${bar(t.sharePercent)}
+      ${t.examples && t.examples.length ? `<details style="margin:6px 0 10px">
+        <summary class="muted">Voir des exemples et leurs corrections</summary>
+        ${t.examples.map((ex) => `<div class="review-item wrong">
+          <p><strong>${esc(ex.prompt)}</strong></p>
+          <p>Ta réponse : <strong>${esc(ex.given)}</strong> · Bonne réponse :
+          <strong>${esc(ex.expected)}</strong></p>
+          <p class="muted">${esc(ex.explanation || '')}</p>
+        </div>`).join('')}
+      </details>` : ''}`).join('')
+      : '<p class="muted">Aucune erreur classée pour le moment.</p>'}
+  </div>
+
+  <div class="grid grid-2" style="margin-top:16px">
+    <div class="card">
+      <h3>Catégories les plus difficiles</h3>
+      ${analysis.hardestCategories.length ? analysis.hardestCategories.map((c) => `
+        <p style="margin:10px 0 4px"><strong>${esc(c.category)}</strong>
+        <span class="muted">${c.percent} % de réussite (${c.correct}/${c.total})</span></p>
+        ${bar(c.percent)}`).join('') : '<p class="muted">Pas assez de données.</p>'}
+      <h3>Domaines</h3>
+      ${analysis.byDomain.map((d) => `
+        <p style="margin:10px 0 4px"><strong>${esc(d.name)}</strong>
+        <span class="muted">${d.percent} % (${d.correct}/${d.total})</span></p>
+        ${bar(d.percent)}`).join('')}
+    </div>
+    <div class="card">
+      <h3>Catégories les plus réussies</h3>
+      ${analysis.easiestCategories.length ? analysis.easiestCategories.map((c) => `
+        <p style="margin:10px 0 4px"><strong>${esc(c.category)}</strong>
+        <span class="muted">${c.percent} % de réussite (${c.correct}/${c.total})</span></p>
+        ${bar(c.percent)}`).join('') : '<p class="muted">Pas assez de données.</p>'}
+      <h3>Tendance</h3>
+      <p>${esc(analysis.trend && analysis.trend.message ? analysis.trend.message : 'Historique encore trop court pour une tendance.')}</p>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h3>Exercices recommandés</h3>
+    ${analysis.recommendations.length ? analysis.recommendations.map((r) => `
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:12px 0">
+        <div style="flex:1;min-width:240px"><strong>${esc(r.category || r.domain || 'Entraînement ciblé')}</strong>
+        <p class="muted" style="margin:2px 0 0">${esc(r.reason)}</p></div>
+        <a class="btn secondary" href="${esc(r.route)}">S’entraîner</a>
+      </div>`).join('')
+      : '<p class="muted">Continue les parcours variés : aucune faiblesse nette ne ressort pour le moment.</p>'}
+  </div>
+
+  <h2>Dernières erreurs et leurs corrections</h2>
+  ${analysis.recentErrors.length ? analysis.recentErrors.map((ex) => `
+    <div class="review-item wrong">
+      <p><span class="badge bad">${esc(ex.category || 'Erreur')}</span>
+      ${ex.level ? `<span class="badge">${esc(ex.level)}</span>` : ''}</p>
+      <p><strong>${esc(ex.prompt)}</strong></p>
+      <p>Ta réponse : <strong>${esc(ex.given)}</strong><br>
+      Bonne réponse : <strong>${esc(ex.expected)}</strong></p>
+      <p class="muted">${esc(ex.explanation || '')}</p>
+    </div>`).join('')
+    : '<div class="card empty"><p>Aucune erreur récente. Beau travail !</p></div>'}
+
+  <div class="notice" style="margin-top:16px">${esc(ANALYSIS_DISCLAIMER)}</div>`;
+}
+
 export function viewProfile(container, { navigate, applyPreferences }) {
   const profile = loadProfile();
   const cfg = modeConfig(profile.mode);
@@ -372,6 +554,7 @@ export function viewProfile(container, { navigate, applyPreferences }) {
   ${profile.mode === 'child' ? 'Pour le parcours enfant, aucune donnée personnelle n’est nécessaire : un surnom suffit.' : ''}</p>
   ${!storageAvailable() ? '<div class="notice">Le stockage local est bloqué par le navigateur : les données ne seront conservées que pendant cette session.</div>' : ''}
   <div style="margin:16px 0">${modeSelector(profile)}</div>
+  ${difficultySelector(profile)}
   <form class="card" id="profile-form">
     <label class="field"><span>${profile.mode === 'child' ? 'Surnom' : 'Pseudo'}</span>
       <input type="text" id="f-nickname" maxlength="40" value="${esc(profile.nickname)}" placeholder="Ex. : Alex"></label>
@@ -401,6 +584,7 @@ export function viewProfile(container, { navigate, applyPreferences }) {
     </p>
   </div>`;
   bindModeSelector(container, () => viewProfile(container, { navigate, applyPreferences }));
+  bindDifficultySelector(container, () => viewProfile(container, { navigate, applyPreferences }));
   container.querySelector('#profile-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const p = loadProfile();
@@ -466,6 +650,18 @@ export function viewAbout(container) {
     <p>Profil, préférences et historique sont stockés uniquement dans ton navigateur
     (localStorage). Aucun compte, aucun serveur, aucune collecte. Export JSON et suppression
     totale sont disponibles dans le profil.</p>
+    <h3>Banque intelligente, adaptatif, analyse</h3>
+    <p>La banque compte désormais la banque de base plus 15 catégories supplémentaires
+    (analogies visuelles, rotation 3D, déductif, inductif, mémoire visuelle et auditive
+    simulée, règles cachées, problèmes à plusieurs étapes…). Les questions sont choisies
+    intelligemment selon ton historique d’utilisation et tes performances, pour éviter les
+    répétitions. Trois modes de difficulté : Standard, Adaptatif (la difficulté évolue par
+    domaine) et Expert. La page <strong>Analyse cognitive</strong> classe tes erreurs par
+    type et propose des exercices ciblés — sans jamais diagnostiquer quoi que ce soit.</p>
+    <h3>Évaluations approfondies</h3>
+    <p>Trois batteries (courte, standard, approfondie) couvrent les six domaines avec
+    entraînement non noté, transitions guidées et pauses facultatives. Présentation
+    formelle, mais toujours expérimentale : pas une administration officielle WAIS/WISC.</p>
     <h3>Interpréter ses progrès</h3>
     <p>Les scores s’améliorent aussi par familiarité avec les exercices (effets d’apprentissage).
     Compare tes évaluations avec prudence : une hausse de score ne prouve pas une hausse

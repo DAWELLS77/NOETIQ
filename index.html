@@ -17,13 +17,18 @@
     <span class="brand-name">IQ TEST <strong>PRO</strong></span>
   </a>
   <nav class="topnav" id="topnav" aria-label="Navigation principale"></nav>
+  <button type="button" class="menu-toggle" id="menu-toggle" aria-expanded="false"
+    aria-controls="vertical-menu" aria-label="Ouvrir le menu">
+    <span class="menu-toggle-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+    Menu
+  </button>
 </header>
+<nav class="vertical-menu" id="vertical-menu" aria-label="Menu principal" hidden></nav>
 <main id="contenu" class="container" tabindex="-1"></main>
 <footer class="footer">
   <p>IQ TEST PRO est un outil d'entraînement cognitif. Il ne reproduit aucun test officiel
   (WAIS, WISC, Raven…) et ses scores sont des estimations d'entraînement, pas un QI officiel.</p>
 </footer>
-<nav class="bottomnav" id="bottomnav" aria-label="Navigation principale mobile"></nav>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script type="module" src="js/app.js"></script>
 </body>

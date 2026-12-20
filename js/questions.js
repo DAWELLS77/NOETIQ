@@ -2,7 +2,9 @@
 // Les banques mémoire/vitesse sont des définitions générées aléatoirement
 // à chaque passage ; les autres sont des questions fixes.
 import { BANKS } from './data/index.js';
-import { FAMILIES, LEVELS, modeConfig } from './config.js';
+import { extendedBank } from './data/extended.js';
+import { instantiateExtended } from './generators-extended.js';
+import { FAMILIES, LEVELS, modeConfig, servedLevels } from './config.js';
 
 export function validateBank(familyId, bank) {
   const errors = [];
@@ -30,7 +32,8 @@ export function validateBank(familyId, bank) {
     }
     if (q.type === 'numeric' && typeof q.answer !== 'number') errors.push(`${at}: réponse numérique absente`);
     if (q.type === 'text' && (!Array.isArray(q.accepted) || !q.accepted.length)) errors.push(`${at}: réponses texte acceptées absentes`);
-    if (['memory', 'speed'].includes(q.type) && !q.generator) errors.push(`${at}: générateur absent`);
+    if (['memory', 'speed', 'extended'].includes(q.type) && !q.generator) errors.push(`${at}: générateur absent`);
+    if (q.type === 'extended' && !(q.params && q.params.kind)) errors.push(`${at}: params.kind absent (banque étendue)`);
   }
   return errors;
 }
@@ -38,7 +41,9 @@ export function validateBank(familyId, bank) {
 export function loadBanks() {
   const banks = {};
   for (const fam of FAMILIES) {
-    const bank = BANKS[fam.id];
+    // Banque de base + banque étendue (étape 14), ids stables et uniques.
+    const bank = [...(BANKS[fam.id] || []),
+      ...extendedBank.filter((q) => q.family === fam.id)];
     const errors = validateBank(fam.id, bank);
     if (errors.length) {
       // Une banque invalide est ignorée plutôt que de bloquer l'app.
@@ -56,6 +61,39 @@ export const banks = loadBanks();
 export function bankSize(familyId, mode = 'adult') {
   const levels = modeConfig(mode).levels;
   return (banks[familyId] || []).filter((q) => levels.includes(q.level)).length;
+}
+
+export function totalBankSize(mode = 'adult') {
+  return FAMILIES.reduce((sum, f) => sum + bankSize(f.id, mode), 0);
+}
+
+/* ---------- Étape 11 : métadonnées de la banque intelligente ----------
+   Chaque question exposée au moteur porte : catégorie cognitive (domain),
+   sous-catégorie, difficulté, type de réponse, durée recommandée, barème
+   (points), explication, identifiant unique stable. L'historique
+   d'utilisation (fois vue/réussie) vit dans localStorage (storage.js).
+   Banque extensible : ajouter des définitions dans js/data/*.js ou
+   js/data/extended.js (générateurs paramétrés) suffit ; ne jamais
+   réutiliser ni modifier un id existant pour ne pas invalider
+   l'historique des utilisateurs. */
+const LEVEL_POINTS = { Facile: 1, 'Intermédiaire': 2, Difficile: 3, Expert: 4 };
+const TYPE_SECONDS = {
+  mcq: 45, figure: 60, multi: 60, numeric: 60, text: 45,
+  sequence: 30, positions: 30, 'speed-choice': 12, memory: 30, speed: 12,
+};
+
+export function questionMetadata(q) {
+  return {
+    subcategory: q.subcategory || q.category,
+    responseType: q.type,
+    recommendedSec: q.recommendedSec || TYPE_SECONDS[q.type] || 45,
+    points: q.points || LEVEL_POINTS[q.level] || 1,
+    version: q.version || 1,
+  };
+}
+
+function withMetadata(instance) {
+  return { ...instance, ...questionMetadata(instance) };
 }
 
 /* ---------- Génération aléatoire (mémoire / vitesse) ---------- */
@@ -279,49 +317,235 @@ export function instantiate(question) {
   // autre séquence que celle affichée à l'utilisateur.
   if (question.instantiated) return JSON.parse(JSON.stringify(question));
   let instance;
-  if (question.family === 'memory') instance = genMemory(question);
+  if (question.generator === 'extended' || question.type === 'extended') {
+    instance = instantiateExtended(question);
+  } else if (question.family === 'memory') instance = genMemory(question);
   else if (question.family === 'speed') instance = genSpeed(question);
   else instance = JSON.parse(JSON.stringify(question));
+  instance = withMetadata(instance);
   instance.instantiated = true;
   return instance;
 }
 
-/* ---------- Sélection des questions d'un test ---------- */
+/* ---------- Étape 11 : sélection aléatoire intelligente ----------
+   Pondération par question :
+   - jamais vue : poids fort (×4) ; déjà vue : décroissance 1/(1+fois vue),
+     pénalité supplémentaire si vue récemment (< 24 h) ;
+   - proximité du niveau cible (issu des performances précédentes du
+     domaine, ou progression standard) ;
+   - diversité des sous-catégories pendant le tirage (pénalité si la
+     sous-catégorie est déjà représentée dans la sélection).
+   Tirage sans remise : aucune répétition dans un même test. */
 
-function spreadPick(sorted, n) {
-  if (n >= sorted.length) return [...sorted];
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    out.push(sorted[Math.floor((i * sorted.length) / n)]);
+export function performanceByDomain(history = []) {
+  const out = {};
+  for (const entry of history) {
+    for (const d of entry.profile || []) {
+      if (!d.total) continue;
+      out[d.id] = out[d.id] || { correct: 0, total: 0 };
+      out[d.id].correct += d.correct;
+      out[d.id].total += d.total;
+    }
+  }
+  for (const v of Object.values(out)) {
+    v.percent = v.total ? Math.round((v.correct / v.total) * 100) : null;
   }
   return out;
 }
 
-export function questionsForFamily(familyId, mode = 'adult') {
-  const levels = modeConfig(mode).levels;
-  return (banks[familyId] || [])
-    .filter((q) => levels.includes(q.level))
-    .sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level))
-    .map(instantiate);
+// Niveau cible selon les performances passées dans le domaine.
+export function targetLevelIndex(percent, levels) {
+  if (percent === null || percent === undefined) return 0;
+  const ratio = percent >= 85 ? 1 : percent >= 65 ? 0.66 : percent >= 45 ? 0.33 : 0;
+  return Math.min(levels.length - 1, Math.round(ratio * (levels.length - 1)));
 }
 
-export function questionsForParcours(parcours, mode = 'adult') {
+function domainOfDef(q) {
+  if (q.domain) return q.domain;
+  return { reasoning: 'logic', numeric: 'numeric', verbal: 'verbal', memory: 'memory', speed: 'speed' }[q.family] || 'logic';
+}
+
+export function questionWeight(q, { usage = {}, targetLevel = null, pickedSubcategories = {} } = {}) {
+  const u = usage[q.id];
+  let w = u && u.seen ? 1 / (1 + u.seen) : 4;
+  if (u && u.lastSeenAt && Date.now() - new Date(u.lastSeenAt).getTime() < 86400000) w *= 0.35;
+  if (targetLevel !== null && targetLevel !== undefined) {
+    const dist = Math.abs(LEVELS.indexOf(q.level) - targetLevel);
+    w *= [1, 0.35, 0.08, 0.02][Math.min(dist, 3)];
+  }
+  const sub = q.subcategory || q.category;
+  const already = pickedSubcategories[sub] || 0;
+  if (already) w *= Math.pow(0.45, already);
+  return Math.max(w, 0.001);
+}
+
+export function smartSelect(pool, n, options = {}) {
+  const { usage = {}, targetLevel = null, excludeIds = new Set(), rng = Math.random } = options;
+  const candidates = pool.filter((q) => !excludeIds.has(q.id));
+  const picked = [];
+  const pickedSubcategories = {};
+  const remaining = [...candidates];
+  while (picked.length < n && remaining.length) {
+    const weights = remaining.map((q) =>
+      questionWeight(q, { usage, targetLevel, pickedSubcategories }));
+    const total = weights.reduce((a, b) => a + b, 0);
+    let r = rng() * total;
+    let idx = 0;
+    while (idx < remaining.length - 1 && r > weights[idx]) { r -= weights[idx]; idx += 1; }
+    const [chosen] = remaining.splice(idx, 1);
+    picked.push(chosen);
+    const sub = chosen.subcategory || chosen.category;
+    pickedSubcategories[sub] = (pickedSubcategories[sub] || 0) + 1;
+  }
+  return picked;
+}
+
+function poolFor(familyId, mode, difficultyMode, domain = null) {
+  const levels = servedLevels(mode, difficultyMode);
+  return (banks[familyId] || []).filter((q) =>
+    levels.includes(q.level) && (!domain || domainOfDef(q) === domain));
+}
+
+function sortByLevel(questions) {
+  return [...questions].sort((a, b) =>
+    LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level));
+}
+
+// Nombre de questions servies pour un test par famille (la banque est
+// désormais beaucoup plus grande que ce qu'un test doit contenir).
+export function familyTestCount(mode = 'adult') {
+  return mode === 'child' ? 10 : 16;
+}
+
+export function questionsForFamily(familyId, mode = 'adult', options = {}) {
+  const difficultyMode = options.difficultyMode || 'standard';
+  const levels = servedLevels(mode, difficultyMode);
+  let pool = poolFor(familyId, mode, difficultyMode);
+  // Adaptatif : on démarre accessible, la réserve fournit les niveaux
+  // supérieurs au fil des réussites.
+  if (difficultyMode === 'adaptive') {
+    pool = pool.filter((q) => LEVELS.indexOf(q.level) <= 1);
+  }
+  const n = options.count || familyTestCount(mode);
+  const perf = (options.performance || {})[domainOfDef({ family: familyId })];
+  const target = difficultyMode === 'expert'
+    ? LEVELS.indexOf(levels[levels.length - 1])
+    : targetLevelIndex(perf ? perf.percent : null, LEVELS);
+  const picked = smartSelect(pool, Math.min(n, pool.length),
+    { usage: options.usage || {}, targetLevel: target });
+  const ordered = difficultyMode === 'standard' ? sortByLevel(picked) : picked;
+  return ordered.map(instantiate);
+}
+
+export function questionsForParcours(parcours, mode = 'adult', options = {}) {
+  const difficultyMode = options.difficultyMode || 'standard';
   const cfg = modeConfig(mode);
-  const levels = cfg.levels;
+  const levels = servedLevels(mode, difficultyMode);
   const out = [];
+  const usedIds = new Set();
   for (const [familyId, count] of Object.entries(parcours.plan)) {
-    const pool = (banks[familyId] || [])
-      .filter((q) => levels.includes(q.level))
-      .sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level));
+    let pool = poolFor(familyId, mode, difficultyMode);
+    if (difficultyMode === 'adaptive') {
+      pool = pool.filter((q) => LEVELS.indexOf(q.level) <= 1);
+    }
     const n = Math.max(1, Math.round(count * cfg.questionScale));
-    const picked = spreadPick(pool, n);
+    const perf = (options.performance || {})[domainOfDef({ family: familyId })];
+    const target = difficultyMode === 'expert'
+      ? LEVELS.indexOf(levels[levels.length - 1])
+      : targetLevelIndex(perf ? perf.percent : null, LEVELS);
+    let picked = smartSelect(pool, Math.min(n, pool.length),
+      { usage: options.usage || {}, targetLevel: target, excludeIds: usedIds });
     // Le domaine Intelligence spatiale doit toujours être couvert quand
     // le raisonnement visuel fait partie du parcours.
     if (familyId === 'reasoning' && n >= 2 && !picked.some((q) => q.domain === 'spatial')) {
-      const spatial = pool.find((q) => q.domain === 'spatial' && !picked.includes(q));
-      if (spatial) picked[picked.length - 1] = spatial;
+      const spatialPool = pool.filter((q) => q.domain === 'spatial' && !usedIds.has(q.id));
+      const spatial = smartSelect(spatialPool, 1, { usage: options.usage || {} })[0];
+      if (spatial) picked = [...picked.slice(0, -1), spatial];
     }
-    out.push(...picked.map(instantiate));
+    picked.forEach((q) => usedIds.add(q.id));
+    out.push(...(difficultyMode === 'standard' ? sortByLevel(picked) : picked));
+  }
+  return out.map(instantiate);
+}
+
+/* Réserve pour le moteur adaptatif (étape 12) : définitions non encore
+   utilisées, instanciées à la demande lors d'un échange de question. */
+export function reserveDefinitions(mode = 'adult', difficultyMode = 'adaptive', excludeIds = new Set()) {
+  const levels = servedLevels(mode, difficultyMode === 'expert' ? 'expert' : 'standard');
+  const out = [];
+  for (const fam of FAMILIES) {
+    for (const q of banks[fam.id] || []) {
+      if (levels.includes(q.level) && !excludeIds.has(q.id)) out.push(q);
+    }
   }
   return out;
+}
+
+/* ---------- Étape 15 : construction d'une évaluation approfondie ----------
+   Sections par domaine dans un ordre anti-fatigue, exercices
+   d'entraînement non notés en tête (practice: true, exclus du scoring),
+   transitions/pauses gérées par le moteur entre sections. */
+export function buildEvaluation(evaluation, mode = 'adult', options = {}) {
+  const difficultyMode = options.difficultyMode || 'standard';
+  const cfg = modeConfig(mode);
+  const usedIds = new Set();
+  const pickFrom = (familyId, domain, count) => {
+    let pool = poolFor(familyId, mode, difficultyMode, domain);
+    if (difficultyMode === 'adaptive') {
+      pool = pool.filter((q) => LEVELS.indexOf(q.level) <= 1);
+    }
+    const perf = (options.performance || {})[domain];
+    const levels = servedLevels(mode, difficultyMode);
+    const target = difficultyMode === 'expert'
+      ? LEVELS.indexOf(levels[levels.length - 1])
+      : targetLevelIndex(perf ? perf.percent : null, LEVELS);
+    const picked = smartSelect(pool, Math.min(count, pool.length),
+      { usage: options.usage || {}, targetLevel: target, excludeIds: usedIds });
+    picked.forEach((q) => usedIds.add(q.id));
+    return (difficultyMode === 'standard' ? sortByLevel(picked) : picked).map(instantiate);
+  };
+
+  // Entraînement : questions faciles, non notées, domaines variés.
+  const practicePool = [
+    ...poolFor('reasoning', mode, 'standard', 'logic'),
+    ...poolFor('verbal', mode, 'standard', 'verbal'),
+    ...poolFor('numeric', mode, 'standard', 'numeric'),
+  ].filter((q) => q.level === 'Facile');
+  const practice = smartSelect(practicePool, evaluation.practice || 2,
+    { usage: {}, excludeIds: usedIds })
+    .map((q) => ({ ...instantiate(q), practice: true }));
+  practice.forEach((q) => usedIds.add(q.id));
+
+  const sections = evaluation.sections.map((section) => {
+    const count = Math.max(1, Math.round(section.count * cfg.questionScale));
+    return {
+      domain: section.domain,
+      family: section.family,
+      questions: pickFrom(section.family, section.domain, count),
+    };
+  }).filter((s) => s.questions.length);
+
+  const questions = [...practice];
+  const sectionStarts = [];
+  sections.forEach((section, si) => {
+    sectionStarts.push({ index: questions.length, domain: section.domain, family: section.family, section: si });
+    section.questions.forEach((q) => questions.push({ ...q, section: si }));
+  });
+  return { practiceCount: practice.length, sections, sectionStarts, questions };
+}
+
+/* Étape 12 : règle adaptative pure (testable hors DOM).
+   2 réussites consécutives → +1 niveau ; 2 erreurs → −1 niveau ;
+   borné, jamais plus d'un niveau à la fois. */
+export function adaptiveStep(state, correct, levels) {
+  const next = { ...state };
+  if (correct) { next.streakCorrect += 1; next.streakWrong = 0; }
+  else { next.streakWrong += 1; next.streakCorrect = 0; }
+  let reason = null;
+  if (next.streakCorrect >= 2 && next.levelIdx < levels.length - 1) {
+    next.levelIdx += 1; next.streakCorrect = 0; reason = 'réussites répétées';
+  } else if (next.streakWrong >= 2 && next.levelIdx > 0) {
+    next.levelIdx -= 1; next.streakWrong = 0; reason = 'erreurs répétées';
+  }
+  return { state: next, reason };
 }

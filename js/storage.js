@@ -54,6 +54,7 @@ export function remove(key) {
 export const DEFAULT_PROFILE = {
   nickname: '',
   mode: 'adult', // adult | child
+  difficultyMode: 'standard', // standard | adaptive | expert (étape 12)
   ageBracket: '',
   textSize: 'normal', // small | normal | large
   reducedMotion: false,
@@ -98,15 +99,41 @@ export function clearSession() {
   remove('session');
 }
 
+/* ---------- Étape 11 : historique d'utilisation des questions ----------
+   { [questionId]: { seen, correct, lastSeenAt } } — sert à la sélection
+   intelligente (éviter les répétitions, pondérer les jamais vues).
+   Donnée locale non sensible, effacée avec le reste. */
+export function loadQuestionUsage() {
+  const u = load('questionUsage', {});
+  return u && typeof u === 'object' && !Array.isArray(u) ? u : {};
+}
+
+export function recordQuestionUsage(details) {
+  const usage = loadQuestionUsage();
+  const now = new Date().toISOString();
+  for (const d of details || []) {
+    const id = d.questionId || (d.question && d.question.id);
+    if (!id || d.practice) continue;
+    const entry = usage[id] || { seen: 0, correct: 0, lastSeenAt: null };
+    entry.seen += 1;
+    if (d.correct) entry.correct += 1;
+    entry.lastSeenAt = now;
+    usage[id] = entry;
+  }
+  save('questionUsage', usage);
+  return usage;
+}
+
 export function exportAllData() {
   return {
     app: 'IQ TEST PRO',
     exportedAt: new Date().toISOString(),
     profile: loadProfile(),
     history: loadHistory(),
+    questionUsage: loadQuestionUsage(),
   };
 }
 
 export function eraseAllData() {
-  ['profile', 'history', 'session'].forEach(remove);
+  ['profile', 'history', 'session', 'questionUsage'].forEach(remove);
 }

@@ -52,7 +52,7 @@ traitement et intelligence spatiale.
   suppression totale des données.
 - **Accessibilité** : navigation clavier avec focus visible, lien « aller au
   contenu », `prefers-reduced-motion` respecté, responsive
-  téléphone/tablette/desktop (navigation basse sur mobile).
+  téléphone/tablette/desktop (menu vertical ligne par ligne sur mobile, navigation horizontale sur desktop).
 
 ## Architecture
 
@@ -66,7 +66,10 @@ GitHub Pages. Tous les chemins sont relatifs.
 index.html            Coquille de l'application
 css/style.css         Styles (+ thème enfant, styles d'impression)
 js/app.js             Routage, préférences, lancement des tests
-js/navigation.js      Navigation haute (desktop) / basse (mobile)
+js/navigation.js      Menu vertical mobile / navigation haute desktop
+js/analysis.js        Analyse des erreurs (étape 13)
+js/data/extended.js   Banque étendue : 15 catégories (étape 14)
+js/generators-extended.js  Générateurs paramétrés de la banque étendue
 js/config.js          Familles, parcours, modes adulte/enfant
 js/views.js           Accueil, tests, détail, résultats, profil, à propos
 js/test-engine.js     Moteur de test (timers, session, rendu des questions)
@@ -132,11 +135,41 @@ les indicateurs de scoring des 6 domaines.
 - Aucune norme d'âge ni étalonnage : les pourcentages et l'indice
   expérimental décrivent une performance sur ces exercices précis, rien de
   plus.
-- Les banques sont limitées (20-24 exercices par famille) ; la fidélité de
-  mesure est donc faible et les scores fluctuent d'une session à l'autre.
+- Malgré l'étoffement (banque de base + 150 exercices étendus générés), la
+  fidélité de mesure reste faible et les scores fluctuent d'une session à l'autre.
 - Effets d'apprentissage : refaire les mêmes exercices améliore le score par
   familiarité, pas nécessairement par progrès cognitif général.
 - Les questions verbales reposent sur un jugement linguistique ; une relecture
   humaine reste recommandée avant tout usage sérieux.
 - Pour un bilan cognitif réel, consulter un psychologue qualifié utilisant
   des instruments validés et étalonnés.
+
+
+## Étapes 11 à 15
+
+- **Banque intelligente (11)** : métadonnées par question (domaine,
+  sous-catégorie, difficulté, type de réponse, durée recommandée, barème,
+  explication, id stable), historique d'utilisation local et sélection
+  aléatoire pondérée (questions jamais vues favorisées, niveau cible selon
+  les performances passées, diversité des sous-catégories, aucune répétition
+  dans un test). Pour ajouter des questions : créer des définitions dans
+  `js/data/*.js` ou des générateurs dans `js/data/extended.js` +
+  `js/generators-extended.js`, avec des ids uniques jamais réutilisés.
+- **Difficulté adaptative (12)** : modes Standard / Adaptatif / Expert,
+  choisis avant le test. En adaptatif, la difficulté évolue par domaine
+  (2 réussites → niveau supérieur, 2 erreurs → niveau inférieur, toujours
+  graduellement) avec historique de difficulté dans le rapport. Scores
+  expérimentaux, pas un QI standardisé.
+- **Analyse des erreurs (13)** : page « Analyse cognitive » (#/analyse) —
+  types d'erreurs heuristiques, catégories les plus difficiles/réussies,
+  corrections expliquées, exercices recommandés. Aucune déduction de trouble.
+- **Nouveaux exercices (14)** : 15 catégories supplémentaires × 10
+  exercices générés (analogies visuelles, puzzles géométriques, rotation
+  3D, déductif, inductif, séquentiel, classement de formes, mémoire
+  visuelle et auditive simulée, situations, relations spatiales, règles
+  cachées, conditionnel, problèmes multi-étapes, structures).
+- **Évaluation approfondie (15)** : batteries courte / standard /
+  approfondie sur les 6 domaines, accueil formel, entraînement non noté,
+  transitions et pauses facultatives entre domaines, rapport complet.
+  Présentation formelle, sans usurpation : pas une administration
+  officielle WAIS/WISC, pas de QI.

@@ -126,3 +126,116 @@ export const MODES = {
 export function modeConfig(mode) {
   return MODES[mode] || MODES.adult;
 }
+
+/* ---------- Étape 12 : modes de difficulté ----------
+   Standard : difficulté prédéfinie, progression douce du facile au difficile.
+   Adaptatif : la difficulté évolue par domaine selon les réponses
+   (changements graduels, un niveau à la fois). Expert : uniquement les
+   niveaux les plus élevés accessibles au mode (adulte : Difficile/Expert ;
+   enfant : Intermédiaire, le plus haut niveau adapté à l'âge).
+   Les scores adaptatifs sont expérimentaux : aucun modèle psychométrique
+   validé ne les sous-tend, ce ne sont pas des QI standardisés. */
+export const DIFFICULTY_MODES = {
+  standard: {
+    id: 'standard',
+    name: 'Standard',
+    description: 'Difficulté prédéfinie, progression régulière du niveau Facile vers les niveaux supérieurs.',
+  },
+  adaptive: {
+    id: 'adaptive',
+    name: 'Adaptatif',
+    description: 'La difficulté évolue par domaine selon tes réponses : elle monte après des réussites répétées, redescend après des erreurs répétées, toujours graduellement.',
+  },
+  expert: {
+    id: 'expert',
+    name: 'Expert',
+    description: 'Uniquement les questions les plus difficiles accessibles à ton parcours. Pour les profils confirmés.',
+  },
+};
+
+export function difficultyModeConfig(id) {
+  return DIFFICULTY_MODES[id] || DIFFICULTY_MODES.standard;
+}
+
+// Niveaux servis selon le parcours (adulte/enfant) et le mode de difficulté.
+export function servedLevels(mode, difficultyMode) {
+  const levels = modeConfig(mode).levels;
+  if (difficultyMode === 'expert') {
+    return mode === 'child' ? ['Intermédiaire'] : ['Difficile', 'Expert'];
+  }
+  return levels;
+}
+
+/* ---------- Étape 15 : évaluations approfondies ----------
+   Batterie complète répartie sur les six domaines cognitifs, avec phase
+   d'accueil, exercices d'entraînement non notés, transitions et pauses
+   facultatives entre domaines, phase finale et rapport complet.
+   Ce n'est PAS une administration officielle WAIS ou WISC : domaines
+   inspirés, exercices originaux, scores expérimentaux. */
+export const EVALUATIONS = [
+  {
+    id: 'eval-courte',
+    name: 'Évaluation courte',
+    description: 'Batterie express couvrant les six domaines : entraînement, puis 2 exercices par domaine avec transitions guidées.',
+    icon: 'compass',
+    timeLimitMin: 18,
+    estimatedMin: 15,
+    allowBack: true,
+    practice: 2,
+    // Sections par domaine (ordre anti-fatigue : alternance verbal/visuel/mémoire).
+    sections: [
+      { domain: 'logic', family: 'reasoning', count: 2 },
+      { domain: 'verbal', family: 'verbal', count: 2 },
+      { domain: 'spatial', family: 'reasoning', count: 2 },
+      { domain: 'numeric', family: 'numeric', count: 2 },
+      { domain: 'memory', family: 'memory', count: 2 },
+      { domain: 'speed', family: 'speed', count: 2 },
+    ],
+  },
+  {
+    id: 'eval-standard',
+    name: 'Évaluation standard',
+    description: 'Batterie équilibrée sur les six domaines : entraînement, 4 exercices par domaine, pauses facultatives entre domaines.',
+    icon: 'target',
+    timeLimitMin: 40,
+    estimatedMin: 35,
+    allowBack: true,
+    practice: 2,
+    sections: [
+      { domain: 'logic', family: 'reasoning', count: 4 },
+      { domain: 'verbal', family: 'verbal', count: 4 },
+      { domain: 'memory', family: 'memory', count: 4 },
+      { domain: 'spatial', family: 'reasoning', count: 4 },
+      { domain: 'numeric', family: 'numeric', count: 4 },
+      { domain: 'speed', family: 'speed', count: 4 },
+    ],
+  },
+  {
+    id: 'eval-approfondie',
+    name: 'Évaluation approfondie',
+    description: 'Batterie complète et détaillée : entraînement, 7 exercices par domaine, pauses guidées, rapport complet avec analyse des erreurs.',
+    icon: 'brain',
+    timeLimitMin: 75,
+    estimatedMin: 65,
+    allowBack: true,
+    practice: 3,
+    sections: [
+      { domain: 'logic', family: 'reasoning', count: 7 },
+      { domain: 'verbal', family: 'verbal', count: 7 },
+      { domain: 'spatial', family: 'reasoning', count: 7 },
+      { domain: 'memory', family: 'memory', count: 7 },
+      { domain: 'numeric', family: 'numeric', count: 7 },
+      { domain: 'speed', family: 'speed', count: 7 },
+    ],
+  },
+];
+
+export function evaluationById(id) {
+  return EVALUATIONS.find((e) => e.id === id) || null;
+}
+
+export function evaluationQuestionCount(evaluation, mode = 'adult') {
+  const scale = modeConfig(mode).questionScale;
+  return evaluation.sections.reduce(
+    (sum, s) => sum + Math.max(1, Math.round(s.count * scale)), 0);
+}

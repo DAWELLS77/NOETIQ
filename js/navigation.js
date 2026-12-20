@@ -1,23 +1,53 @@
-// Navigation principale (haute sur desktop, basse sur téléphone).
+// Navigation principale.
+// Téléphone : bouton « Menu » dans l'en-tête qui déplie une liste
+// VERTICALE, un item par ligne pleine largeur (grandes zones tactiles).
+// Desktop : navigation horizontale classique dans l'en-tête.
+// (L'ancienne barre de navigation basse a été supprimée à la demande
+// de l'utilisateur.)
 import { icon } from './ui.js';
 
 export const NAV_ITEMS = [
   { route: '#/', label: 'Accueil', icon: 'home', match: (r) => r === '#/' || r === '' },
   { route: '#/tests', label: 'Tests', icon: 'tests', match: (r) => r.startsWith('#/tests') || r.startsWith('#/test/') },
   { route: '#/resultats', label: 'Résultats', icon: 'chart', match: (r) => r.startsWith('#/resultats') || r.startsWith('#/rapport') || r.startsWith('#/comparer') },
+  { route: '#/analyse', label: 'Analyse cognitive', icon: 'brain', match: (r) => r.startsWith('#/analyse') },
   { route: '#/profil', label: 'Profil', icon: 'user', match: (r) => r.startsWith('#/profil') },
   { route: '#/apropos', label: 'À propos', icon: 'info', match: (r) => r.startsWith('#/apropos') },
 ];
 
+let menuOpen = false;
+
+export function closeMenu() {
+  menuOpen = false;
+  const panel = document.getElementById('vertical-menu');
+  const toggle = document.getElementById('menu-toggle');
+  if (panel) panel.hidden = true;
+  if (toggle) toggle.setAttribute('aria-expanded', 'false');
+}
+
 export function renderNavigation(currentRoute) {
   const top = document.getElementById('topnav');
-  const bottom = document.getElementById('bottomnav');
+  const panel = document.getElementById('vertical-menu');
+  const toggle = document.getElementById('menu-toggle');
+
   if (top) {
     top.innerHTML = NAV_ITEMS.map((item) =>
       `<a href="${item.route}" class="${item.match(currentRoute) ? 'active' : ''}">${item.label}</a>`).join('');
   }
-  if (bottom) {
-    bottom.innerHTML = NAV_ITEMS.map((item) =>
-      `<a href="${item.route}" class="${item.match(currentRoute) ? 'active' : ''}">${icon(item.icon)}<span>${item.label}</span></a>`).join('');
+  if (panel) {
+    panel.innerHTML = NAV_ITEMS.map((item) =>
+      `<a href="${item.route}" class="vertical-menu-item ${item.match(currentRoute) ? 'active' : ''}">${icon(item.icon, 22)}<span>${item.label}</span><span class="vertical-menu-arrow" aria-hidden="true">›</span></a>`).join('');
+    panel.querySelectorAll('a').forEach((a) => a.addEventListener('click', closeMenu));
+    panel.hidden = !menuOpen;
   }
+  if (toggle && !toggle.dataset.bound) {
+    toggle.dataset.bound = '1';
+    toggle.addEventListener('click', () => {
+      menuOpen = !menuOpen;
+      const p = document.getElementById('vertical-menu');
+      if (p) p.hidden = !menuOpen;
+      toggle.setAttribute('aria-expanded', String(menuOpen));
+    });
+  }
+  if (toggle) toggle.setAttribute('aria-expanded', String(menuOpen));
 }

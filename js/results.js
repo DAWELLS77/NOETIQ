@@ -98,7 +98,13 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
     <p class="muted">Évaluation du ${esc(date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}
     à ${esc(date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}
     · mode ${entry.mode === 'child' ? 'Enfant' : 'Adulte'}
+    ${entry.difficultyMode ? `· difficulté ${esc({ standard: 'Standard', adaptive: 'Adaptatif', expert: 'Expert' }[entry.difficultyMode] || entry.difficultyMode)}` : ''}
     · durée totale ${formatDuration(entry.durationMs)}</p>
+    ${entry.difficultyMode === 'adaptive' ? `<p class="muted">Mode adaptatif : la difficulté a évolué par domaine selon les réponses.
+    Score expérimental d’entraînement, non assimilable à un QI standardisé.</p>` : ''}
+    ${entry.difficultyHistory && entry.difficultyHistory.length ? `<p class="muted">Historique de difficulté :
+    ${entry.difficultyHistory.map((h) => `${esc(h.domain)} → ${esc(h.level)} (${esc(h.reason)})`).join(' · ')}</p>` : ''}
+    ${typeof entry.pointsPossible === 'number' ? `<p class="muted">Barème : ${entry.pointsEarned}/${entry.pointsPossible} points (pondérés par niveau).</p>` : ''}
 
     <div class="grid grid-4">
       <div class="card"><div class="stat-num">${entry.correct}/${entry.total}</div><p class="muted">Bonnes réponses</p></div>
@@ -136,6 +142,8 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
       ${indicatorRows(entry.byLevel, (id) => id)}
       <h3>Résultats par module</h3>
       ${indicatorRows(entry.byFamily, (id) => (familyById(id) || {}).name || id)}
+      ${entry.bySubcategory ? `<h3>Résultats par sous-catégorie</h3>
+      ${indicatorRows(entry.bySubcategory, (id) => id)}` : ''}
     </div>
 
     ${comparison}

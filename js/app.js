@@ -2,11 +2,14 @@
 import { renderNavigation } from './navigation.js';
 import {
   viewHome, viewTests, viewTestDetail, viewResults, viewReport,
-  viewCompare, viewProfile, viewAbout,
+  viewCompare, viewProfile, viewAbout, viewAnalysis,
 } from './views.js';
 import { TestEngine } from './test-engine.js';
-import { questionsForFamily, questionsForParcours } from './questions.js';
-import { loadProfile } from './storage.js';
+import {
+  questionsForFamily, questionsForParcours, buildEvaluation,
+  reserveDefinitions, performanceByDomain,
+} from './questions.js';
+import { loadProfile, loadHistory, loadQuestionUsage } from './storage.js';
 import { modeConfig } from './config.js';
 import { toast } from './ui.js';
 
@@ -33,11 +36,22 @@ function stopEngine() {
   }
 }
 
-function startTest({ session = null, testId = null, family = null, parcours = null }) {
+function startTest({ session = null, testId = null, family = null, parcours = null, evaluation = null }) {
   stopEngine();
   const profile = loadProfile();
   const mode = session ? session.mode : profile.mode;
   const cfg = modeConfig(mode);
+  const difficultyMode = session
+    ? (session.difficultyMode || 'standard')
+    : (profile.difficultyMode || 'standard');
+  const selectionOptions = {
+    difficultyMode,
+    usage: loadQuestionUsage(),
+    performance: performanceByDomain(loadHistory()),
+  };
+  const reserveFor = (questions) => (difficultyMode === 'adaptive'
+    ? reserveDefinitions(mode, difficultyMode, new Set(questions.map((q) => q.id)))
+    : []);
   let engine;
   if (session) {
     engine = new TestEngine({
@@ -50,11 +64,16 @@ function startTest({ session = null, testId = null, family = null, parcours = nu
       timeLimitMin: Math.ceil(session.remainingSec / 60),
       allowBack: session.allowBack,
       session,
+      difficultyMode,
+      reserve: reserveFor(session.questions),
+      sectionStarts: session.sectionStarts || [],
+      practiceCount: session.practiceCount || 0,
+      evaluation: session.evaluation || null,
       onFinish: (entry) => { activeEngine = null; navigate(`#/rapport/${entry.id}`); },
       onExit: () => { activeEngine = null; navigate('#/tests'); },
     });
   } else if (family) {
-    const questions = questionsForFamily(family.id, mode);
+    const questions = questionsForFamily(family.id, mode, selectionOptions);
     if (!questions.length) { toast('Aucune question disponible pour ce test.'); return; }
     engine = new TestEngine({
       container,
@@ -64,12 +83,14 @@ function startTest({ session = null, testId = null, family = null, parcours = nu
       mode,
       questions,
       timeLimitMin: family.timeLimitMin * cfg.timeFactor,
-      allowBack: family.allowBack,
+      allowBack: difficultyMode === 'adaptive' ? false : family.allowBack,
+      difficultyMode,
+      reserve: reserveFor(questions),
       onFinish: (entry) => { activeEngine = null; navigate(`#/rapport/${entry.id}`); },
       onExit: () => { activeEngine = null; navigate('#/tests'); },
     });
   } else if (parcours) {
-    const questions = questionsForParcours(parcours, mode);
+    const questions = questionsForParcours(parcours, mode, selectionOptions);
     if (!questions.length) { toast('Aucune question disponible pour ce parcours.'); return; }
     engine = new TestEngine({
       container,
@@ -79,7 +100,31 @@ function startTest({ session = null, testId = null, family = null, parcours = nu
       mode,
       questions,
       timeLimitMin: parcours.timeLimitMin * cfg.timeFactor,
-      allowBack: parcours.allowBack,
+      allowBack: difficultyMode === 'adaptive' ? false : parcours.allowBack,
+      difficultyMode,
+      reserve: reserveFor(questions),
+      onFinish: (entry) => { activeEngine = null; navigate(`#/rapport/${entry.id}`); },
+      onExit: () => { activeEngine = null; navigate('#/tests'); },
+    });
+  } else if (evaluation) {
+    const built = buildEvaluation(evaluation, mode, selectionOptions);
+    if (!built.questions.length) { toast('Aucune question disponible pour cette évaluation.'); return; }
+    engine = new TestEngine({
+      container,
+      testId,
+      title: evaluation.name,
+      kind: 'evaluation',
+      mode,
+      questions: built.questions,
+      timeLimitMin: evaluation.timeLimitMin * cfg.timeFactor,
+      allowBack: difficultyMode === 'adaptive' ? false : evaluation.allowBack,
+      difficultyMode,
+      reserve: reserveFor(built.questions),
+      sectionStarts: built.sectionStarts,
+      practiceCount: built.practiceCount,
+      evaluation: {
+        id: evaluation.id, name: evaluation.name, estimatedMin: evaluation.estimatedMin,
+      },
       onFinish: (entry) => { activeEngine = null; navigate(`#/rapport/${entry.id}`); },
       onExit: () => { activeEngine = null; navigate('#/tests'); },
     });
@@ -108,7 +153,8 @@ function render() {
   else if (route.startsWith('#/comparer/')) {
     const [idA, idB] = route.slice('#/comparer/'.length).split('/');
     viewCompare(container, { ...ctx, idA, idB });
-  } else if (route === '#/profil') viewProfile(container, ctx);
+  } else if (route === '#/analyse') viewAnalysis(container, ctx);
+  else if (route === '#/profil') viewProfile(container, ctx);
   else if (route === '#/apropos') viewAbout(container);
   else {
     container.innerHTML = `<div class="card empty"><div class="icon">🧭</div>

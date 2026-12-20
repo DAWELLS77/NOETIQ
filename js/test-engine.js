@@ -2,11 +2,16 @@
 // reprise, confirmation de fin. Gère tous les types de questions.
 import { esc, figureSVG, toast } from './ui.js';
 import { Countdown, formatClock } from './timer.js';
-import { summarize, describeAnswer, describeCorrect, domainOf } from './scoring.js';
-import { saveSession, clearSession, addHistoryEntry, loadProfile } from './storage.js';
+import { summarize, describeAnswer, describeCorrect, domainOf, checkAnswer, DOMAINS } from './scoring.js';
+import { saveSession, clearSession, addHistoryEntry, loadProfile, recordQuestionUsage } from './storage.js';
+import { instantiate, adaptiveStep } from './questions.js';
+import { classifyError } from './analysis.js';
+import { LEVELS, difficultyModeConfig } from './config.js';
 
 export class TestEngine {
-  constructor({ container, testId, title, kind, mode, questions, timeLimitMin, allowBack, session = null, onFinish, onExit }) {
+  constructor({ container, testId, title, kind, mode, questions, timeLimitMin, allowBack,
+    session = null, onFinish, onExit, difficultyMode = 'standard', reserve = [],
+    sectionStarts = [], practiceCount = 0, evaluation = null }) {
     this.container = container;
     this.testId = testId;
     this.title = title;
@@ -16,6 +21,16 @@ export class TestEngine {
     this.onFinish = onFinish;
     this.onExit = onExit;
     this.profile = loadProfile();
+    this.difficultyMode = session ? (session.difficultyMode || 'standard') : difficultyMode;
+    this.reserve = [...reserve];
+    this.sectionStarts = session ? (session.sectionStarts || []) : sectionStarts;
+    this.practiceCount = session ? (session.practiceCount || 0) : practiceCount;
+    this.evaluation = session ? (session.evaluation || null) : evaluation;
+    this.transition = null;
+    this.introPending = Boolean(this.evaluation && !session);
+    this.evaluatedIndices = new Set(session ? (session.evaluatedIndices || []) : []);
+    this.difficultyHistory = session ? (session.difficultyHistory || []) : [];
+    this.adaptiveState = session ? (session.adaptiveState || {}) : {};
 
     // Instances figées pour toute la session : copie profonde gelée,
     // la séquence affichée et la réponse attendue ne peuvent pas diverger
@@ -65,9 +80,86 @@ export class TestEngine {
   }
 
   start() {
+    if (this.introPending) {
+      this.renderIntro();
+      this.persist();
+      return;
+    }
     this.timer.start();
     this.render();
     this.persist();
+  }
+
+  /* Phase d'accueil formelle (étape 15) : instructions standardisées,
+     conditions de passation, entraînement non noté annoncé. Le
+     chronomètre ne démarre qu'à l'entrée dans les exercices. */
+  renderIntro() {
+    const child = this.mode === 'child';
+    this.container.innerHTML = `
+    <section class="card formal-intro">
+      <p class="badge">${esc(this.evaluation.name)}</p>
+      <h1>${esc(this.title)}</h1>
+      <p class="lead">${child
+        ? 'Bienvenue ! Tu vas faire des petits exercices de réflexion, de mémoire et de rapidité. Il n’y a pas de mauvaise note : fais de ton mieux, tranquillement.'
+        : 'Bienvenue dans cette évaluation d’entraînement. Elle couvre les six domaines cognitifs, avec des transitions guidées et des pauses facultatives entre les domaines.'}</p>
+      <h3>Conditions de passation</h3>
+      <ul>
+        <li>Installe-toi au calme, sans aide extérieure, pour un résultat représentatif.</li>
+        <li>Commence par ${this.practiceCount} exercice(s) d’entraînement <strong>non notés</strong> pour te familiariser avec les consignes.</li>
+        <li>Entre chaque domaine, une transition te proposera une pause : le chronomètre sera arrêté pendant la pause.</li>
+        <li>Mode de difficulté : <strong>${esc(difficultyModeConfig(this.difficultyMode).name)}</strong> — ${esc(difficultyModeConfig(this.difficultyMode).description)}</li>
+        <li>Durée estimée : environ ${this.evaluation.estimatedMin} minutes${child ? ' (plus de temps t’est accordé)' : ''}.</li>
+      </ul>
+      <div class="notice">Évaluation expérimentale d’entraînement, inspirée des grands domaines
+      cognitifs. Ce n’est <strong>pas</strong> une administration officielle WAIS ou WISC,
+      elle ne produit pas de QI et ne remplace pas un examen psychologique professionnel.</div>
+      <p style="margin-top:18px"><button type="button" class="btn" id="btn-begin">
+        ${child ? 'Commencer l’entraînement 🎈' : 'Commencer l’entraînement'}</button></p>
+    </section>`;
+    this.container.querySelector('#btn-begin').addEventListener('click', () => {
+      this.introPending = false;
+      this.timer.start();
+      this.render();
+      this.persist();
+    });
+  }
+
+  /* Transition entre domaines (étape 15) : pause facultative,
+     chronomètre arrêté pendant la transition. */
+  renderTransition() {
+    const { nextIndex, section } = this.transition;
+    const domain = DOMAINS.find((d) => d.id === section.domain);
+    const child = this.mode === 'child';
+    const done = this.answers.filter((a) => a !== null && a !== '').length;
+    this.container.innerHTML = `
+    <section class="card formal-intro" style="text-align:center">
+      <p class="badge">${nextIndex <= this.practiceCount ? 'Entraînement terminé' : 'Transition'}</p>
+      <h1>${child ? 'Bravo, on continue ! 🌟' : 'Domaine suivant'}</h1>
+      <p class="lead" style="margin:auto">${child
+        ? `Prochain jeu de réflexion : <strong>${esc(domain ? domain.name : section.domain)}</strong>. Tu peux souffler un peu avant de continuer.`
+        : `Prochain domaine : <strong>${esc(domain ? domain.name : section.domain)}</strong>. Prends une pause si tu le souhaites : le chronomètre est arrêté.`}</p>
+      <p class="muted">${done} réponse(s) enregistrée(s) · temps restant ${formatClock(this.remainingSec)}</p>
+      <p style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:18px">
+        <button type="button" class="btn" id="btn-continue">${child ? 'Je continue !' : 'Continuer'}</button>
+        <button type="button" class="btn secondary" id="btn-pause-quit">Sauvegarder et reprendre plus tard</button>
+      </p>
+    </section>`;
+    this.container.querySelector('#btn-continue').addEventListener('click', () => {
+      const target = this.transition.nextIndex;
+      this.transition = null;
+      this.timer.resume();
+      this.index = target;
+      this.phase = this.needsShowPhase(this.current()) && this.answers[target] === null ? 'show' : 'answer';
+      this.render();
+      this.persist();
+    });
+    this.container.querySelector('#btn-pause-quit').addEventListener('click', () => {
+      this.transition = null;
+      this.persist();
+      this.destroy();
+      toast('Session sauvegardée : tu pourras la reprendre depuis la page Tests.');
+      if (this.onExit) this.onExit();
+    });
   }
 
   destroy() {
@@ -83,6 +175,10 @@ export class TestEngine {
       questions: this.questions, answers: this.answers, responseMs: this.responseMs,
       index: this.index, remainingSec: this.remainingSec,
       allowBack: this.allowBack, startedAt: this.startedAt, savedAt: Date.now(),
+      difficultyMode: this.difficultyMode, sectionStarts: this.sectionStarts,
+      practiceCount: this.practiceCount, evaluation: this.evaluation,
+      difficultyHistory: this.difficultyHistory, adaptiveState: this.adaptiveState,
+      evaluatedIndices: [...this.evaluatedIndices],
     });
   }
 
@@ -100,14 +196,68 @@ export class TestEngine {
     if (i < 0 || i >= this.questions.length) return;
     if (!this.allowBack && i < this.index) return;
     this.recordResponseTime();
+    if (i > this.index) this.adaptAfter(this.index, i);
+    // Transition entre domaines (évaluation approfondie) : écran de
+    // pause, chronomètre arrêté, avant d'entrer dans la section suivante.
+    const section = this.sectionStarts.find((s) => s.index === i && i > this.index);
+    if (section && this.evaluation) {
+      this.transition = { nextIndex: i, section };
+      this.timer.pause();
+      this.renderTransition();
+      this.persist();
+      return;
+    }
     this.index = i;
     this.phase = this.needsShowPhase(this.current()) && this.answers[i] === null ? 'show' : 'answer';
     this.render();
     this.persist();
   }
 
+  /* Étape 12 : difficulté adaptative par domaine.
+     2 réussites consécutives → niveau +1 ; 2 erreurs consécutives →
+     niveau −1 ; jamais plus d'un niveau à la fois, borné aux niveaux
+     du parcours. La question suivante (même famille) est échangée
+     contre une question de réserve au niveau cible si disponible. */
+  adaptAfter(fromIndex, nextIndex) {
+    if (this.difficultyMode !== 'adaptive') return;
+    if (this.evaluatedIndices.has(fromIndex)) return;
+    const q = this.questions[fromIndex];
+    if (!q || q.practice) return;
+    const answer = this.answers[fromIndex];
+    if (answer === null || answer === '' || (Array.isArray(answer) && !answer.length)) return;
+    this.evaluatedIndices.add(fromIndex);
+    const domain = domainOf(q);
+    const levels = this.mode === 'child'
+      ? ['Facile', 'Intermédiaire'] : LEVELS;
+    const state = this.adaptiveState[domain] || {
+      levelIdx: Math.max(0, levels.indexOf(q.level)), streakCorrect: 0, streakWrong: 0,
+    };
+    const correct = checkAnswer(q, answer);
+    const stepped = adaptiveStep(state, correct, levels);
+    const reason = stepped.reason;
+    this.adaptiveState[domain] = stepped.state;
+    if (reason) {
+      this.difficultyHistory.push({
+        atIndex: fromIndex, domain, level: levels[stepped.state.levelIdx], reason,
+      });
+    }
+    // Échange de la question suivante si son niveau ne correspond pas
+    // au niveau cible du domaine.
+    const next = this.questions[nextIndex];
+    if (!next || next.practice || this.answers[nextIndex] !== null) return;
+    const targetLevel = levels[stepped.state.levelIdx];
+    if (domainOf(next) !== domain || next.level === targetLevel) return;
+    const usedIds = new Set(this.questions.map((x) => x.id));
+    const reserveIdx = this.reserve.findIndex((d) =>
+      d.family === next.family && d.level === targetLevel && !usedIds.has(d.id));
+    if (reserveIdx < 0) return;
+    const [definition] = this.reserve.splice(reserveIdx, 1);
+    this.questions[nextIndex] = Object.freeze(instantiate(definition));
+  }
+
   needsShowPhase(q) {
-    return q.family === 'memory' && (q.stimulusText || q.stimulusGrid);
+    return Boolean(q) && (q.showPhase || q.family === 'memory') &&
+      (q.stimulusText || q.stimulusGrid);
   }
 
   setAnswer(value) {
@@ -135,7 +285,9 @@ export class TestEngine {
       <div>
         <h1 style="font-size:1.4em;margin:0">${esc(this.title)}</h1>
         <p class="muted" style="margin:4px 0 0">Question ${this.index + 1} sur ${total} · ${answered} répondue(s)
-        · <span class="badge">${esc(q.level)}</span> <span class="badge">${esc(q.category)}</span></p>
+        · <span class="badge">${esc(q.level)}</span> <span class="badge">${esc(q.subcategory || q.category)}</span>
+        <span class="badge warn">Mode ${esc(difficultyModeConfig(this.difficultyMode).name)}</span>
+        ${q.practice ? '<span class="badge ok">Entraînement — non noté</span>' : ''}</p>
       </div>
       ${this.profile.showTimer ? `<div class="timer" id="total-timer" aria-label="Temps restant">⏱ ${formatClock(this.remainingSec)}</div>` : '<div id="total-timer" hidden></div>'}
     </div>
@@ -410,20 +562,34 @@ export class TestEngine {
       speed: summary.speed,
       avgMs: summary.avgMs,
       totalMs: summary.totalMs,
-      details: summary.details.map((d) => ({
-        prompt: d.question.prompt,
-        family: d.question.family,
-        domain: domainOf(d.question),
-        level: d.question.level,
-        category: d.question.category,
-        correct: d.correct,
-        given: describeAnswer(d.question, d.answer),
-        expected: describeCorrect(d.question),
-        explanation: d.question.explanation,
-        responseMs: d.responseMs,
-        figure: d.question.figure || null,
-      })),
+      difficultyMode: this.difficultyMode,
+      difficultyHistory: this.difficultyHistory,
+      bySubcategory: summary.bySubcategory,
+      pointsEarned: summary.pointsEarned,
+      pointsPossible: summary.pointsPossible,
+      details: summary.details.map((d) => {
+        const detail = {
+          questionId: d.question.id,
+          prompt: d.question.prompt,
+          family: d.question.family,
+          domain: domainOf(d.question),
+          level: d.question.level,
+          category: d.question.category,
+          subcategory: d.question.subcategory || d.question.category,
+          correct: d.correct,
+          given: describeAnswer(d.question, d.answer),
+          expected: describeCorrect(d.question),
+          explanation: d.question.explanation,
+          responseMs: d.responseMs,
+          figure: d.question.figure || null,
+        };
+        if (!d.correct) detail.errorType = classifyError(detail);
+        return detail;
+      }),
     };
+    recordQuestionUsage(summary.details.map((d) => ({
+      questionId: d.question.id, correct: d.correct, practice: d.question.practice,
+    })));
     addHistoryEntry(entry);
     if (this.onFinish) this.onFinish(entry);
   }

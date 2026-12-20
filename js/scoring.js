@@ -16,9 +16,12 @@ export function normalizeText(s) {
 const ARTICLES = new Set(['le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'd', 'l', 'au', 'aux', 'et']);
 
 export function canonicalText(s) {
-  return normalizeText(s)
-    .split(' ')
-    .filter((w) => w && !ARTICLES.has(w))
+  const words = normalizeText(s).split(' ').filter(Boolean);
+  const kept = words.filter((w) => !ARTICLES.has(w));
+  // Réponse d'un seul mot qui est aussi un article (« L » pour une lettre
+  // codée) : ne pas la vider, sinon elle devient impossible à valider.
+  const base = kept.length ? kept : words;
+  return base
     .map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w))
     .join(' ');
 }
@@ -156,14 +159,18 @@ export function describeCorrect(question) {
 }
 
 export function summarize(questions, answers, responseMs = []) {
-  const details = questions.map((q, i) => ({
+  // Les exercices d'entraînement (étape 15) sont exclus du scoring.
+  const scored = questions
+    .map((q, i) => ({ q, i }))
+    .filter(({ q }) => !q.practice);
+  const details = scored.map(({ q, i }) => ({
     question: q,
     answer: answers[i] ?? null,
     correct: checkAnswer(q, answers[i]),
     responseMs: responseMs[i] ?? null,
   }));
   const correct = details.filter((d) => d.correct).length;
-  const total = questions.length;
+  const total = details.length;
   const proportion = total ? correct / total : 0;
 
   // Vitesse : rapportée séparément de la précision.
@@ -187,6 +194,9 @@ export function summarize(questions, answers, responseMs = []) {
     proportion,
     percent: total ? Math.round(proportion * 100) : 0,
     byLevel: indicators(details, (q) => q.level),
+    bySubcategory: indicators(details, (q) => q.subcategory || q.category),
+    pointsEarned: details.reduce((sum, d) => sum + (d.correct ? (d.question.points || 1) : 0), 0),
+    pointsPossible: details.reduce((sum, d) => sum + (d.question.points || 1), 0),
     byCategory: indicators(details, (q) => q.category),
     byFamily: indicators(details, (q) => q.family),
     byDomain: indicators(details, domainOf),

@@ -24,6 +24,7 @@ const ICON_PATHS = {
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2"/>',
   puzzle: '<path d="M9 4h4a2.5 2.5 0 1 1 5 0h2v5h-2a2.5 2.5 0 1 0 0 5h2v6H9v-2a2.5 2.5 0 1 0-5 0H4V9h5Z" transform="scale(.92) translate(1 1)"/>',
   play: '<path d="M7 4.5v15l13-7.5Z"/>',
+  analysis: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M21 20H3"/><circle cx="16" cy="7" r="3"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
 };
 
@@ -49,6 +50,7 @@ export function toast(message) {
    { kind:'row', items:[figure, ...] }
    { kind:'matrix', cells:[figure|null x9] }  (null = case « ? »)
    { kind:'grid', rows, cols, marks:{index: figure} }
+   { kind:'cube', top:'#hex', left:'#hex', right:'#hex', label:'texte?' }
 */
 
 function polygonPoints(cx, cy, r, sides, rotationDeg = -90) {
@@ -188,6 +190,21 @@ export function figureSVG(fig, size = 160) {
       }
     }
     return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" style="max-width:100%;height:auto;display:block" role="img" aria-label="Grille">${out}</svg>`;
+  }
+
+  if (fig.kind === 'cube') {
+    // Cube isométrique : trois faces visibles (dessus, gauche, droite),
+    // entièrement contenu dans le viewBox 200x200.
+    const top = fig.top || '#8db4f5';
+    const left = fig.left || '#2563eb';
+    const right = fig.right || '#10243e';
+    const cx = 100; const cy = 100; const w = 62; const h = 36; const d = 72;
+    inner = `
+      <polygon points="${cx},${cy - d} ${cx + w},${cy - d + h} ${cx},${cy - d + 2 * h} ${cx - w},${cy - d + h}" fill="${top}" stroke="#10243e" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="${cx - w},${cy - d + h} ${cx},${cy - d + 2 * h} ${cx},${cy + d} ${cx - w},${cy + d - h}" fill="${left}" stroke="#10243e" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="${cx},${cy - d + 2 * h} ${cx + w},${cy - d + h} ${cx + w},${cy + d - h} ${cx},${cy + d}" fill="${right}" stroke="#10243e" stroke-width="3" stroke-linejoin="round"/>
+      ${fig.label ? `<text x="${cx}" y="${cy + d + 22}" text-anchor="middle" font-size="17" font-weight="700" fill="#10243e">${esc(fig.label)}</text>` : ''}`;
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" style="max-width:100%;height:auto;display:block" role="img" aria-label="Cube en trois dimensions">${inner}</svg>`;
   }
   // kind 'shape' (défaut)
   inner = shapeGroup(fig, vb / 2, vb / 2, vb * 0.86);

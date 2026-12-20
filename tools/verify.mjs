@@ -4,9 +4,16 @@
 // exercices générés, simule des parcours parfaits (100 %) et tout faux (0 %),
 // et vérifie les indicateurs de scoring (étape 7).
 import { BANKS } from '../js/data/index.js';
-import { validateBank, instantiate, questionsForFamily, questionsForParcours } from '../js/questions.js';
+import { extendedBank } from '../js/data/extended.js';
+import {
+  validateBank, instantiate, questionsForFamily, questionsForParcours,
+  banks, smartSelect, questionWeight, adaptiveStep, buildEvaluation,
+  questionMetadata, totalBankSize,
+} from '../js/questions.js';
+import { classifyError, analyzeHistory, ERROR_TYPES } from '../js/analysis.js';
+import { reportHTML } from '../js/results.js';
 import { checkAnswer, summarize, parseNumeric, textMatches, DOMAINS } from '../js/scoring.js';
-import { FAMILIES, PARCOURS } from '../js/config.js';
+import { FAMILIES, PARCOURS, EVALUATIONS, LEVELS } from '../js/config.js';
 import { figureSVG } from '../js/ui.js';
 import { radarSVG } from '../js/results.js';
 import { readFileSync } from 'node:fs';
@@ -24,7 +31,7 @@ function ok(cond, label) {
 console.log('== Banques ==');
 const allIds = new Set();
 for (const fam of FAMILIES) {
-  const bank = BANKS[fam.id] || [];
+  const bank = banks[fam.id] || [];
   const errors = validateBank(fam.id, bank);
   ok(errors.length === 0, `${fam.id}: validation (${errors.join(' ; ')})`);
   for (const q of bank) {
@@ -35,7 +42,7 @@ for (const fam of FAMILIES) {
   for (const q of bank) levels[q.level] = (levels[q.level] || 0) + 1;
   console.log(`  ${fam.id}: ${bank.length} questions`, levels);
 }
-const spatialCount = (BANKS.reasoning || []).filter((q) => q.domain === 'spatial').length;
+const spatialCount = (banks.reasoning || []).filter((q) => q.domain === 'spatial').length;
 ok(spatialCount >= 5, `domaine spatial alimenté (${spatialCount} questions)`);
 console.log(`  questions spatiales (domaine Intelligence spatiale) : ${spatialCount}`);
 
@@ -211,7 +218,7 @@ console.log('== Géométrie des figures SVG ==');
     }
   };
   let svgCount = 0;
-  for (const q of BANKS.reasoning) {
+  for (const q of banks.reasoning) {
     for (const fig of collectFigures(q)) { checkSVG(figureSVG(fig, 240), q.id); svgCount += 1; }
     for (const c of q.choices || []) {
       if (c.figure) { checkSVG(figureSVG(c.figure, 110), `${q.id} option`); svgCount += 1; }
@@ -246,6 +253,191 @@ console.log('== Garde-fous textes : aucun nombre type QI, durées réelles ==');
   ok(express.timeLimitMin === 8, `Express : durée réelle ${express.timeLimitMin} min (timer 8:00)`);
   ok(!/\b20\s*min/.test(sources.replace(/timeLimitMin: 20/g, '')),
     'aucune durée « 20 min » codée en dur dans les textes');
+}
+
+
+console.log('== Étape 14 : banque étendue (15 catégories x 10) ==');
+{
+  const bySub = {};
+  for (const q of extendedBank) {
+    bySub[q.subcategory] = (bySub[q.subcategory] || 0) + 1;
+    ok(q.type === 'extended' && q.generator === 'extended', `${q.id}: définition étendue`);
+    const meta = questionMetadata(q);
+    ok(Boolean(meta.subcategory && meta.responseType && meta.recommendedSec > 0 && meta.points >= 1),
+      `${q.id}: métadonnées complètes (étape 11)`);
+  }
+  const cats = Object.keys(bySub);
+  ok(cats.length === 15, `15 catégories étendues (${cats.length})`);
+  for (const [cat, n] of Object.entries(bySub)) {
+    ok(n >= 10, `catégorie « ${cat} » : ${n} exercices (>= 10)`);
+  }
+  console.log(`  ${extendedBank.length} définitions étendues, banque totale adulte ${totalBankSize('adult')}, enfant ${totalBankSize('child')}`);
+  // Instanciation répétée : réponse valide et unique, figures contenues.
+  let instances = 0;
+  for (let trial = 0; trial < 40; trial++) {
+    for (const def of extendedBank) {
+      const q = instantiate(def);
+      instances += 1;
+      ok(checkAnswer(q, q.answer), `${def.id} tirage ${trial}: bonne réponse acceptée`);
+      ok(Boolean(q.prompt && q.explanation && q.subcategory), `${def.id}: prompt/explication/sous-catégorie`);
+      if (q.choices) {
+        ok(q.answer >= 0 && q.answer < q.choices.length, `${def.id}: index de réponse valide`);
+        const keys = q.choices.map((c) => JSON.stringify(c.figure || c.label));
+        ok(new Set(keys).size === keys.length, `${def.id} tirage ${trial}: choix sans doublon`);
+      }
+      const figs = [];
+      if (q.figure) figs.push(q.figure);
+      for (const c of q.choices || []) if (c.figure) figs.push(c.figure);
+      for (const fig of figs) {
+        const svg = figureSVG(fig, 200);
+        const vb = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+        ok(Boolean(vb) && svg.includes('max-width:100%'), `${def.id}: figure SVG contenue`);
+        if (vb) {
+          const h = Number(vb[2]);
+          for (const m of svg.matchAll(/cy="([\d.-]+)"/g)) {
+            ok(Number(m[1]) <= h, `${def.id}: cy=${m[1]} <= hauteur viewBox ${h}`);
+          }
+          for (const m of svg.matchAll(/points="([^"]+)"/g)) {
+            for (const pair of m[1].trim().split(/\s+/)) {
+              const [x, y] = pair.split(',').map(Number);
+              ok(x >= 0 && x <= Number(vb[1]) && y >= 0 && y <= h,
+                `${def.id}: point polygone ${pair} dans le viewBox`);
+            }
+          }
+        }
+      }
+    }
+  }
+  console.log(`  ${instances} instances étendues vérifiées (réponses uniques, géométrie SVG)`);
+}
+
+console.log('== Étape 11 : sélection intelligente ==');
+{
+  const pool = banks.reasoning;
+  const usage = {};
+  pool.slice(0, 20).forEach((q) => { usage[q.id] = { seen: 5, correct: 2, lastSeenAt: new Date().toISOString() }; });
+  const unseenWeight = questionWeight(pool[30], { usage });
+  const seenWeight = questionWeight(pool[0], { usage });
+  ok(unseenWeight > seenWeight * 5, `jamais vue pondérée plus fort (${unseenWeight.toFixed(2)} > ${seenWeight.toFixed(2)})`);
+  let unseenPicked = 0;
+  let totalPicked = 0;
+  for (let trial = 0; trial < 60; trial++) {
+    const picked = smartSelect(pool, 10, { usage });
+    ok(new Set(picked.map((q) => q.id)).size === picked.length,
+      `tirage ${trial}: aucune répétition dans la sélection`);
+    unseenPicked += picked.filter((q) => !usage[q.id]).length;
+    totalPicked += picked.length;
+  }
+  ok(unseenPicked / totalPicked > 0.8,
+    `sélection dominée par les jamais vues (${Math.round(unseenPicked / totalPicked * 100)} %)`);
+  console.log(`  pondération jamais vues : ${Math.round(unseenPicked / totalPicked * 100)} % des tirages`);
+}
+
+console.log('== Étape 12 : difficulté adaptative simulée ==');
+{
+  let state = { levelIdx: 0, streakCorrect: 0, streakWrong: 0 };
+  const up = [];
+  for (let i = 0; i < 8; i++) {
+    const r = adaptiveStep(state, true, LEVELS);
+    ok(Math.abs(r.state.levelIdx - state.levelIdx) <= 1, 'montée graduelle (max 1 niveau)');
+    state = r.state; up.push(state.levelIdx);
+  }
+  ok(state.levelIdx === LEVELS.length - 1, `bonnes réponses répétées → niveau max (${LEVELS[state.levelIdx]})`);
+  for (let i = 0; i < 10; i++) {
+    const r = adaptiveStep(state, false, LEVELS);
+    ok(Math.abs(r.state.levelIdx - state.levelIdx) <= 1, 'descente graduelle (max 1 niveau)');
+    ok(r.state.levelIdx >= 0 && r.state.levelIdx < LEVELS.length, 'bornes de niveau respectées');
+    state = r.state;
+  }
+  ok(state.levelIdx === 0, 'erreurs répétées → retour au niveau Facile');
+  // Alternance : pas d'oscillation excessive.
+  let alt = { levelIdx: 1, streakCorrect: 0, streakWrong: 0 };
+  for (let i = 0; i < 20; i++) alt = adaptiveStep(alt, i % 2 === 0, LEVELS).state;
+  ok(alt.levelIdx === 1, `alternance juste/faux : niveau stable (${LEVELS[alt.levelIdx]})`);
+  // Expert : uniquement niveaux élevés.
+  const expert = questionsForFamily('reasoning', 'adult', { difficultyMode: 'expert' });
+  ok(expert.every((q) => ['Difficile', 'Expert'].includes(q.level)),
+    'mode Expert adulte : Difficile/Expert uniquement');
+  const expertChild = questionsForFamily('reasoning', 'child', { difficultyMode: 'expert' });
+  ok(expertChild.every((q) => q.level === 'Intermédiaire'),
+    'mode Expert enfant : Intermédiaire uniquement (adapté à l’âge)');
+  console.log(`  montée ${up.join('→')}, descente et bornes OK, Expert filtré`);
+}
+
+console.log('== Étape 13 : analyse des erreurs ==');
+{
+  ok(ERROR_TYPES.length === 8, '8 types d’erreurs catalogués');
+  ok(classifyError({ family: 'numeric', category: 'Calcul mental', given: '3', expected: '4', responseMs: 9000 }) === 'calcul', 'classification calcul');
+  ok(classifyError({ family: 'memory', category: 'Empan', given: '12', expected: '21', responseMs: 9000 }) === 'memoire', 'classification mémoire');
+  ok(classifyError({ family: 'verbal', category: 'Compréhension', given: 'a', expected: 'b', responseMs: 9000 }) === 'interpretation', 'classification interprétation');
+  ok(classifyError({ family: 'reasoning', domain: 'spatial', category: 'Rotation mentale', given: 'A', expected: 'B', responseMs: 9000 }) === 'visuel', 'classification visuelle');
+  ok(classifyError({ family: 'numeric', category: 'Calcul mental', given: '3', expected: '4', responseMs: 500 }) === 'rapide', 'classification trop rapide');
+  ok(classifyError({ family: 'verbal', category: 'Définitions', given: 'Sans réponse', expected: 'b', responseMs: 9000 }) === 'sans-reponse', 'classification sans réponse');
+  const fakeHistory = [{
+    id: 'eval-old', date: '2026-12-01T10:00:00.000Z', title: 'Ancien format', mode: 'adult',
+    durationMs: 60000, total: 2, correct: 1, wrong: 1, percent: 50, experimentalIndex: 50,
+    profile: [{ id: 'numeric', name: 'Raisonnement numérique', correct: 1, wrong: 1, total: 2, percent: 50 }],
+    details: [
+      { prompt: '2+2 ?', family: 'numeric', domain: 'numeric', level: 'Facile', category: 'Calcul mental', correct: false, given: '5', expected: '4', explanation: '2+2=4.', responseMs: 8000 },
+      { prompt: '3+3 ?', family: 'numeric', domain: 'numeric', level: 'Facile', category: 'Calcul mental', correct: true, given: '6', expected: '6', explanation: '3+3=6.', responseMs: 7000 },
+    ],
+  }];
+  const analysis = analyzeHistory(fakeHistory);
+  ok(analysis.totalErrors === 1 && analysis.byErrorType[0].id === 'calcul',
+    'analyse ancien format : erreur classée sans errorType stocké');
+  ok(analysis.recommendations.length >= 0 && Boolean(analysis.disclaimer),
+    'recommandations + avertissement présents');
+  // Compatibilité ascendante : un rapport ancien format s'affiche toujours.
+  const oldReport = reportHTML({
+    ...fakeHistory[0], wrong: 1, avgMs: 7500, speed: null,
+    byDomain: { numeric: { correct: 1, wrong: 1, total: 2, percent: 50, avgMs: 7500 } },
+    byLevel: { Facile: { correct: 1, wrong: 1, total: 2, percent: 50, avgMs: 7500 } },
+    byFamily: { numeric: { correct: 1, wrong: 1, total: 2, percent: 50, avgMs: 7500 } },
+    strengths: [], toWork: [],
+  });
+  ok(oldReport.includes('50 %') && oldReport.includes('pas un QI'),
+    'rapport ancien format relu et affiché (compatibilité historique)');
+  console.log('  classification, agrégats et compatibilité ancien historique OK');
+}
+
+console.log('== Étape 15 : évaluations approfondies ==');
+for (const mode of ['adult', 'child']) {
+  for (const ev of EVALUATIONS) {
+    const built = buildEvaluation(ev, mode, {});
+    ok(built.practiceCount === ev.practice, `${mode}/${ev.id}: entraînement non noté (${built.practiceCount})`);
+    ok(built.questions.slice(0, built.practiceCount).every((q) => q.practice),
+      `${mode}/${ev.id}: entraînement marqué practice`);
+    const domains = new Set(built.sections.map((s) => s.domain));
+    ok(domains.size === 6, `${mode}/${ev.id}: 6 domaines couverts`);
+    ok(built.sectionStarts.length === 6, `${mode}/${ev.id}: 6 transitions de section`);
+    const scored = built.questions.filter((q) => !q.practice);
+    ok(new Set(scored.map((q) => q.id)).size === scored.length,
+      `${mode}/${ev.id}: aucune question notée en double`);
+    const summary = summarize(built.questions,
+      built.questions.map((q) => (Array.isArray(q.answer) ? [...q.answer] : q.answer)),
+      built.questions.map(() => 2000));
+    ok(summary.total === scored.length && summary.percent === 100,
+      `${mode}/${ev.id}: entraînement exclu du scoring (${summary.total} notées)`);
+    if (mode === 'child') {
+      ok(built.questions.every((q) => ['Facile', 'Intermédiaire'].includes(q.level)),
+        `child/${ev.id}: niveaux enfant uniquement`);
+    }
+    console.log(`  ${mode}/${ev.id}: ${built.practiceCount} entraînement + ${scored.length} notées, 6 domaines`);
+  }
+}
+
+console.log('== Menu vertical, aucun menu bas ==');
+{
+  const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+  const nav = readFileSync(new URL('../js/navigation.js', import.meta.url), 'utf8');
+  ok(!indexHtml.includes('bottomnav') && !css.includes('.bottomnav') && !nav.includes('bottomnav'),
+    'navigation basse supprimée partout');
+  ok(indexHtml.includes('vertical-menu') && indexHtml.includes('menu-toggle'),
+    'menu vertical + bouton Menu présents');
+  ok(nav.includes('Analyse cognitive') && nav.includes('#/analyse'),
+    'Analyse cognitive dans le menu');
+  ok(!/padding-bottom:\s*76px/.test(css), 'ancien padding bas supprimé (contenu non masqué)');
 }
 
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);

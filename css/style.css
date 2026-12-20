@@ -9,7 +9,7 @@
 html{scroll-behavior:smooth}
 body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   background:var(--bg);color:var(--ink);font-size:var(--font-size);line-height:1.55;
-  padding-bottom:76px}
+}
 a{color:var(--blue)}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:4px}
 .skip-link{position:absolute;left:-9999px;top:0;background:var(--navy);color:#fff;
@@ -27,21 +27,28 @@ a{color:var(--blue)}
 .topnav a{color:#dbe6f7;text-decoration:none;padding:8px 14px;border-radius:8px;font-weight:600}
 .topnav a:hover{background:rgba(255,255,255,.12)}
 .topnav a.active{background:#fff;color:var(--navy)}
+/* Menu vertical téléphone : un item par ligne pleine largeur. */
+.menu-toggle{display:inline-flex;align-items:center;gap:9px;background:rgba(255,255,255,.12);
+  color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:9px;font:inherit;
+  font-weight:700;padding:9px 14px;cursor:pointer;min-height:44px}
+.menu-toggle-bars{display:inline-flex;flex-direction:column;gap:4px}
+.menu-toggle-bars span{display:block;width:18px;height:2.5px;background:#fff;border-radius:2px}
+.vertical-menu{position:sticky;top:60px;z-index:49;background:#fff;
+  border-bottom:1px solid var(--line);box-shadow:var(--shadow);
+  display:flex;flex-direction:column}
+.vertical-menu[hidden]{display:none}
+.vertical-menu-item{display:flex;align-items:center;gap:14px;width:100%;
+  padding:16px 20px;min-height:56px;color:var(--ink);text-decoration:none;
+  font-weight:700;font-size:1.05em;border-bottom:1px solid var(--line)}
+.vertical-menu-item:last-child{border-bottom:none}
+.vertical-menu-item svg{color:var(--navy-2);flex:none}
+.vertical-menu-item span{flex:1}
+.vertical-menu-item .vertical-menu-arrow{flex:none;color:var(--muted);font-size:1.3em}
+.vertical-menu-item.active{background:var(--blue-soft);color:var(--navy)}
+.vertical-menu-item:active{background:var(--blue-soft)}
 .container{max-width:1020px;margin:0 auto;padding:24px 16px 40px;animation:fade .35s ease}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .footer{max-width:1020px;margin:0 auto;padding:0 16px 24px;color:var(--muted);font-size:.85em}
-.bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#fff;
-  border-top:1px solid var(--line);display:flex;justify-content:space-around;
-  padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
-.bottomnav a{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);
-  text-decoration:none;font-size:.72em;font-weight:600;padding:4px 10px;border-radius:8px}
-.bottomnav a svg{width:22px;height:22px}
-.bottomnav a.active{color:var(--blue);background:var(--blue-soft)}
-@media(min-width:820px){
-  body{padding-bottom:0}
-  .topnav{display:flex}
-  .bottomnav{display:none}
-}
 h1{font-size:1.9em;line-height:1.2;margin:.2em 0 .4em;color:var(--navy)}
 h2{font-size:1.35em;color:var(--navy);margin:1.4em 0 .6em}
 h3{font-size:1.05em;color:var(--navy);margin:1em 0 .4em}
@@ -140,11 +147,10 @@ th{color:var(--navy)}
 .review-item{border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:12px 0;background:#fff}
 .review-item.correct{border-left:5px solid var(--ok)}
 .review-item.wrong{border-left:5px solid var(--bad)}
-.toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%) translateY(20px);
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
   background:var(--navy);color:#fff;padding:12px 20px;border-radius:999px;font-weight:600;
   opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:80;max-width:90vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%)}
-@media(min-width:820px){.toast{bottom:28px}}
 .empty{text-align:center;padding:36px 20px;color:var(--muted)}
 .empty .icon{font-size:2.4em}
 .switch-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;
@@ -168,14 +174,27 @@ body.child-mode .btn{border-radius:999px}
 body.child-mode .card{border-width:2px}
 body.child-mode h1{color:#4c1d95}
 body.child-mode .choice{border-radius:16px}
-body.child-mode .bottomnav a.active{color:#7c3aed;background:#f1eafd}
+body.child-mode .vertical-menu-item.active{color:#7c3aed;background:#f1eafd}
 
 /* --- Étape 8 : impression / export PDF via le navigateur --- */
 @media print{
-  .topbar,.bottomnav,.footer,.skip-link,.toast,.no-print{display:none!important}
+  .topbar,.vertical-menu,.footer,.skip-link,.toast,.no-print{display:none!important}
   body{padding:0;background:#fff;font-size:12pt}
   .container{max-width:none;padding:0;animation:none}
   .card,.review-item{box-shadow:none;break-inside:avoid}
   a{color:inherit;text-decoration:none}
   .btn{display:none!important}
 }
+
+/* --- Étapes 11-15 : difficulté, évaluation formelle --- */
+.difficulty-options{display:grid;gap:10px}
+@media(min-width:700px){.difficulty-options{grid-template-columns:repeat(3,1fr)}}
+.difficulty-option{display:flex;flex-direction:column;gap:4px;text-align:left;
+  background:#fff;border:2px solid var(--line);border-radius:var(--radius);
+  padding:14px 16px;font:inherit;cursor:pointer;min-height:56px;width:100%}
+.difficulty-option span{color:var(--muted);font-size:.9em}
+.difficulty-option.selected{border-color:var(--blue);background:var(--blue-soft)}
+.formal-intro{max-width:760px;margin:0 auto}
+.formal-intro ul{padding-left:1.2em}
+.formal-intro li{margin:8px 0}
+details summary{cursor:pointer;font-weight:600;padding:8px 0}

@@ -66,6 +66,12 @@ export class Countdown {
     this._emit();
   }
 
+  pause() { this._pauseClock(); }
+
+  resume() {
+    if (!this.expired && (typeof document === 'undefined' || !document.hidden)) this._resumeClock();
+  }
+
   stop() {
     if (this.interval) clearInterval(this.interval);
     this.interval = null;
