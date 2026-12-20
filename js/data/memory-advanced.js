@@ -214,7 +214,7 @@ export const memoryAdvancedBank = [
    sont de simples boutons d'avancement, aucun n'est « faux ». */
 const DEFERRED_ITEMS = [
   M('memadv-def-a-pres', 'Facile', 'deferred', 'mcq',
-    'Mémorise bien cette liste de courses. On te la redemandera plus tard, après d’autres exercices. Quand tu es prêt(e), choisis « Je l’ai mémorisée ».',
+    'Mémorise bien cette liste de courses. On te la redemandera plus tard, après d’autres exercices. Quand tu es prêt(e), clique « Je suis prêt(e) » puis choisis « Je l’ai mémorisée ».',
     'Présentation du groupe différé A (5 mots) : non notée, le rappel viendra après les exercices intermédiaires.',
     { ...show('mangue  ·  banane  ·  riz  ·  savon  ·  bougie', 15000), choices: C(['Je l’ai mémorisée', 'C’est noté, on continue']), answer: 0, practice: true, scored: false, recommendedSec: 20,
       deferredGroup: 'memadv-def-a', deferredPhase: 'presentation', delayTargetSec: 180, interferenceCount: 4,
@@ -232,7 +232,7 @@ const DEFERRED_ITEMS = [
       deferredGroup: 'memadv-def-a', deferredPhase: 'recognition', delayTargetSec: 180, interferenceCount: 4,
       params: { targetWords: ['mangue', 'banane', 'riz', 'savon', 'bougie'] } }),
   M('memadv-def-b-pres', 'Difficile', 'deferred', 'mcq',
-    'Mémorise bien cette liste d’objets de la maison. On te la redemandera plus tard, après d’autres exercices. Quand tu es prêt(e), choisis « Je l’ai mémorisée ».',
+    'Mémorise bien cette liste d’objets de la maison. On te la redemandera plus tard, après d’autres exercices. Quand tu es prêt(e), clique « Je suis prêt(e) » puis choisis « Je l’ai mémorisée ».',
     'Présentation du groupe différé B (7 mots) : non notée, le rappel viendra après les exercices intermédiaires.',
     { ...show('lampe  ·  chaise  ·  miroir  ·  balai  ·  marmite  ·  rideau  ·  seau', 18000), choices: C(['Je l’ai mémorisée', 'C’est noté, on continue']), answer: 0, practice: true, scored: false, recommendedSec: 20,
       deferredGroup: 'memadv-def-b', deferredPhase: 'presentation', delayTargetSec: 300, interferenceCount: 6,
