@@ -61,6 +61,7 @@ export class TestEngine {
     this.showTimeout = null;
     this.perQuestionTimer = null;
     this.finished = false;
+    this.advancing = false;
 
     this.timer = new Countdown(
       this.remainingSec,
@@ -85,7 +86,7 @@ export class TestEngine {
       this.persist();
       return;
     }
-    this.timer.start();
+    if (this.index >= this.practiceCount) this.timer.start();
     this.render();
     this.persist();
   }
@@ -118,7 +119,7 @@ export class TestEngine {
     </section>`;
     this.container.querySelector('#btn-begin').addEventListener('click', () => {
       this.introPending = false;
-      this.timer.start();
+      if (!this.practiceCount) this.timer.start();
       this.render();
       this.persist();
     });
@@ -130,7 +131,7 @@ export class TestEngine {
     const { nextIndex, section } = this.transition;
     const domain = DOMAINS.find((d) => d.id === section.domain);
     const child = this.mode === 'child';
-    const done = this.answers.filter((a) => a !== null && a !== '').length;
+    const done = this.answers.filter((a, i) => i >= this.practiceCount && a !== null && a !== '').length;
     this.container.innerHTML = `
     <section class="card formal-intro" style="text-align:center">
       <p class="badge">${nextIndex <= this.practiceCount ? 'Entraînement terminé' : 'Transition'}</p>
@@ -147,7 +148,7 @@ export class TestEngine {
     this.container.querySelector('#btn-continue').addEventListener('click', () => {
       const target = this.transition.nextIndex;
       this.transition = null;
-      this.timer.resume();
+      if (target >= this.practiceCount) this.timer.start();
       this.index = target;
       this.phase = this.needsShowPhase(this.current()) && this.answers[target] === null ? 'show' : 'answer';
       this.render();
@@ -452,7 +453,7 @@ export class TestEngine {
     const prev = $('#btn-prev');
     if (prev) prev.addEventListener('click', () => this.goTo(this.index - 1));
     const next = $('#btn-next');
-    if (next) next.addEventListener('click', () => this.goTo(this.index + 1));
+    if (next) next.addEventListener('click', () => { if (!this.advancing) this.goTo(this.index + 1); });
     const finish = $('#btn-finish');
     if (finish) finish.addEventListener('click', () => this.confirmFinish());
     const quit = $('#btn-quit');
@@ -503,13 +504,16 @@ export class TestEngine {
         this.render();
         return;
       }
+      if (this.advancing) return;
       this.setAnswer(i);
       if (q.family === 'speed') {
+        this.advancing = true;
         // Passage rapide : on avance automatiquement, sauf si
         // l'utilisateur a déjà avancé manuellement (évite de sauter
         // une question en cliquant choix puis « Suivant »).
         const answeredIndex = this.index;
         setTimeout(() => {
+          this.advancing = false;
           if (this.finished || this.index !== answeredIndex) return;
           if (this.index < this.questions.length - 1) this.goTo(this.index + 1);
           else this.finish(false);
@@ -524,10 +528,24 @@ export class TestEngine {
   confirmFinish() {
     const unanswered = this.answers.filter((a) => a === null || a === '' ||
       (Array.isArray(a) && a.length === 0)).length;
-    if (unanswered > 0) {
-      const ok = window.confirm(
-        `Il reste ${unanswered} question(s) sans réponse. Terminer quand même ?`);
-      if (!ok) return;
+    if (unanswered > 0 && !this.confirmingFinish) {
+      this.confirmingFinish = true;
+      const bar = document.createElement('div');
+      bar.className = 'notice';
+      bar.id = 'finish-confirm';
+      bar.innerHTML = `<p>Il reste ${unanswered} question(s) sans réponse. Terminer quand même ?</p>
+        <p style="display:flex;gap:10px;flex-wrap:wrap">
+          <button type="button" class="btn" id="btn-finish-yes">Oui, terminer</button>
+          <button type="button" class="btn secondary" id="btn-finish-no">Non, continuer</button>
+        </p>`;
+      this.container.appendChild(bar);
+      bar.scrollIntoView({ block: 'nearest' });
+      bar.querySelector('#btn-finish-yes').addEventListener('click', () => this.finish(false));
+      bar.querySelector('#btn-finish-no').addEventListener('click', () => {
+        this.confirmingFinish = false;
+        bar.remove();
+      });
+      return;
     }
     this.finish(false);
   }
