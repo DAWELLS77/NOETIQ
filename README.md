@@ -1,10 +1,10 @@
-# EIDON
+# NOETIQ
 
 Plateforme web d'**entraînement cognitif** : raisonnement logique et visuel,
 raisonnement numérique, compréhension verbale, mémoire de travail, vitesse de
 traitement et intelligence spatiale.
 
-> **Avertissement psychométrique** — EIDON est un outil d'entraînement.
+> **Avertissement psychométrique** — NOETIQ est un outil d'entraînement.
 > Tous les exercices sont originaux, inspirés des grands domaines étudiés en
 > psychométrie, **sans reproduire les items ni les normes** des tests
 > commerciaux (WAIS, WISC, Raven…). Les évaluations sont expérimentales :

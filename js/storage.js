@@ -126,7 +126,7 @@ export function recordQuestionUsage(details) {
 
 export function exportAllData() {
   return {
-    app: 'EIDON',
+    app: 'NOETIQ',
     exportedAt: new Date().toISOString(),
     profile: loadProfile(),
     history: loadHistory(),

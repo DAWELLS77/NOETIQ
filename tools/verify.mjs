@@ -1,4 +1,4 @@
-// Vérification automatique d'EIDON.
+// Vérification automatique d'NOETIQ.
 // Usage : node tools/verify.mjs   (depuis la racine du projet)
 // Contrôle les banques, recalcule les réponses numériques, instancie les
 // exercices générés, simule des parcours parfaits (100 %) et tout faux (0 %),

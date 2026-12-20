@@ -157,7 +157,7 @@ export function viewHome(container, { navigate }) {
   <div style="margin:22px 0">${modeSelector(profile)}</div>
 
   <div class="notice">
-    <strong>Outil d’entraînement :</strong> EIDON ne reproduit aucun test officiel
+    <strong>Outil d’entraînement :</strong> NOETIQ ne reproduit aucun test officiel
     (WAIS, WISC, Raven…) et ne produit pas de QI clinique. Les scores affichés sont des
     indicateurs de performance expérimentaux, sans normes calibrées.
   </div>
@@ -602,7 +602,7 @@ export function viewProfile(container, { navigate, applyPreferences }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'eidon-export.json';
+    a.download = 'noetiq-export.json';
     a.click();
     URL.revokeObjectURL(url);
     toast('Export JSON téléchargé.');
@@ -625,7 +625,7 @@ export function viewProfile(container, { navigate, applyPreferences }) {
 
 export function viewAbout(container) {
   container.innerHTML = `
-  <h1>À propos d’EIDON</h1>
+  <h1>À propos d’NOETIQ</h1>
   <div class="card">
     <h3>Ce que c’est</h3>
     <p>Une plateforme d’entraînement cognitif : raisonnement logique et visuel, raisonnement
