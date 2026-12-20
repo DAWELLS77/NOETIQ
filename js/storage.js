@@ -101,6 +101,14 @@ export function remove(key) {
   } catch { /* ignore */ }
 }
 
+/* Clés du compte optionnel (js/auth.js, js/sync.js), hors préfixe
+   iqtestpro. : session, vérificateur PKCE et état de synchronisation
+   (consentement inclus). Elles font partie des données locales
+   NOETIQ : comptées dans l'usage et effacées par eraseAllData(). */
+const ACCOUNT_KEYS = [
+  'noetiq-auth.session', 'noetiq-auth.code-verifier', 'noetiq-sync-state',
+];
+
 /** Taille approximative occupée par les clés NOETIQ (octets UTF-16). */
 export function storageUsageBytes() {
   let total = 0;
@@ -108,6 +116,12 @@ export function storageUsageBytes() {
     try {
       const raw = backend() ? localStorage.getItem(PREFIX + key) : memoryFallback.get(key);
       if (raw) total += (PREFIX.length + key.length + raw.length) * 2;
+    } catch { /* ignore */ }
+  }
+  for (const key of ACCOUNT_KEYS) {
+    try {
+      const raw = backend() ? localStorage.getItem(key) : null;
+      if (raw) total += (key.length + raw.length) * 2;
     } catch { /* ignore */ }
   }
   return total;
@@ -821,7 +835,21 @@ export function importBackup(raw) {
   return { ok: true, errors: [], warnings, counts, normTable: data.normTable };
 }
 
-/** Efface TOUTES les données NOETIQ connues de cet appareil. */
+/**
+ * Efface TOUTES les données NOETIQ connues de cet appareil, session
+ * du compte et consentement de synchronisation compris : après
+ * effacement, l'appareil est déconnecté et rien ne peut repartir
+ * tout seul vers le serveur. (La copie serveur éventuelle n'est pas
+ * touchée : elle s'efface depuis la page Compte.) Les replis mémoire
+ * de js/auth.js et js/sync.js sont vidés par l'appelant via
+ * clearLocalSession() / resetSyncState() quand le stockage local est
+ * bloqué.
+ */
 export function eraseAllData() {
   DATA_KEYS.forEach(remove);
+  for (const key of ACCOUNT_KEYS) {
+    try {
+      if (backend()) localStorage.removeItem(key);
+    } catch { /* ignore */ }
+  }
 }

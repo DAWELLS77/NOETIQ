@@ -13,6 +13,14 @@ import {
 } from './storage.js';
 import { importNormTable, clearNormTable, calibrationStatus } from './psychometrics.js';
 import { buildPilotExport, validatePilotExport } from './pilot-export.js';
+import { isSupabaseConfigured, clearLocalSession } from './auth.js';
+import { resetSyncState } from './sync.js';
+
+// Le compte Google/Supabase est optionnel : la page Confidentialité
+// adapte son texte selon que la synchronisation est configurée ou non.
+function accountConfigured() {
+  try { return isSupabaseConfigured() === true; } catch { return false; }
+}
 
 const MAX_BACKUP_BYTES = 10 * 1024 * 1024; // 10 Mio : au-delà, refus avant lecture
 
@@ -119,9 +127,13 @@ export function viewSettings(container, { applyPreferences } = {}) {
     (modifiable sur l’accueil ou dans le profil).</p>
     <p style="display:flex;gap:10px;flex-wrap:wrap">
       <a class="btn secondary" href="#/profil">Profil</a>
+      ${profile.mode === 'child' ? '' : '<a class="btn secondary" href="#/compte">Compte &amp; synchronisation</a>'}
       <a class="btn secondary" href="#/confidentialite">Confidentialité</a>
       <a class="btn secondary" href="#/donnees">Gestion des données</a>
     </p>
+    <p class="muted">Le compte Google est facultatif et réservé aux adultes :
+    il sert uniquement à synchroniser tes données entre appareils, après
+    ton consentement explicite. Sans compte, tout reste sur cet appareil.</p>
   </section>`;
 
   const apply = () => {
@@ -157,17 +169,25 @@ const KEY_DESCRIPTIONS = {
   trainingState: 'État d’entraînement : points, niveaux, objectif, séries de jours.',
   examinerSessions: 'Sessions examinateur : pseudonyme du participant, observations libres, résultats associés.',
   normTable: 'Table de normes psychométriques importée manuellement (aucune par défaut).',
+  customQuestions: 'Questions personnalisées de l’éditeur (jamais synchronisées).',
+  labHistory: 'Historique du laboratoire cognitif (séparé des évaluations).',
   schemaVersion: 'Version du schéma de données (migration).',
 };
 
 export function viewPrivacy(container) {
   const s = loadSettings();
   const corrupted = corruptedKeys();
+  const configured = accountConfigured();
+  const child = loadProfile().mode === 'child';
   container.innerHTML = `
   <h1>Confidentialité</h1>
   <p class="lead">${s.simpleLanguage
-    ? 'Tes résultats restent sur ton appareil. Rien n’est envoyé sur internet. Personne ne peut les voir sans ton appareil.'
-    : 'NOETIQ fonctionne entièrement sur ton appareil : aucun compte, aucun serveur, aucune collecte, aucun traceur.'}</p>
+    ? (configured
+      ? 'Tes résultats restent sur ton appareil. Ils ne partent sur internet que si un adulte connecte un compte et accepte la synchronisation.'
+      : 'Tes résultats restent sur ton appareil. Rien n’est envoyé sur internet. Personne ne peut les voir sans ton appareil.')
+    : (configured
+      ? 'Par défaut, NOETIQ fonctionne entièrement sur ton appareil. Un compte Google optionnel (adultes uniquement) peut synchroniser tes données, uniquement après ton consentement explicite : voir la section « Compte et synchronisation » ci-dessous.'
+      : 'NOETIQ fonctionne entièrement sur ton appareil : le compte optionnel n’est pas configuré sur cette installation, donc aucun serveur, aucune collecte, aucun traceur.')}</p>
 
   <section class="card settings-group">
     <h3>Ce qui est stocké, et où</h3>
@@ -176,6 +196,10 @@ export function viewPrivacy(container) {
     et pour ce navigateur uniquement :</p>
     <ul class="data-list">
       ${DATA_KEYS.map((k) => `<li><code>iqtestpro.${esc(k)}</code> — ${esc(KEY_DESCRIPTIONS[k] || '')}</li>`).join('')}
+      ${configured ? `<li><code>noetiq-auth.session</code> — session du compte Google
+      connecté (adultes uniquement, seulement si tu t’es connecté).</li>
+      <li><code>noetiq-sync-state</code> — état de synchronisation : consentement,
+      dernière synchronisation, réglage automatique.</li>` : ''}
     </ul>
     ${!storageAvailable() ? '<div class="notice">Le stockage local est bloqué par ce navigateur : les données ne vivent qu’en mémoire pendant cette visite et disparaîtront à la fermeture.</div>' : ''}
     ${corrupted.length ? `<div class="notice"><strong>Données illisibles détectées</strong>
@@ -191,9 +215,12 @@ export function viewPrivacy(container) {
       NOETIQ ne prétend pas les chiffrer : toute personne ayant accès à cet appareil et à
       ce navigateur (ou à une sauvegarde exportée) peut les lire. Protège l’appareil
       lui-même (code de verrouillage, compte utilisateur séparé).</li>
-      <li><strong>Pas d’envoi réseau.</strong> L’application n’a aucune dépendance externe
-      (aucune police, aucun script, aucune image chargés depuis internet) et n’envoie rien :
-      pas d’analytics, pas de publicité, pas de synchronisation.</li>
+      <li><strong>${configured ? 'Envois réseau limités au compte, si tu l’actives.' : 'Pas d’envoi réseau.'}</strong>
+      L’application n’a aucune dépendance externe (aucune police, aucun script,
+      aucune image chargés depuis internet), pas d’analytics et pas de publicité.
+      ${configured
+        ? 'Les seuls envois possibles sont ceux de la synchronisation optionnelle décrite ci-dessous, vers Google (connexion) et Supabase (données synchronisées), et uniquement si tu es connecté avec ton consentement.'
+        : 'Elle n’envoie rien : pas de synchronisation, le compte n’étant pas configuré.'}</li>
       <li><strong>Limites du stockage local :</strong> environ 5 Mio selon le navigateur,
       partagés avec le site. L’historique est plafonné (200 évaluations) ; si le stockage
       est plein, l’application t’avertit au lieu de perdre silencieusement un résultat.</li>
@@ -227,6 +254,64 @@ export function viewPrivacy(container) {
     <p style="display:flex;gap:10px;flex-wrap:wrap">
       <a class="btn secondary" href="#/donnees">Gestion des données</a>
       <a class="btn secondary" href="#/parametres">Paramètres</a>
+    </p>
+  </section>
+
+  <section class="card settings-group">
+    <h3>Compte Google et synchronisation (optionnel, adultes)</h3>
+    ${configured ? `
+    <ul class="data-list">
+      <li><strong>Facultatif et réservé aux adultes.</strong> Sans compte,
+      NOETIQ reste 100 % local. Ne connecte jamais de compte pour un enfant :
+      le parcours Enfant ne synchronise rien.</li>
+      <li><strong>Consentement explicite d’abord.</strong> Aucune donnée
+      n’est synchronisée avant que tu aies coché la case de consentement
+      sur la page <a href="#/compte">Compte</a>. Tu peux retirer ce
+      consentement à tout moment : les synchronisations s’arrêtent.</li>
+      <li><strong>Ce qui est envoyé :</strong> l’historique des évaluations,
+      le profil local, l’historique d’entraînement, l’historique du
+      laboratoire cognitif, ainsi que les données associées (réglages
+      d’affichage, historique d’utilisation des questions, sessions
+      examinateur — pseudonymes et observations compris — et table de
+      normes importée le cas échéant). Le test en cours et les questions
+      personnalisées ne sont jamais synchronisés. Google fournit en
+      retour ton nom, ton adresse
+      e-mail et ta photo de profil, affichés sur la page Compte.
+      NOETIQ ne voit jamais ton mot de passe Google : la connexion se fait
+      sur la page officielle de Google.</li>
+      <li><strong>Où :</strong> chez Supabase, l’hébergeur de la base de
+      données de synchronisation. Chaque compte ne peut lire et écrire que
+      ses propres données (règles d’accès côté serveur, une ligne par
+      utilisateur). En revanche, ce n’est <strong>pas un chiffrement de
+      bout en bout</strong> : l’administrateur du projet Supabase peut
+      techniquement accéder aux données synchronisées. Ne synchronise que
+      ce que tu acceptes de confier à cet hébergeur.</li>
+      <li><strong>Quand :</strong> quand tu cliques « Synchroniser
+      maintenant » ou « Récupérer depuis le serveur », et après chaque
+      évaluation terminée si la synchronisation automatique est activée
+      (elle l’est par défaut une fois le consentement donné, et se
+      désactive sur la page Compte).</li>
+      <li><strong>Session :</strong> rester connecté conserve une session
+      de connexion sur cet appareil (stockage du navigateur). Sur un
+      appareil partagé, déconnecte-toi après usage.</li>
+      <li><strong>Effacement :</strong> « Effacer mes données serveur »
+      (page Compte) supprime la copie synchronisée ; la copie locale reste.
+      Inversement, effacer les données locales (Gestion des données) ne
+      supprime pas la copie du serveur, mais déconnecte aussi le compte
+      sur cet appareil et retire le consentement. Se déconnecter ne
+      supprime ni l’une ni l’autre copie.</li>
+    </ul>` : `
+    <p>Le compte n’est <strong>pas configuré</strong> sur cette installation :
+    aucune connexion Google n’est proposée et rien ne peut être envoyé.
+    Si la synchronisation est activée un jour, elle restera facultative,
+    réservée aux adultes, et aucune donnée (historique, profil,
+    entraînement, laboratoire) ne partira vers le serveur de
+    synchronisation (Supabase) sans consentement explicite, avec
+    possibilité de se déconnecter et d’effacer les données du serveur à
+    tout moment depuis la page Compte.</p>`}
+    <p style="display:flex;gap:10px;flex-wrap:wrap">
+      ${child ? '' : '<a class="btn secondary" href="#/compte">Compte &amp; synchronisation</a>'}
+      <a class="btn secondary" href="#/donnees">Gestion des données</a>
     </p>
   </section>`;
 }
@@ -304,9 +389,13 @@ export function viewDataManagement(container, { navigate, applyPreferences } = {
   <section class="card settings-group">
     <h3>Suppression complète</h3>
     <p class="muted">Efface définitivement toutes les clés NOETIQ de ce navigateur
-    (profil, paramètres, historiques, session en cours, sessions examinateur, normes).
+    (profil, paramètres, historiques, session en cours, sessions examinateur, normes),
+    ainsi que la session du compte et le consentement de synchronisation :
+    l’appareil est déconnecté et rien ne repartira tout seul vers le serveur.
     Irréversible sans sauvegarde. Cela n’efface ni les fichiers déjà exportés,
-    ni les données d’un autre navigateur ou appareil.</p>
+    ni les données d’un autre navigateur ou appareil, ni la copie synchronisée
+    éventuelle sur le serveur (à effacer depuis la page Compte, avant cet
+    effacement local si tu veux tout supprimer).</p>
     <label class="switch-row"><span>Je comprends que cette suppression est définitive</span>
       <input type="checkbox" id="f-erase-confirm"></label>
     <p><button type="button" class="btn danger" id="btn-erase-all" disabled>Tout effacer définitivement</button></p>
@@ -416,6 +505,8 @@ export function viewDataManagement(container, { navigate, applyPreferences } = {
       return;
     }
     eraseAllData();
+    clearLocalSession(); // session compte (repli mémoire inclus)
+    resetSyncState(); // consentement et état de synchro effacés
     clearNormTable(); // vide aussi le cache mémoire des normes
     if (applyPreferences) applyPreferences();
     toast('Toutes les données NOETIQ de ce navigateur ont été effacées.');

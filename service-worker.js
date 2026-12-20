@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v8'; // corrections QA + domaine Vitesse enrichi + protocole pilote
+const CACHE_VERSION = 'v9'; // compte Google/Supabase optionnel (page Compte, auth, sync)
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
@@ -110,6 +110,10 @@ const APP_SHELL = [
   './js/nonverbal.js',
   './js/views-nonverbal.js',
   './js/ergonomics.js',
+  './js/supabase-config.js',
+  './js/auth.js',
+  './js/sync.js',
+  './js/views-account.js',
 ];
 
 /* URL absolues (résolues par rapport au scope du SW) des fichiers du
@@ -176,7 +180,9 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  // Jamais d'interception des écritures ni des requêtes cross-origin.
+  // Jamais d'interception des écritures ni des requêtes cross-origin :
+  // les appels Google/Supabase du compte (autre origine) partent donc
+  // directement au réseau, sans passer par ce cache.
   if (request.method !== 'GET') return;
   let url;
   try {

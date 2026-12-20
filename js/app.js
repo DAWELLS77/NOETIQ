@@ -32,6 +32,9 @@ import { viewPassation } from './views-passation.js';
 import { viewExpertReport } from './views-expert-report.js';
 import { viewLab, viewLabDetail } from './views-lab.js';
 import { viewNonverbal } from './views-nonverbal.js';
+import { viewAccount } from './views-account.js';
+import { handleAuthCallback } from './auth.js';
+import { syncAfterEvaluation } from './sync.js';
 import { buildNonverbalBattery } from './nonverbal.js';
 import { buildParallelForm, formHistoryMetadata } from './parallel-forms.js';
 import { buildMemoryAttentionBattery } from './questions.js';
@@ -51,6 +54,10 @@ export function applyPreferences() {
   // langage simple, animations (choix manuel OU système).
   applySettings(loadSettings());
   document.body.classList.toggle('child-mode', profile.mode === 'child');
+  // Parcours Enfant : le compte (adultes) est masqué, y compris le
+  // lien « Compte » du pied de page injecté ci-dessous.
+  const accountFooterLink = document.querySelector('.footer a[href="#/compte"]');
+  if (accountFooterLink) accountFooterLink.hidden = profile.mode === 'child';
   // Correction QA : hauteur réelle de l'en-tête sticky (varie avec la
   // taille de texte) pour que minuteur/progression ne passent jamais
   // dessous. Repli CSS : 64px.
@@ -62,6 +69,18 @@ export function applyPreferences() {
 }
 
 function navigate(route) {
+  // Compte/synchronisation : toutes les fins d'évaluation passent par
+  // une navigation vers un rapport. On déclenche donc ici, en un seul
+  // point, la synchronisation post-évaluation — sans jamais bloquer ni
+  // retarder l'affichage du rapport. syncAfterEvaluation ne fait rien
+  // si le compte n'est pas configuré/connecté, si le consentement n'a
+  // pas été donné ou si la synchronisation automatique est désactivée.
+  if (/^#\/(rapport|rapport-expert)\//.test(route) ||
+      route.startsWith('#/double-tache/rapport/')) {
+    try {
+      Promise.resolve(syncAfterEvaluation()).catch(() => { /* silencieux */ });
+    } catch { /* silencieux : le rapport prime */ }
+  }
   if (location.hash === route) render();
   else location.hash = route;
 }
@@ -466,6 +485,7 @@ function render() {
     viewBehavior(container, { ...ctx, id: route.slice('#/comportement/'.length) });
   }
   else if (route === '#/profil') viewProfile(container, ctx);
+  else if (route === '#/compte') viewAccount(container, ctx);
   else if (route === '#/parametres') viewSettings(container, ctx);
   else if (route === '#/confidentialite') viewPrivacy(container, ctx);
   else if (route === '#/donnees') viewDataManagement(container, ctx);
@@ -506,7 +526,8 @@ const footer = document.querySelector('.footer');
 if (footer && !footer.querySelector('nav')) {
   const nav = document.createElement('nav');
   nav.setAttribute('aria-label', 'Paramètres et confidentialité');
-  nav.innerHTML = '<a href="#/parametres">Paramètres</a>' +
+  nav.innerHTML = '<a href="#/compte">Compte</a>' +
+    '<a href="#/parametres">Paramètres</a>' +
     '<a href="#/confidentialite">Confidentialité</a>' +
     '<a href="#/donnees">Gestion des données</a>';
   footer.appendChild(nav);
@@ -525,7 +546,49 @@ for (const query of ['(prefers-color-scheme: dark)', '(prefers-reduced-motion: r
 migrateData();
 window.addEventListener('resize', applyPreferences);
 window.addEventListener('hashchange', render);
-render();
-if (corruptedKeys().length) {
-  toast('Certaines données locales sont illisibles (non écrasées). Voir Confidentialité.');
+
+/* Compte Google : traiter le retour de connexion (callback OAuth)
+   au démarrage. Si l'URL porte les paramètres du callback, on attend
+   son traitement (borné à 8 s pour ne jamais bloquer l'app hors
+   ligne) avant le premier rendu, sinon le routeur afficherait
+   « Page introuvable » sur le hash du callback. Sans callback, le
+   traitement part en arrière-plan et l'app s'affiche immédiatement ;
+   un échec (non configuré, hors ligne…) n'empêche rien en local. */
+const hasAuthCallback = /(access_token|refresh_token|error_description)/.test(location.hash) ||
+  /[?&#]code=/.test(location.hash + location.search);
+async function initAuth() {
+  try {
+    const result = await handleAuthCallback();
+    // Retour de connexion traité : informer et montrer la page Compte
+    // (la redirection Google/Supabase revient sur la racine, sans hash).
+    if (result && result.handled) {
+      if (result.error) {
+        toast(result.error);
+      } else {
+        toast('Connecté : bienvenue sur ton compte NOETIQ.');
+        if (location.hash !== '#/compte') location.hash = '#/compte';
+        else render();
+      }
+    }
+  } catch (err) {
+    toast(err && err.message ? err.message
+      : 'Connexion au compte impossible pour le moment.');
+  }
+}
+if (hasAuthCallback) {
+  Promise.race([
+    initAuth(),
+    new Promise((resolve) => { setTimeout(resolve, 8000); }),
+  ]).then(() => {
+    render();
+    if (corruptedKeys().length) {
+      toast('Certaines données locales sont illisibles (non écrasées). Voir Confidentialité.');
+    }
+  });
+} else {
+  render();
+  initAuth();
+  if (corruptedKeys().length) {
+    toast('Certaines données locales sont illisibles (non écrasées). Voir Confidentialité.');
+  }
 }

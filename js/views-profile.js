@@ -384,6 +384,7 @@ export function viewCognitiveProfile(container, { navigate } = {}) {
           ? 'Termine une première évaluation et tu verras ici tes points forts et ce que tu peux encore entraîner.'
           : 'Termine une première évaluation : tu verras ici ton profil en 6 domaines, tes graphiques et ton évolution.')}</p>
       <a class="btn" href="#/tests">${child ? 'Choisir une évaluation' : 'Choisir une évaluation'}</a>
+      ${child ? '' : '<p><a class="btn secondary" href="#/compte">Compte &amp; synchronisation (optionnel, adultes)</a></p>'}
     </div>
     <div class="notice" style="margin-top:16px">
       <strong>${child ? 'À savoir :' : 'Lecture honnête :'}</strong>
@@ -516,6 +517,7 @@ export function viewCognitiveProfile(container, { navigate } = {}) {
   <p class="no-print" style="display:flex;gap:10px;flex-wrap:wrap">
     <a class="btn secondary small" href="#/suivi">${icon('chart', 16)} Suivi dans le temps</a>
     <a class="btn secondary small" href="#/analyse">${icon('analysis', 16)} Analyse cognitive</a>
+    ${child ? '' : `<a class="btn secondary small" href="#/compte">${icon('user', 16)} Compte &amp; synchronisation</a>`}
     <button type="button" class="btn small" id="btn-print-profile">🖨 Imprimer / PDF</button>
   </p>
   <h1>${child ? 'Mon profil' : 'Profil cognitif'}</h1>

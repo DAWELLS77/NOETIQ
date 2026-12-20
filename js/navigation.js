@@ -19,7 +19,10 @@ export const NAV_ITEMS = [
   { route: '#/suivi', label: 'Suivi & comparaison', icon: 'clock', match: (r) => r.startsWith('#/suivi') },
   { route: '#/entrainement', label: 'Entraînement', icon: 'play', match: (r) => r.startsWith('#/entrainement') },
   { route: '#/double-tache', label: 'Double tâche (expérimental)', icon: 'grid', match: (r) => r.startsWith('#/double-tache') },
-  { route: '#/profil', label: 'Profil', icon: 'user', match: (r) => r === '#/profil' },
+  // Compte (#/compte) n'a pas d'entrée propre : le menu vertical est
+  // plafonné à 15 entrées. On y accède depuis le Profil cognitif, les
+  // Paramètres et le pied de page ; l'entrée Profil reste surlignée.
+  { route: '#/profil', label: 'Profil', icon: 'user', match: (r) => r === '#/profil' || r === '#/compte' },
   { route: '#/parametres', label: 'Paramètres', icon: 'info', match: (r) => r.startsWith('#/parametres') || r.startsWith('#/confidentialite') || r.startsWith('#/donnees') },
   { route: '#/apropos', label: 'À propos', icon: 'info', match: (r) => r.startsWith('#/apropos') },
 ];

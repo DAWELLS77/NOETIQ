@@ -771,3 +771,19 @@ html{scroll-padding-top:calc(var(--topbar-h) + 12px)}
   .table-wrap{overflow:visible}
   .table-wrap table{min-width:0}
 }
+
+/* Compte & synchronisation (#/compte) : réutilise card/btn/notice/
+   switch-row/radio-pill ; seuls l'en-tête identité et les stratégies
+   de récupération ont besoin de règles propres. */
+.account-head{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.account-avatar{width:64px;height:64px;border-radius:50%;object-fit:cover;
+  flex:none;border:2px solid var(--line);background:var(--blue-soft)}
+.account-avatar-fallback{display:grid;place-items:center;color:var(--navy)}
+.account-identity{min-width:0;flex:1}
+.account-identity p{margin:4px 0}
+.account-name{font-size:1.15em;color:var(--navy)}
+.account-email{overflow-wrap:anywhere}
+.account-strategies{display:grid;gap:10px;margin:12px 0}
+.account-strategy{border-radius:var(--radius);justify-content:flex-start;
+  text-align:left;width:100%}
+.account-strategy span{min-width:0}

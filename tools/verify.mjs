@@ -94,7 +94,24 @@ import { QUESTION_LAYOUTS, layoutForQuestion, layoutClass, LAYOUT_VERSION } from
 import {
   cleanSession, saveSession, loadSession, clearSession,
   addHistoryEntry, loadHistory, addLabEntry, loadLabHistory, exportAllData,
+  loadProfile, saveProfile,
 } from '../js/storage.js';
+import {
+  SUPABASE_URL, SUPABASE_ANON_KEY, isSupabaseConfigured,
+} from '../js/supabase-config.js';
+import {
+  isSupabaseConfigured as authConfigured, getSession, getCurrentUser,
+  signInWithGoogle, handleAuthCallback, refreshSession, signOut,
+  clearLocalSession, generateCodeVerifier, computeCodeChallenge,
+  base64UrlEncode, parseAuthCallback,
+} from '../js/auth.js';
+import {
+  getSyncState, setAutoSync, setSyncConsent, hasSyncConsent,
+  resetSyncState, mergeBackups, buildSyncPayload, pushToServer,
+  pullFromServer, deleteServerData, syncAfterEvaluation,
+} from '../js/sync.js';
+import { viewAccount } from '../js/views-account.js';
+import { NAV_ITEMS } from '../js/navigation.js';
 import { Countdown, formatClock } from '../js/timer.js';
 
 let failures = 0;
@@ -1262,10 +1279,12 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     '46 : export complet valide (laboratoire inclus)');
   // GitHub Pages : chemins relatifs + précache complet.
   const sw46 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw46.includes("CACHE_VERSION = 'v8'")
-    && ['passation','expert-report','lab','nonverbal','ergonomics'].every((m) => sw46.includes(`./js/${m}.js`))
+  ok(sw46.includes("CACHE_VERSION = 'v9'")
+    && ['passation','expert-report','lab','nonverbal','ergonomics',
+      'supabase-config','auth','sync','views-account']
+      .every((m) => sw46.includes(`./js/${m}.js`))
     && !/['"]\/js\//.test(sw46),
-    '46 : PWA v7, nouveaux modules précachés, chemins relatifs');
+    '46 : PWA v9, nouveaux modules précachés, chemins relatifs');
   const nav46 = readFileSync(new URL('../js/navigation.js', import.meta.url), 'utf8');
   ok((nav46.match(/route:/g) || []).length === 15
     && nav46.includes('#/passation') && nav46.includes('#/laboratoire') && nav46.includes('#/non-verbal'),
@@ -1346,6 +1365,287 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     cssQa.includes('.dot.practice-dot'),
     'QA : sticky minuteur/progression + tableaux + pastilles E');
   console.log('  corrections QA chantier 1 OK');
+}
+
+
+/* --- Compte Google / Supabase (optionnel) : config vide, PKCE,
+   callback, fusion sans perte, secrets, RLS, SW, menu, consentement,
+   parcours Enfant, contrat UI <-> auth/sync. --- */
+console.log('== Compte Google / Supabase (optionnel) ==');
+{
+  const src = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const walkJs = (dir) => readdirSync(new URL('../' + dir, import.meta.url),
+    { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? walkJs(dir + e.name + '/') : [dir + e.name]));
+  const jsFiles = walkJs('js/');
+
+  // 1) Configuration livrée vide : app 100 % locale et fonctionnelle.
+  ok(SUPABASE_URL === '' && SUPABASE_ANON_KEY === '',
+    'compte : SUPABASE_URL et SUPABASE_ANON_KEY livrées vides (aucune vraie clé)');
+  ok(isSupabaseConfigured() === false && authConfigured() === false,
+    'compte : isSupabaseConfigured() = false (config + réexport auth)');
+  ok(getSession() === null, 'compte : aucune session locale par défaut');
+  ok(await getCurrentUser() === null, 'compte : getCurrentUser() = null sans config');
+  ok(hasSyncConsent() === false, 'compte : consentement absent par défaut');
+  const state0 = getSyncState();
+  ok(state0.status === 'non-configure' && state0.consent === false
+    && state0.lastSyncAt === null,
+    'compte : état initial non-configure, sans consentement');
+  const profileBefore = loadProfile();
+  saveProfile({ ...profileBefore, mode: 'adult' });
+  const boxNotConfigured = { innerHTML: '' };
+  await viewAccount(boxNotConfigured, {});
+  ok(boxNotConfigured.innerHTML.includes('Non configuré')
+    && boxNotConfigured.innerHTML.includes('Tout fonctionne en local')
+    && !boxNotConfigured.innerHTML.includes('btn-google-signin'),
+    'compte : page Compte non configurée affichée, aucun bouton Google');
+  // Rien ne part / ne se connecte sans configuration.
+  for (const [label, fn] of [
+    ['signInWithGoogle', () => signInWithGoogle()],
+    ['pushToServer', () => pushToServer()],
+    ['pullFromServer', () => pullFromServer('merge')],
+    ['deleteServerData', () => deleteServerData()],
+  ]) {
+    let rejected = false;
+    try { await fn(); } catch { rejected = true; }
+    ok(rejected, `compte : ${label} refusé sans configuration`);
+  }
+  ok((await syncAfterEvaluation()).status === 'non-configure',
+    'compte : syncAfterEvaluation no-op silencieux sans config');
+  const payload = buildSyncPayload();
+  ok(payload.app === 'NOETIQ' && payload.data.session === null
+    && Array.isArray(payload.data.history)
+    && !/access_token|refresh_token|noetiq-auth|noetiq-sync/.test(JSON.stringify(payload)),
+    'compte : charge utile sans session en cours ni clé d’authentification');
+  ok(validateBackup(payload).ok, 'compte : charge utile = sauvegarde valide');
+
+  // 2) PKCE RFC 7636 (vecteur de l'annexe B).
+  const rfcVerifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+  ok(await computeCodeChallenge(rfcVerifier)
+    === 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+    'PKCE : vecteur RFC 7636 annexe B exact');
+  const fixedVerifier = generateCodeVerifier(new Uint8Array(32));
+  ok(fixedVerifier.length === 43 && /^[A-Za-z0-9\-._~]+$/.test(fixedVerifier),
+    'PKCE : verifier 32 octets -> 43 caractères base64url');
+  ok(generateCodeVerifier().length === 43, 'PKCE : verifier aléatoire 43 caractères');
+  ok(base64UrlEncode(new Uint8Array([251, 255, 254])) === '-__-',
+    'PKCE : base64url sans + / =');
+  let badVerifier = false;
+  try { await computeCodeChallenge('trop-court'); } catch { badVerifier = true; }
+  ok(badVerifier, 'PKCE : verifier invalide refusé');
+
+  // 3) parseAuthCallback : code, implicite, erreur, route hash.
+  const cbCode = parseAuthCallback('https://dawells77.github.io/NOETIQ/?code=abc123#/compte');
+  ok(cbCode.code === 'abc123' && !cbCode.error, 'callback : ?code= PKCE reconnu');
+  const cbImplicit = parseAuthCallback(
+    'https://dawells77.github.io/NOETIQ/#access_token=tokA&refresh_token=tokR&expires_in=3600');
+  ok(cbImplicit.accessToken === 'tokA' && cbImplicit.refreshToken === 'tokR',
+    'callback : tokens implicites reconnus');
+  const cbError = parseAuthCallback(
+    'https://dawells77.github.io/NOETIQ/?error=access_denied&error_description=Refus%C3%A9');
+  ok(cbError.error === 'Refusé', 'callback : error_description prioritaire');
+  ok(Object.keys(parseAuthCallback('https://dawells77.github.io/NOETIQ/#/compte')).length === 0,
+    'callback : route #/compte jamais confondue avec un callback');
+  ok(Object.keys(parseAuthCallback('')).length === 0
+    && Object.keys(parseAuthCallback(null)).length === 0
+    && Object.keys(parseAuthCallback('pas une url ???')).length === 0,
+    'callback : entrées vides/illisibles -> {} sans crash');
+  ok((await handleAuthCallback()).handled === false,
+    'callback : sans location (Node), rien à traiter');
+
+  // 4) mergeBackups : union sans doublon ni perte, idempotent.
+  const entry = (id, date, details = []) => ({
+    id, date, title: 'Test ' + id, kind: 'parcours', testId: 'express',
+    mode: 'adult', total: 10, correct: 5, wrong: 5, percent: 50,
+    experimentalIndex: 50, details,
+  });
+  const detail = (n) => Array.from({ length: n }, (_, i) => ({
+    questionId: 'q' + i, domain: 'logic', correct: true, responseMs: 1000,
+  }));
+  const localBackup = {
+    app: 'NOETIQ', exportType: 'full-backup', schemaVersion: SCHEMA_VERSION,
+    exportedAt: '2026-12-20T10:00:00.000Z',
+    data: {
+      profile: { nickname: 'Local', mode: 'adult', role: 'participant', difficultyMode: 'standard' },
+      settings: { theme: 'dark', textSize: 'large' },
+      history: [entry('commun', '2026-12-19T10:00:00Z', detail(3)),
+        entry('local-seul', '2026-12-18T10:00:00Z', detail(1))],
+      session: { testId: 'en-cours', questions: [{ id: 'q1' }] },
+      questionUsage: { q1: { seen: 5, correct: 3, lastSeenAt: '2026-12-19T00:00:00Z' } },
+      trainingHistory: [entry('train-local', '2026-12-17T10:00:00Z')],
+      trainingState: { points: 10, niveau: 2 },
+      examinerSessions: [{ id: 'exam-local', createdAt: '2026-12-16T10:00:00Z' }],
+      labHistory: [entry('lab-local', '2026-12-15T10:00:00Z')],
+      normTable: null,
+    },
+  };
+  const remoteBackup = {
+    app: 'NOETIQ', exportType: 'full-backup', schemaVersion: SCHEMA_VERSION,
+    exportedAt: '2026-12-19T10:00:00.000Z',
+    data: {
+      profile: { nickname: '', mode: 'adult', role: 'participant', difficultyMode: 'standard' },
+      settings: { theme: 'light', contrast: true },
+      history: [entry('commun', '2026-12-19T10:00:00Z', detail(1)),
+        entry('distant-seul', '2026-12-20T09:00:00Z', detail(2))],
+      session: { testId: 'distant', questions: [{ id: 'q9' }] },
+      questionUsage: {
+        q1: { seen: 2, correct: 4, lastSeenAt: '2026-12-20T00:00:00Z' },
+        q2: { seen: 1, correct: 1, lastSeenAt: null },
+      },
+      trainingHistory: [entry('train-distant', '2026-12-17T11:00:00Z')],
+      trainingState: { points: 99 },
+      examinerSessions: [{ id: 'exam-distant', createdAt: '2026-12-16T11:00:00Z' }],
+      labHistory: [entry('lab-distant', '2026-12-15T11:00:00Z')],
+      normTable: null,
+    },
+  };
+  const localSnapshot = JSON.stringify(localBackup);
+  const remoteSnapshot = JSON.stringify(remoteBackup);
+  const merged = mergeBackups(localBackup, remoteBackup);
+  const mergedIds = merged.data.history.map((e) => e.id);
+  ok(mergedIds.length === 3 && new Set(mergedIds).size === 3
+    && ['commun', 'local-seul', 'distant-seul'].every((id) => mergedIds.includes(id)),
+    'fusion : historique union sans doublon ni perte (3 entrées)');
+  ok(merged.data.history.find((e) => e.id === 'commun').details.length === 3,
+    'fusion : même id, entrée la plus riche conservée');
+  ok(mergedIds[0] === 'distant-seul', 'fusion : tri date décroissante');
+  ok(merged.data.trainingHistory.length === 2 && merged.data.labHistory.length === 2
+    && merged.data.examinerSessions.length === 2,
+    'fusion : entraînement, laboratoire, examinateur fusionnés');
+  ok(merged.data.questionUsage.q1.seen === 5 && merged.data.questionUsage.q1.correct === 4
+    && merged.data.questionUsage.q2.seen === 1,
+    'fusion : usage questions au maximum, sans double comptage');
+  ok(merged.data.profile.nickname === 'Local',
+    'fusion : profil rempli gagne sur profil vide');
+  ok(merged.data.settings.theme === 'dark' && merged.data.settings.textSize === 'large'
+    && merged.data.settings.contrast === true,
+    'fusion : réglages fusionnés clé par clé, plus récent prioritaire');
+  ok(merged.data.session.testId === 'en-cours',
+    'fusion : test en cours local jamais écrasé');
+  ok(JSON.stringify(localBackup) === localSnapshot
+    && JSON.stringify(remoteBackup) === remoteSnapshot,
+    'fusion : entrées non mutées (fonction pure)');
+  const remerged = mergeBackups(merged, remoteBackup);
+  ok(JSON.stringify(remerged.data.history) === JSON.stringify(merged.data.history)
+    && JSON.stringify(mergeBackups(merged, merged).data) === JSON.stringify(merged.data),
+    'fusion : idempotente (re-fusion sans doublon ni changement)');
+  ok(validateBackup(merged).ok, 'fusion : résultat = sauvegarde valide importable');
+  const mergedFlat = mergeBackups(
+    { history: [entry('ancien', '2025-01-01T10:00:00Z')] },
+    { history: [entry('ancien-2', '2025-01-02T10:00:00Z')] });
+  ok(mergedFlat.data.history.length === 2,
+    'fusion : ancien format à plat accepté des deux côtés');
+  ok(mergeBackups(null, null).data.history.length === 0
+    && mergeBackups(undefined, remoteBackup).data.history.length === 2,
+    'fusion : entrées nulles/absentes sans crash ni perte');
+
+  // 5) Aucun secret dans le code livré (mentions d'avertissement OK).
+  const allJs = jsFiles.map((f) => src('../' + f)).join('\n')
+    + src('../service-worker.js') + src('../index.html');
+  ok(!/sb_secret_[A-Za-z0-9_-]{8,}/.test(allJs),
+    'secrets : aucune valeur de clé sb_secret_ dans le code');
+  ok(!/(SUPABASE_ANON_KEY|apikey|Authorization)\s*[:=][^\n]*service_role/.test(allJs)
+    && !/['"]eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/.test(allJs),
+    'secrets : service_role jamais comme clé, aucun JWT collé dans le code');
+  ok(!/console\./.test(src('../js/auth.js').replace(/aucun console\.\*/g, ''))
+    && !/console\./.test(src('../js/sync.js')),
+    'secrets : auth/sync ne journalisent rien (aucun token en console)');
+
+  // 6) SUPABASE.md : RLS + 4 politiques auth.uid().
+  const supaDoc = src('../SUPABASE.md');
+  ok(/enable row level security/i.test(supaDoc), 'SUPABASE.md : RLS activée');
+  for (const op of ['select', 'insert', 'update', 'delete']) {
+    ok(new RegExp(`create policy[^;]*for ${op}[^;]*auth\\.uid\\(\\) = user_id`, 'is')
+      .test(supaDoc),
+      `SUPABASE.md : politique ${op} limitée à auth.uid() = user_id`);
+  }
+  ok((supaDoc.match(/create policy/g) || []).length === 4
+    && (supaDoc.match(/auth\.uid\(\) = user_id/g) || []).length >= 5,
+    'SUPABASE.md : exactement 4 politiques, auth.uid() partout (update x2)');
+  ok(!/sb_secret_[A-Za-z0-9_-]{8,}/.test(supaDoc)
+    && /service_role/.test(supaDoc),
+    'SUPABASE.md : avertissement service_role, aucune vraie clé');
+
+  // 7) Service worker : précache compte + cross-origin non intercepté.
+  const swAccount = src('../service-worker.js');
+  ok(swAccount.includes("CACHE_VERSION = 'v9'"), 'SW : version v9');
+  for (const f of ['supabase-config', 'auth', 'sync', 'views-account']) {
+    ok(swAccount.includes(`'./js/${f}.js'`), `SW : précache js/${f}.js`);
+  }
+  ok(swAccount.includes('url.origin !== self.location.origin')
+    && swAccount.includes("request.method !== 'GET'"),
+    'SW : cross-origin (Google/Supabase) et non-GET jamais interceptés');
+  ok(!/supabase\.co|googleapis|accounts\.google/.test(
+    swAccount.slice(swAccount.indexOf('APP_SHELL'), swAccount.indexOf('];'))),
+    'SW : aucune URL Supabase/Google dans le précache');
+
+  // 8) Menu <= 15, route Compte branchée, accès hors menu.
+  ok(NAV_ITEMS.length <= 15, `menu : ${NAV_ITEMS.length} entrées (<= 15)`);
+  ok(NAV_ITEMS.some((i) => i.match('#/compte')),
+    'menu : entrée Profil surlignée sur #/compte');
+  const appSrc = src('../js/app.js');
+  ok(appSrc.includes("route === '#/compte'") && appSrc.includes('viewAccount(container, ctx)'),
+    'route : #/compte branchée sur viewAccount');
+  ok(appSrc.includes('handleAuthCallback') && appSrc.includes('syncAfterEvaluation'),
+    'route : callback auth au démarrage + sync post-évaluation branchés');
+  ok(appSrc.includes('href="#/compte">Compte</a>'),
+    'route : lien Compte en pied de page');
+
+  // 9) Consentement : aller-retour, retrait, état cohérent.
+  ok(setSyncConsent(true).consent === true && hasSyncConsent() === true,
+    'consentement : enregistrement explicite');
+  ok(setSyncConsent(false).consent === false && hasSyncConsent() === false,
+    'consentement : retrait effectif');
+  ok(setAutoSync(false).autoSync === false && setAutoSync(true).autoSync === true,
+    'consentement : autoSync basculable');
+  ok(resetSyncState().consent === false && hasSyncConsent() === false,
+    'consentement : resetSyncState efface le consentement');
+
+  // 10) Parcours Enfant : compte masqué, sync bloquée côté code.
+  saveProfile({ ...loadProfile(), mode: 'child' });
+  const boxChild = { innerHTML: '' };
+  await viewAccount(boxChild, {});
+  ok(boxChild.innerHTML.includes('Parcours Enfant')
+    && !boxChild.innerHTML.includes('btn-google-signin')
+    && !boxChild.innerHTML.includes('account-consent')
+    && !boxChild.innerHTML.includes('btn-push'),
+    'enfant : page Compte masquée (ni connexion, ni consentement, ni sync)');
+  const syncSrc = src('../js/sync.js');
+  ok(syncSrc.includes('isChildMode()') && syncSrc.includes('allowChild')
+    && /syncAfterEvaluation[\s\S]{0,300}isChildMode/.test(syncSrc),
+    'enfant : push/pull/auto-sync bloqués dans sync.js (delete serveur permis)');
+  ok(appSrc.includes("accountFooterLink.hidden = profile.mode === 'child'"),
+    'enfant : lien Compte du pied de page masqué');
+  ok(src('../js/views-profile.js').includes("child ? ''")
+    && src('../js/views-privacy.js').includes("profile.mode === 'child' ? ''"),
+    'enfant : liens Compte masqués (profil, paramètres/confidentialité)');
+  saveProfile(profileBefore);
+
+  // 11) Contrat UI <-> auth/sync : exports et statuts alignés.
+  for (const [label, fn] of Object.entries({
+    getSession, getCurrentUser, signInWithGoogle, handleAuthCallback,
+    refreshSession, signOut, clearLocalSession, generateCodeVerifier,
+    computeCodeChallenge, base64UrlEncode, parseAuthCallback,
+    getSyncState, setAutoSync, setSyncConsent, hasSyncConsent,
+    resetSyncState, mergeBackups, buildSyncPayload, pushToServer,
+    pullFromServer, deleteServerData, syncAfterEvaluation, viewAccount,
+  })) {
+    ok(typeof fn === 'function', `contrat : export ${label} présent`);
+  }
+  const accountSrc = src('../js/views-account.js');
+  for (const status of ['non-configure', 'enfant', 'deconnecte', 'synchronise',
+    'en-attente', 'erreur', 'hors-ligne']) {
+    ok(accountSrc.includes(`'${status}'`) || accountSrc.includes(`${status}:`),
+      `contrat : statut sync « ${status} » connu de la page Compte`);
+  }
+  ok(accountSrc.includes('importNormTable(result.normTable)')
+    && accountSrc.includes('setSyncConsent(false)'),
+    'contrat : normTable du pull appliquée, consentement retiré à la déconnexion');
+  ok(src('../js/storage.js').includes("'noetiq-auth.session'")
+    && src('../js/views-privacy.js').includes('clearLocalSession()')
+    && src('../js/views-privacy.js').includes('resetSyncState()'),
+    'contrat : « Tout effacer » efface session + consentement locaux');
+  console.log('  compte : config vide locale, PKCE, callback, fusion, RLS, SW, enfant OK');
 }
 
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);
