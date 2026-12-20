@@ -6,8 +6,8 @@ import { familyById } from './config.js';
 
 export function radarSVG(profile, secondProfile = null, size = 320) {
   const cx = 200;
-  const cy = 190;
-  const R = 120;
+  const cy = 195;
+  const R = 105;
   const point = (i, value) => {
     const angle = (-90 + i * 60) * (Math.PI / 180);
     const r = (Math.max(0, Math.min(100, value)) / 100) * R;
@@ -23,14 +23,18 @@ export function radarSVG(profile, secondProfile = null, size = 320) {
   DOMAINS.forEach((d, i) => {
     const [x, y] = point(i, 100);
     axes += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#dde4ef" stroke-width="1.5"/>`;
-    const [lx, ly] = point(i, 128);
+    // Étiquettes à 118 % du rayon, police 12, nom sur 2 lignes et
+    // valeur sur une 3e : tout tient dans le viewBox 400 de large
+    // (à droite x≈302 + ~80 de texte < 400 ; à gauche x≈98 − 80 > 0).
+    const [lx, ly] = point(i, 118);
     const anchor = Math.abs(lx - cx) < 20 ? 'middle' : lx > cx ? 'start' : 'end';
     const entry = (profile || []).find((p) => p.id === d.id);
     const value = entry && entry.total > 0 ? `${entry.percent} %` : 'non testé';
     const words = d.name.split(' ');
     const mid = Math.ceil(words.length / 2);
-    labels += `<text x="${lx}" y="${ly - 6}" text-anchor="${anchor}" font-size="13" font-weight="700" fill="#10243e">${esc(words.slice(0, mid).join(' '))}</text>`;
-    labels += `<text x="${lx}" y="${ly + 10}" text-anchor="${anchor}" font-size="12" fill="#5b6b85">${esc(words.slice(mid).join(' '))} · ${esc(value)}</text>`;
+    labels += `<text x="${lx}" y="${ly - 12}" text-anchor="${anchor}" font-size="12" font-weight="700" fill="#10243e">${esc(words.slice(0, mid).join(' '))}</text>`;
+    labels += `<text x="${lx}" y="${ly + 2}" text-anchor="${anchor}" font-size="12" font-weight="700" fill="#10243e">${esc(words.slice(mid).join(' '))}</text>`;
+    labels += `<text x="${lx}" y="${ly + 17}" text-anchor="${anchor}" font-size="12" fill="#5b6b85">${esc(value)}</text>`;
   });
   const polygon = (prof, fill, stroke) => {
     const pts = DOMAINS.map((d, i) => {
@@ -40,7 +44,7 @@ export function radarSVG(profile, secondProfile = null, size = 320) {
     }).join(' ');
     return `<polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="2.5" stroke-linejoin="round"/>`;
   };
-  return `<svg viewBox="0 0 400 380" width="${size}" style="max-width:100%;height:auto" role="img" aria-label="Graphique radar du profil cognitif en 6 domaines">
+  return `<svg viewBox="0 0 400 390" width="${size}" style="max-width:100%;height:auto;display:block;margin:auto" role="img" aria-label="Graphique radar du profil cognitif en 6 domaines">
     ${grid}${axes}
     ${secondProfile ? polygon(secondProfile, 'rgba(180,83,9,.18)', '#b45309') : ''}
     ${polygon(profile, 'rgba(37,99,235,.25)', '#2563eb')}

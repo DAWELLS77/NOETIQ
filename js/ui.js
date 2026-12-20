@@ -125,7 +125,9 @@ function shapeElement(fig, cx, cy, r) {
 
 function shapeGroup(fig, cx, cy, box) {
   const count = Math.max(1, fig.count || 1);
-  const baseR = box * 0.34 * (fig.size || 1);
+  // 0.30 (et non 0.34) : certaines formes dépassent r (cœur 1,5r,
+  // flèche/diamant 1,2r) ; le contenu doit rester dans la boîte.
+  const baseR = box * 0.3 * (fig.size || 1);
   if (count === 1) return shapeElement(fig, cx, cy, baseR);
   const cols = Math.ceil(Math.sqrt(count));
   const rows = Math.ceil(count / cols);
@@ -149,9 +151,13 @@ export function figureSVG(fig, size = 160) {
   let inner = '';
   if (fig.kind === 'row') {
     const items = fig.items || [];
-    const cell = vb / Math.max(1, items.length);
-    inner = items.map((item, i) => shapeGroup(item, cell * (i + 0.5), vb / 2, cell * 0.92)).join('');
-    return `<svg width="${size}" height="${Math.round(size / Math.max(1, items.length))}" viewBox="0 0 ${vb} ${vb / Math.max(1, items.length)}" role="img" aria-label="Figure">${inner}</svg>`;
+    const n = Math.max(1, items.length);
+    const cell = vb / n;
+    const h = cell; // hauteur du viewBox = une cellule
+    // Le centre vertical doit être h/2 (et non vb/2) : sinon le contenu
+    // est dessiné hors du viewBox et la rangée est invisible.
+    inner = items.map((item, i) => shapeGroup(item, cell * (i + 0.5), h / 2, cell * 0.92)).join('');
+    return `<svg width="${size}" height="${Math.round(size / n)}" viewBox="0 0 ${vb} ${h}" style="max-width:100%;height:auto;display:block" role="img" aria-label="Figure">${inner}</svg>`;
   }
   if (fig.kind === 'matrix') {
     const cells = fig.cells || [];
@@ -165,7 +171,7 @@ export function figureSVG(fig, size = 160) {
       }
       return frame + shapeGroup(c, x + cell / 2, y + cell / 2, cell * 0.8);
     }).join('');
-    return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" role="img" aria-label="Matrice de figures">${inner}</svg>`;
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" style="max-width:100%;height:auto;display:block" role="img" aria-label="Matrice de figures">${inner}</svg>`;
   }
   if (fig.kind === 'grid') {
     const rows = fig.rows || 3;
@@ -181,9 +187,9 @@ export function figureSVG(fig, size = 160) {
         if (mark) out += shapeGroup(mark, c * cellW + cellW / 2, r * cellH + cellH / 2, Math.min(cellW, cellH) * 0.8);
       }
     }
-    return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" role="img" aria-label="Grille">${out}</svg>`;
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" style="max-width:100%;height:auto;display:block" role="img" aria-label="Grille">${out}</svg>`;
   }
   // kind 'shape' (défaut)
   inner = shapeGroup(fig, vb / 2, vb / 2, vb * 0.86);
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" role="img" aria-label="Figure">${inner}</svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" style="max-width:100%;height:auto;display:block" role="img" aria-label="Figure">${inner}</svg>`;
 }

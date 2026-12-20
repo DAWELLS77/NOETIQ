@@ -7,6 +7,9 @@ import { BANKS } from '../js/data/index.js';
 import { validateBank, instantiate, questionsForFamily, questionsForParcours } from '../js/questions.js';
 import { checkAnswer, summarize, parseNumeric, textMatches, DOMAINS } from '../js/scoring.js';
 import { FAMILIES, PARCOURS } from '../js/config.js';
+import { figureSVG } from '../js/ui.js';
+import { radarSVG } from '../js/results.js';
+import { readFileSync } from 'node:fs';
 
 let failures = 0;
 let checks = 0;
@@ -150,6 +153,99 @@ console.log('== Indicateurs de scoring (étape 7) ==');
   }
   ok(s.speed.accuracy !== null && s.speed.avgCorrectMs !== null,
     'vitesse et précision rapportées séparément');
+}
+
+console.log('== Instances figées : deux rendus, une seule séquence ==');
+for (const famId of ['memory', 'speed']) {
+  for (let trial = 0; trial < 50; trial++) {
+    for (const def of BANKS[famId]) {
+      const first = instantiate(def);
+      // Re-rendu / ré-instanciation de l'instance : identité stricte.
+      const second = instantiate(first);
+      ok(JSON.stringify(second) === JSON.stringify(first),
+        `${def.id} tirage ${trial}: ré-instanciation identique (pas de régénération)`);
+      // Reprise de session : aller-retour JSON (localStorage) identique.
+      const resumed = instantiate(JSON.parse(JSON.stringify(first)));
+      ok(JSON.stringify(resumed) === JSON.stringify(first),
+        `${def.id} tirage ${trial}: reprise de session identique`);
+      ok(checkAnswer(second, first.answer),
+        `${def.id} tirage ${trial}: réponse affichée = réponse attendue au corrigé`);
+    }
+  }
+  console.log(`  ${famId}: identité vérifiée sur ${BANKS[famId].length * 50} instances x2 rendus + reprise`);
+}
+
+console.log('== Géométrie des figures SVG ==');
+{
+  // Toutes les coordonnées cx/cy des formes doivent tenir dans le viewBox.
+  const collectFigures = (q) => {
+    const figs = [];
+    if (q.figure) figs.push(q.figure);
+    if (q.stimulus) {
+      const s = q.stimulus;
+      if (s.target) figs.push(s.target);
+      if (s.row) figs.push({ kind: 'row', items: s.row });
+      if (s.a) figs.push(s.a);
+      if (s.b) figs.push(s.b);
+      if (s.model) figs.push(s.model);
+      if (s.pairs) figs.push(...s.pairs.map((p) => p.figure));
+      if (s.cells) figs.push(...s.cells);
+    }
+    for (const c of q.choices || []) if (c.figure) figs.push(c.figure);
+    return figs;
+  };
+  const checkSVG = (svg, label) => {
+    const vb = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+    ok(Boolean(vb), `${label}: viewBox présent`);
+    if (!vb) return;
+    const [, w, h] = vb.map(Number);
+    ok(svg.includes('max-width:100%'), `${label}: SVG contenu (max-width:100%)`);
+    for (const m of svg.matchAll(/c[xy]="([\d.-]+)"/g)) {
+      const v = Number(m[1]);
+      ok(v >= 0 && v <= Math.max(w, h), `${label}: coordonnée ${v} dans le viewBox ${w}x${h}`);
+    }
+    // Le bug historique : rangée centrée à y=100 dans un viewBox de
+    // hauteur 200/n. Aucun cy ne doit dépasser la hauteur du viewBox.
+    for (const m of svg.matchAll(/cy="([\d.-]+)"/g)) {
+      ok(Number(m[1]) <= h, `${label}: cy=${m[1]} <= hauteur viewBox ${h}`);
+    }
+  };
+  let svgCount = 0;
+  for (const q of BANKS.reasoning) {
+    for (const fig of collectFigures(q)) { checkSVG(figureSVG(fig, 240), q.id); svgCount += 1; }
+    for (const c of q.choices || []) {
+      if (c.figure) { checkSVG(figureSVG(c.figure, 110), `${q.id} option`); svgCount += 1; }
+    }
+  }
+  for (let trial = 0; trial < 30; trial++) {
+    for (const def of BANKS.speed) {
+      const q = instantiate(def);
+      for (const fig of collectFigures(q)) { checkSVG(figureSVG(fig, 200), def.id); svgCount += 1; }
+    }
+  }
+  console.log(`  ${svgCount} SVG vérifiés (matrices, rangées, grilles, options, stimuli vitesse)`);
+  // Radar : étiquettes dans le viewBox (x entre 0 et 400, y entre 0 et 390).
+  const profile = DOMAINS.map((d) => ({ ...d, total: 4, percent: 100 }));
+  const radar = radarSVG(profile);
+  for (const m of radar.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)"/g)) {
+    ok(Number(m[1]) >= 0 && Number(m[1]) <= 400, `radar: étiquette x=${m[1]} dans le viewBox`);
+    ok(Number(m[2]) >= 0 && Number(m[2]) <= 390, `radar: étiquette y=${m[2]} dans le viewBox`);
+  }
+  ok(radar.includes('100 %'), 'radar: valeur avec % affichée');
+}
+
+console.log('== Garde-fous textes : aucun nombre type QI, durées réelles ==');
+{
+  const sources = ['js/views.js', 'js/results.js', 'js/config.js', 'index.html']
+    .map((f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('\n');
+  ok(!/estimation d'entraînement\s*:\s*\d/i.test(sources),
+    'aucune « Estimation d\'entraînement : <nombre> » type QI');
+  ok(!/score standard\s*[:=]\s*\d/i.test(sources), 'aucun score standard chiffré affiché');
+  ok(!/2×2|2x2/.test(sources), 'aucune mention matrices 2×2 (les matrices servies sont 3×3)');
+  const express = PARCOURS.find((p) => p.id === 'express');
+  ok(express.timeLimitMin === 8, `Express : durée réelle ${express.timeLimitMin} min (timer 8:00)`);
+  ok(!/\b20\s*min/.test(sources.replace(/timeLimitMin: 20/g, '')),
+    'aucune durée « 20 min » codée en dur dans les textes');
 }
 
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);

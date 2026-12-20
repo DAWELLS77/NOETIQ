@@ -9,7 +9,7 @@ export const FAMILIES = [
     name: 'Raisonnement logique & visuel',
     short: 'Logique & visuel',
     icon: 'grid',
-    description: 'Matrices, motifs, suites de figures, rotations mentales, intrus et transformations géométriques.',
+    description: 'Matrices 3×3 à case manquante, motifs, suites de figures, rotations mentales, intrus et transformations géométriques.',
     timeLimitMin: 35,
     allowBack: true,
   },

@@ -274,9 +274,16 @@ function genSpeed(q) {
 }
 
 export function instantiate(question) {
-  if (question.family === 'memory') return genMemory(question);
-  if (question.family === 'speed') return genSpeed(question);
-  return JSON.parse(JSON.stringify(question));
+  // Une instance déjà générée est FIGÉE : la ré-instancier (re-rendu,
+  // reprise de session, double appel) ne doit jamais régénérer une
+  // autre séquence que celle affichée à l'utilisateur.
+  if (question.instantiated) return JSON.parse(JSON.stringify(question));
+  let instance;
+  if (question.family === 'memory') instance = genMemory(question);
+  else if (question.family === 'speed') instance = genSpeed(question);
+  else instance = JSON.parse(JSON.stringify(question));
+  instance.instantiated = true;
+  return instance;
 }
 
 /* ---------- Sélection des questions d'un test ---------- */

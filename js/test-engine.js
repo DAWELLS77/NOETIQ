@@ -17,15 +17,19 @@ export class TestEngine {
     this.onExit = onExit;
     this.profile = loadProfile();
 
+    // Instances figées pour toute la session : copie profonde gelée,
+    // la séquence affichée et la réponse attendue ne peuvent pas diverger
+    // entre rendus ni après reprise.
+    const freezeQuestions = (qs) => JSON.parse(JSON.stringify(qs)).map((q) => Object.freeze(q));
     if (session) {
-      this.questions = session.questions;
+      this.questions = freezeQuestions(session.questions);
       this.answers = session.answers;
       this.responseMs = session.responseMs;
       this.index = Math.min(session.index || 0, this.questions.length - 1);
       this.remainingSec = session.remainingSec;
       this.startedAt = session.startedAt || Date.now();
     } else {
-      this.questions = questions;
+      this.questions = freezeQuestions(questions);
       this.answers = Array(questions.length).fill(null);
       this.responseMs = Array(questions.length).fill(null);
       this.index = 0;
@@ -33,7 +37,11 @@ export class TestEngine {
       this.startedAt = Date.now();
     }
     this.locked = new Set();
-    this.phase = 'answer'; // 'show' pour la mémorisation
+    // Phase d'affichage dès la première question si c'est une question
+    // mémoire non répondue (avant : 'answer' d'office, séquence jamais
+    // montrée quand le test commençait par de la mémoire).
+    this.phase = this.needsShowPhase(this.questions[this.index]) &&
+      this.answers[this.index] === null ? 'show' : 'answer';
     this.questionShownAt = null;
     this.showTimeout = null;
     this.perQuestionTimer = null;
@@ -248,7 +256,7 @@ export class TestEngine {
         `<div style="border:1px solid var(--line);border-radius:8px;background:#fff;display:grid;place-items:center;padding:4px">${figureSVG(figure, 44)}</div>`).join('');
       return `<div class="stimulus">
         <div><p class="muted" style="margin:0">Symbole à compter</p>${figureSVG(stim.target, 80)}</div>
-        <div style="display:grid;grid-template-columns:repeat(${stim.cols},54px);gap:6px;justify-content:center;margin-top:12px">${cells}</div>
+        <div style="display:grid;grid-template-columns:repeat(${stim.cols},minmax(0,54px));gap:6px;justify-content:center;margin-top:12px;max-width:100%">${cells}</div>
       </div>`;
     }
     if (stim.kind === 'model') {
