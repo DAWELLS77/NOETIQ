@@ -224,51 +224,122 @@ export function viewHome(container, { navigate }) {
 export function viewTests(container, { navigate, startTest }) {
   const profile = loadProfile();
   const session = loadSession();
-  container.innerHTML = `
-  <h1>Tests et parcours</h1>
-  <p class="lead">${loadSettings().simpleLanguage
-    ? `Choisis un test. Parcours actuel : <strong>${profile.mode === 'child' ? 'Enfant' : 'Adulte'}</strong>.`
-    : `Choisis un parcours complet ou un test par famille. Mode actuel : <strong>${profile.mode === 'child' ? 'Enfant' : 'Adulte'}</strong> (modifiable sur l’accueil ou dans le profil).`}</p>
-  ${session ? `<div class="card" style="border-color:var(--blue)">
-    <h3>Session en cours : ${esc(session.title)}</h3>
-    <p class="muted">${esc(sessionProgressLabel(session))} ·
-    mode de difficulté de la session : <strong>${esc(difficultyModeConfig(session.difficultyMode || 'standard').name)}</strong> ·
-    sauvegardée le ${esc(new Date(session.savedAt).toLocaleString('fr-FR'))}.
-    Reprendre conserve ce mode ; le sélecteur ci-dessous ne concerne
-    que le prochain nouveau test.</p>
-    <p style="display:flex;gap:10px;flex-wrap:wrap">
-      <button type="button" class="btn" id="btn-resume">Reprendre</button>
-      <button type="button" class="btn secondary" id="btn-restart">Recommencer</button>
-      <button type="button" class="btn secondary" id="btn-abandon">Abandonner la session</button>
-    </p>
-  </div>` : ''}
-  ${difficultySelector(profile)}
-  <h2>Passation complète, laboratoire, non verbal (étapes 41-44)</h2>
-  <div class="grid grid-3">
-    <div class="card"><h3>Passation complète</h3><p class="muted">Expérience structurée en 5 phases : accueil et vérification technique, familiarisation, évaluation, clôture, rapport expert. Verrouillage des réponses au choix.</p><p><a class="btn" href="#/passation">Configurer la passation</a></p></div>
-    <div class="card"><h3>Laboratoire cognitif</h3><p class="muted">Six laboratoires d’exploration (logique, mémoire, perception, spatial, vitesse, numérique) et défis spéciaux. Séparé des évaluations, aucun score d’évaluation n’en est issu.</p><p><a class="btn" href="#/laboratoire">Entrer au laboratoire</a></p></div>
-    <div class="card"><h3>Raisonnement non verbal</h3><p class="muted">Figures, matrices et transformations, consignes très courtes et démonstrations visuelles. Analysé séparément ; pas une mesure culturellement neutre.</p><p><a class="btn" href="#/non-verbal">Découvrir le parcours</a></p></div>
-  </div>
-  <h2>Évaluations approfondies</h2>
-  <div class="grid grid-3">${EVALUATIONS.map((ev) => evaluationCard(ev, profile.mode)).join('')}</div>
-  <h2>Parcours</h2>
-  <div class="grid grid-2">${PARCOURS.map((p) => parcoursCard(p, profile.mode)).join('')}</div>
-  <h2>Tests par famille</h2>
-  <div class="grid grid-3">${FAMILIES.map((f) => familyCard(f, profile.mode)).join('')}</div>
-  `;
-  bindDifficultySelector(container, () => viewTests(container, { navigate, startTest }));
-  if (session) {
-    container.querySelector('#btn-resume').addEventListener('click', () => startTest({ session }));
-    container.querySelector('#btn-restart').addEventListener('click', () => {
-      clearSession();
-      navigate(`#/test/${session.testId}`);
+  let step = 1;
+  let goal = null;
+
+  const render = () => {
+    const stepLabel = step === 1 ? 'Étape 1 sur 2 — Que veux-tu faire ?'
+      : 'Étape 2 sur 2 — Combien de temps as-tu ?';
+    let body = '';
+    if (step === 1) {
+      body = `
+      <div class="wizard-choices">
+        <button type="button" class="wizard-choice" data-goal="eval">
+          <strong>📋 Évaluation complète</strong>
+          <span>Le parcours guidé, du début au rapport. Recommandé.</span>
+        </button>
+        <button type="button" class="wizard-choice" data-goal="rapide">
+          <strong>⚡ Test rapide</strong>
+          <span>Un parcours court pour te situer en quelques minutes.</span>
+        </button>
+        <button type="button" class="wizard-choice" data-goal="domaine">
+          <strong>🎯 Un domaine précis</strong>
+          <span>Mémoire, logique, vitesse… un seul domaine à la fois.</span>
+        </button>
+        <button type="button" class="wizard-choice" data-goal="explorer">
+          <strong>🧪 Explorer et m’entraîner</strong>
+          <span>Laboratoire, entraînement, non verbal — sans évaluation.</span>
+        </button>
+      </div>`;
+    } else if (goal === 'eval') {
+      body = `
+      <div class="wizard-choices">
+        <a class="wizard-choice" href="#/test/eval-courte"><strong>⏱ Courte</strong><span>Les 6 domaines, format léger.</span></a>
+        <a class="wizard-choice" href="#/test/eval-standard"><strong>⏱ Standard</strong><span>Le format équilibré, recommandé.</span></a>
+        <a class="wizard-choice" href="#/test/eval-approfondie"><strong>⏱ Approfondie</strong><span>Le plus complet, avec pauses possibles.</span></a>
+        <a class="wizard-choice" href="#/passation"><strong>🎓 Passation guidée complète</strong><span>Accueil, familiarisation, évaluation, rapport expert.</span></a>
+      </div>
+      <p><button type="button" class="btn secondary" id="wizard-back">← Retour</button></p>`;
+    } else if (goal === 'rapide') {
+      body = `
+      <div class="wizard-choices">
+        <a class="wizard-choice" href="#/test/express"><strong>⚡ Express — quelques minutes</strong><span>Quelques questions pour un aperçu rapide.</span></a>
+        <a class="wizard-choice" href="#/test/decouverte"><strong>🌱 Découverte</strong><span>Pour découvrir NOETIQ en douceur.</span></a>
+        <a class="wizard-choice" href="#/test/raisonnement"><strong>🧩 Raisonnement</strong><span>Logique et figures uniquement.</span></a>
+      </div>
+      <p><button type="button" class="btn secondary" id="wizard-back">← Retour</button></p>`;
+    } else if (goal === 'domaine') {
+      body = `
+      <div class="wizard-choices">
+        ${FAMILIES.map((f) => `<a class="wizard-choice" href="#/test/${f.id}"><strong>${esc(f.name)}</strong><span>${esc(f.description || '')}</span></a>`).join('')}
+      </div>
+      <p><button type="button" class="btn secondary" id="wizard-back">← Retour</button></p>`;
+    } else {
+      body = `
+      <div class="wizard-choices">
+        <a class="wizard-choice" href="#/entrainement"><strong>🏋️ Entraînement</strong><span>Exercices quotidiens avec corrections immédiates.</span></a>
+        <a class="wizard-choice" href="#/laboratoire"><strong>🧪 Laboratoire cognitif</strong><span>Six laboratoires d’exploration et défis spéciaux.</span></a>
+        <a class="wizard-choice" href="#/non-verbal"><strong>🔷 Raisonnement non verbal</strong><span>Figures et matrices, consignes très courtes.</span></a>
+        <a class="wizard-choice" href="#/double-tache"><strong>🎭 Double tâche (expérimental)</strong><span>Faire deux choses à la fois, mesuré séparément.</span></a>
+      </div>
+      <p><button type="button" class="btn secondary" id="wizard-back">← Retour</button></p>`;
+    }
+
+    container.innerHTML = `
+    <h1>Tests</h1>
+    <p class="lead">Mode <strong>${profile.mode === 'child' ? 'Enfant' : 'Adulte'}</strong> · on te guide, une étape à la fois.</p>
+    ${session ? `<div class="card" style="border-color:var(--blue)">
+      <h3>Session en cours : ${esc(session.title)}</h3>
+      <p class="muted">${esc(sessionProgressLabel(session))} · sauvegardée le ${esc(new Date(session.savedAt).toLocaleString('fr-FR'))}.</p>
+      <p style="display:flex;gap:10px;flex-wrap:wrap">
+        <button type="button" class="btn" id="btn-resume">Reprendre</button>
+        <button type="button" class="btn secondary" id="btn-restart">Recommencer</button>
+        <button type="button" class="btn secondary" id="btn-abandon">Abandonner la session</button>
+      </p>
+    </div>` : ''}
+    <div class="card wizard">
+      <p class="wizard-step">${stepLabel}</p>
+      <div class="wizard-progress"><span style="width:${step === 1 ? 50 : 100}%"></span></div>
+      ${body}
+    </div>
+    <details class="card">
+      <summary><strong>Tous les tests et réglages avancés</strong></summary>
+      ${difficultySelector(profile)}
+      <h2>Passation, laboratoire, non verbal</h2>
+      <div class="grid grid-3">
+        <div class="card"><h3>Passation complète</h3><p class="muted">Expérience structurée en 5 phases, rapport expert.</p><p><a class="btn" href="#/passation">Configurer la passation</a></p></div>
+        <div class="card"><h3>Laboratoire cognitif</h3><p class="muted">Six laboratoires d’exploration, séparés des évaluations.</p><p><a class="btn" href="#/laboratoire">Entrer au laboratoire</a></p></div>
+        <div class="card"><h3>Raisonnement non verbal</h3><p class="muted">Figures et matrices, analysé séparément.</p><p><a class="btn" href="#/non-verbal">Découvrir le parcours</a></p></div>
+      </div>
+      <h2>Évaluations approfondies</h2>
+      <div class="grid grid-3">${EVALUATIONS.map((ev) => evaluationCard(ev, profile.mode)).join('')}</div>
+      <h2>Parcours</h2>
+      <div class="grid grid-2">${PARCOURS.map((p) => parcoursCard(p, profile.mode)).join('')}</div>
+      <h2>Tests par famille</h2>
+      <div class="grid grid-3">${FAMILIES.map((f) => familyCard(f, profile.mode)).join('')}</div>
+    </details>
+    `;
+
+    container.querySelectorAll('[data-goal]').forEach((btn) => {
+      btn.addEventListener('click', () => { goal = btn.dataset.goal; step = 2; render(); });
     });
-    container.querySelector('#btn-abandon').addEventListener('click', () => {
-      clearSession();
-      toast('Session abandonnée.');
-      viewTests(container, { navigate, startTest });
-    });
-  }
+    const back = container.querySelector('#wizard-back');
+    if (back) back.addEventListener('click', () => { step = 1; goal = null; render(); });
+    bindDifficultySelector(container, () => viewTests(container, { navigate, startTest }));
+    if (session) {
+      container.querySelector('#btn-resume').addEventListener('click', () => startTest({ session }));
+      container.querySelector('#btn-restart').addEventListener('click', () => {
+        clearSession();
+        navigate(`#/test/${session.testId}`);
+      });
+      container.querySelector('#btn-abandon').addEventListener('click', () => {
+        clearSession();
+        toast('Session abandonnée.');
+        viewTests(container, { navigate, startTest });
+      });
+    }
+  };
+  render();
 }
 
 export function viewTestDetail(container, { id, navigate, startTest }) {

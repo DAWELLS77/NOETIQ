@@ -791,3 +791,16 @@ html{scroll-padding-top:calc(var(--topbar-h) + 12px)}
 /* Logo NOETIQ (identité Dawells) */
 .brand-logo{width:36px;height:36px;border-radius:9px;object-fit:cover;display:block}
 .hero-logo{display:block;width:min(320px,80vw);height:auto;margin:0 auto;border-radius:18px}
+
+/* Assistant guidé page Tests : une étape à la fois */
+.wizard-step { font-weight: 700; margin: 0 0 8px; }
+.wizard-progress { height: 8px; border-radius: 99px; background: var(--border, #334155); overflow: hidden; margin-bottom: 16px; }
+.wizard-progress span { display: block; height: 100%; background: var(--blue, #3b82f6); transition: width .25s ease; }
+.wizard-choices { display: flex; flex-direction: column; gap: 12px; }
+.wizard-choice { display: block; width: 100%; text-align: left; padding: 18px; border-radius: 14px;
+  border: 1px solid var(--border, #334155); background: var(--surface, transparent);
+  color: inherit; text-decoration: none; cursor: pointer; font: inherit; }
+.wizard-choice strong { display: block; font-size: 1.1rem; margin-bottom: 4px; }
+.wizard-choice span { opacity: .8; }
+.wizard-choice:hover, .wizard-choice:focus-visible { border-color: var(--blue, #3b82f6); }
+details.card summary { cursor: pointer; padding: 6px 0; }
