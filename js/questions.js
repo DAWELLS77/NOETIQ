@@ -9,13 +9,14 @@ import { matrixDefinitions, instantiateMatrix } from './matrix-generator.js';
 import { loadCustomQuestions, customToDefinition } from './custom-questions.js';
 import { memoryAdvancedBank, buildDeferredPlan, instantiateMemoryAdvanced } from './data/memory-advanced.js';
 import { attentionBank, instantiateAttention } from './data/attention.js';
+import { spatialExpertBank, instantiateSpatialExpert } from './data/spatial-expert.js';
 
 // Version de la banque d'items. Incrémentée lors de l'adaptation
 // culturelle haïtienne du 2026-12-20 (gourdes, prénoms, contextes ;
 // ids stables, montants/réponses des items d'argent ajustés — voir
 // AUDIT.md §7). Enregistrée dans chaque entrée d'historique pour la
 // comparabilité ; les anciennes entrées sans ce champ restent valides.
-export const ITEM_BANK_VERSION = '2026-12-20-ht-mematt'; // étapes 34-35 : mémoire avancée + attention
+export const ITEM_BANK_VERSION = '2026-12-20-ht-spatial'; // étape 36 : raisonnement abstrait/spatial expert
 
 export function validateBank(familyId, bank) {
   const errors = [];
@@ -57,6 +58,8 @@ export function loadBanks() {
       ...extendedBank.filter((q) => q.family === fam.id),
       // Étape 27 : matrices générées algorithmiquement (unicité validée).
       ...(fam.id === 'reasoning' ? matrixDefinitions() : []),
+      // Étape 36 : raisonnement abstrait et spatial expert (75 définitions).
+      ...(fam.id === 'reasoning' ? spatialExpertBank : []),
       // Étape 34 : mémoire avancée hors groupes différés (jamais servis seuls).
       ...(fam.id === 'memory' ? memoryAdvancedBank.filter((q) => !q.deferredGroup) : []),
       // Étape 35 : attention/flexibilité (famille vitesse, domaines speed/logic).
@@ -336,6 +339,8 @@ export function instantiate(question) {
   let instance;
   if (question.generator === 'memory-advanced') {
     instance = instantiateMemoryAdvanced(question);
+  } else if (question.generator === 'spatial-expert') {
+    instance = instantiateSpatialExpert(question);
   } else if (question.generator === 'attention') {
     instance = instantiateAttention(question);
   } else if (question.generator === 'matrix' || question.type === 'matrix-gen') {

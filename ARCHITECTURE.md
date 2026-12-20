@@ -264,3 +264,33 @@ L'architecture prépare ces évolutions sans les simuler.
   mémoire→memory, sélective/soutenue→speed, flexibilité→logic ;
   radar 6 axes et comparabilité des anciens rapports préservés.
   Pas des mesures cliniques de fonctions exécutives.
+
+## Étapes 36-40 (2026-12-20)
+
+- **Spatial expert (36)** : `data/spatial-expert.js` (75 définitions,
+  15/sous-catégorie) + `spatial-expert.js` (vérificateur pur : unicité
+  re-dérivée, géométrie contenue). Intégré à la banque reasoning,
+  mélange des choix remappé. Banque 417/221, version
+  `2026-12-20-ht-spatial`. Difficultés par construction, non calibrées.
+- **Double tâche (37)** : `dual-task.js` + `views-dual-task.js`,
+  blocs intacts uniquement (jamais dans les pools de sélection),
+  `kind/source:'dual-task'`, détails dans `entry.dualTask` séparé,
+  exclusion du scoring par filtre explicite + `practice:true` en
+  garde-fou, exclue des moyennes/profil/suivi/formes/pilote.
+  Interférence descriptive intra-individuelle, restitution sans
+  baseline appariée déclarée non mesurable.
+- **Comportement (38)** : `behavior.js` pur + instrumentation moteur
+  (bornée : détail ≤100 questions), page `#/comportement` graphiques
+  SVG. Observables uniquement, aucun diagnostic, désactivable
+  (`recordBehavior`), entraînement exclu.
+- **Conditions (39)** : `session-conditions.js`, journal borné
+  ≤60 événements persisté session+historique, statuts prudentes,
+  reprise conservée. Collecte minimale transparente, aucune
+  caméra/micro/biométrie, jamais de disqualification automatique.
+- **Fatigue/effort (40)** : `fatigue.js` pur, tiers normalisés par
+  difficulté, interruptions croisées journal, indicateur descriptif,
+  repos configurable (`restBreakSec`) aux transitions. Observations
+  ≠ interprétations ; aucune affirmation de fatigue cognitive.
+- Navigation regroupée à 15 entrées (Éditeur/Statistiques via
+  À propos ; Double tâche et Comportement & conditions au menu).
+  PWA cache v6, couverture complète vérifiée.

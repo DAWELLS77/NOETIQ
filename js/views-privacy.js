@@ -82,6 +82,22 @@ export function viewSettings(container, { applyPreferences } = {}) {
       ${toggle('f-timer', 'Afficher le chronomètre pendant les tests',
         'Le temps continue de s’écouler même masqué ; seul l’affichage change.', s.showTimer)}
     </section>
+
+    <section class="card settings-group">
+      <h3>Pauses et enregistrement de passation</h3>
+      <p class="muted"><strong>Temps de repos entre domaines</strong> (évaluations
+      approfondies) : un minuteur facultatif s’affiche pendant la transition,
+      chronomètre arrêté. Tu peux toujours continuer avant la fin du repos.</p>
+      <div class="radio-row" role="radiogroup" aria-label="Temps de repos entre domaines">
+        ${radio('restBreakSec', '0', 'Aucun minuteur', String(s.restBreakSec))}
+        ${radio('restBreakSec', '30', '30 secondes', String(s.restBreakSec))}
+        ${radio('restBreakSec', '60', '1 minute', String(s.restBreakSec))}
+        ${radio('restBreakSec', '120', '2 minutes', String(s.restBreakSec))}
+        ${radio('restBreakSec', '300', '5 minutes', String(s.restBreakSec))}
+      </div>
+      ${toggle('f-record-behavior', 'Enregistrer les temps et conditions de passation',
+        'Temps avant première réponse, changements de réponse, retours en arrière et journal technique de session (onglet masqué, pauses, reprise, connexion), stockés sur cet appareil uniquement pour l’analyse comportementale. Aucune caméra, aucun micro, aucune biométrie. Désactivé : rien de tout cela n’est enregistré (« non enregistré » dans les rapports).', s.recordBehavior)}
+    </section>
   </form>
 
   <section class="card settings-group">
@@ -117,6 +133,8 @@ export function viewSettings(container, { applyPreferences } = {}) {
       simpleLanguage: container.querySelector('#f-simple').checked,
       reducedMotion: container.querySelector('#f-motion').checked,
       showTimer: container.querySelector('#f-timer').checked,
+      restBreakSec: Number(form.querySelector('input[name="restBreakSec"]:checked').value),
+      recordBehavior: container.querySelector('#f-record-behavior').checked,
     });
     applySettings(next);
     if (applyPreferences) applyPreferences();
@@ -131,9 +149,9 @@ export function viewSettings(container, { applyPreferences } = {}) {
 
 const KEY_DESCRIPTIONS = {
   profile: 'Profil : surnom/pseudo (optionnel), parcours adulte/enfant, rôle, mode de difficulté, tranche d’âge (optionnelle).',
-  settings: 'Paramètres d’accessibilité : thème, taille du texte, contraste, consignes simplifiées, animations, chronomètre.',
-  history: 'Historique des évaluations : scores expérimentaux, réponses détaillées, réglages d’accessibilité de chaque passation.',
-  session: 'Session de test en cours (questions, réponses, temps restant), pour reprendre plus tard.',
+  settings: 'Paramètres : thème, taille du texte, contraste, consignes simplifiées, animations, chronomètre, temps de repos entre domaines, enregistrement des temps/conditions de passation.',
+  history: 'Historique des évaluations : scores expérimentaux, réponses détaillées, réglages d’accessibilité, temps et changements de réponse, journal technique de session (onglet masqué, pauses, reprise) de chaque passation.',
+  session: 'Session de test en cours (questions, réponses, temps restant, temps par question et journal technique en cours), pour reprendre plus tard.',
   questionUsage: 'Historique d’utilisation des questions (vues/réussies), pour éviter les répétitions.',
   trainingHistory: 'Historique d’entraînement (séparé des évaluations).',
   trainingState: 'État d’entraînement : points, niveaux, objectif, séries de jours.',
@@ -183,6 +201,21 @@ export function viewPrivacy(container) {
       du site, utiliser la navigation privée, ou désinstaller le navigateur supprime ces
       données. Le navigateur peut aussi les purger sous pression de stockage.
       Exporte régulièrement une sauvegarde depuis la Gestion des données.</li>
+      <li><strong>Temps et conditions de passation (collecte minimale) :</strong>
+      pendant une évaluation, NOETIQ note sur cet appareil les temps avant
+      première réponse et par question, les changements de réponse, les
+      retours en arrière, et un journal technique de session : onglet masqué
+      (sans savoir pourquoi, ni ce qui s’y passe), fenêtre inactive, veille
+      probable, rechargement/reprise, connexion perdue/retrouvée, pauses
+      volontaires, saut d’horloge. Cela sert uniquement à qualifier les
+      conditions du résultat et l’analyse comportementale descriptive.
+      <strong>Aucune caméra, aucun micro, aucune biométrie, aucune position,
+      aucun contenu d’autres onglets ou applications.</strong> Détail borné
+      (100 questions, 60 événements par évaluation) et désactivable dans les
+      <a href="#/parametres">Paramètres</a> (« Enregistrer les temps et
+      conditions de passation ») ; désactivé, les rapports indiquent
+      « non enregistré ». Ces données partent dans les sauvegardes exportées
+      comme le reste de l’historique, et sont effacées avec lui.</li>
       <li><strong>Enfants :</strong> aucune donnée personnelle n’est nécessaire. Surnom et
       tranche d’âge sont optionnels et peuvent rester vides ; aucun nom réel, aucune date
       de naissance, aucune coordonnée ne sont demandés. En mode examinateur, utilise un

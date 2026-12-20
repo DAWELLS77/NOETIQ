@@ -39,7 +39,16 @@ export const DEFAULT_SETTINGS = {
   simpleLanguage: false, // consignes/intro/aides en langage simple
   reducedMotion: false, // en plus de prefers-reduced-motion (système)
   showTimer: true,
+  // Étape 40 : durée de repos proposée entre domaines (secondes,
+  // 0 = pas de minuteur de repos ; la pause reste toujours facultative).
+  restBreakSec: 0,
+  // Étapes 38-39 : enregistrement local des temps/changements de réponse
+  // et du journal technique de session. Désactivable (page Paramètres) ;
+  // désactivé, l'entrée d'historique porte « non enregistré ».
+  recordBehavior: true,
 };
+
+export const REST_BREAK_OPTIONS = [0, 30, 60, 120, 300];
 
 export function normalizeSettings(raw, legacyProfile = null) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -53,6 +62,9 @@ export function normalizeSettings(raw, legacyProfile = null) {
     simpleLanguage: src.simpleLanguage === true,
     reducedMotion: pick('reducedMotion') === true,
     showTimer: pick('showTimer') !== false,
+    restBreakSec: REST_BREAK_OPTIONS.includes(Number(src.restBreakSec))
+      ? Number(src.restBreakSec) : DEFAULT_SETTINGS.restBreakSec,
+    recordBehavior: src.recordBehavior !== false,
   };
 }
 
@@ -148,6 +160,9 @@ export function accessibilitySnapshot(settings = loadSettings(), system = {}) {
     systemReducedMotion: systemReduced,
     effectiveReducedMotion: clean.reducedMotion || systemReduced,
     showTimer: clean.showTimer,
+    // Étape 40 : le repos entre domaines fait partie des conditions de
+    // passation (comparabilité). Absent des anciens instantanés = inconnu.
+    restBreakSec: clean.restBreakSec,
   };
 }
 
@@ -158,6 +173,7 @@ export const ACCESSIBILITY_LABELS = {
   simpleLanguage: 'consignes simplifiées',
   effectiveReducedMotion: 'animations réduites',
   showTimer: 'affichage du chronomètre',
+  restBreakSec: 'durée de repos entre domaines',
 };
 
 const COMPARED_FIELDS = Object.keys(ACCESSIBILITY_LABELS);
@@ -233,6 +249,9 @@ export function accessibilitySummary(snapshot) {
   if (snapshot.simpleLanguage) parts.push('consignes simplifiées');
   if (effectiveValue(snapshot, 'effectiveReducedMotion')) parts.push('animations réduites');
   if (snapshot.showTimer === false) parts.push('chronomètre masqué');
+  if (typeof snapshot.restBreakSec === 'number' && snapshot.restBreakSec > 0) {
+    parts.push(`repos entre domaines ${snapshot.restBreakSec} s`);
+  }
   if (snapshot.resumedWithDifferentSettings) {
     parts.push('réglages modifiés à la reprise de la session');
   }

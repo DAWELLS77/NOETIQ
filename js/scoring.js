@@ -159,10 +159,11 @@ export function describeCorrect(question) {
 }
 
 export function summarize(questions, answers, responseMs = []) {
-  // Les exercices d'entraînement (étape 15) sont exclus du scoring.
+  // Entraînement (étape 15) et double tâche expérimentale (étape 37)
+  // exclus du scoring : jamais fusionnés aux domaines ni à l'indice.
   const scored = questions
     .map((q, i) => ({ q, i }))
-    .filter(({ q }) => !q.practice);
+    .filter(({ q }) => !q.practice && !q.excludeFromScoring && q.source !== 'dual-task');
   const details = scored.map(({ q, i }) => ({
     question: q,
     answer: answers[i] ?? null,

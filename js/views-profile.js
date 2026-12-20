@@ -358,7 +358,7 @@ export function viewCognitiveProfile(container, { navigate } = {}) {
   const child = profile.mode === 'child';
   const history = loadHistory();
   const evaluations = history.filter(
-    (e) => e && typeof e === 'object' && e.kind !== 'training',
+    (e) => e && typeof e === 'object' && e.kind !== 'training' && e.kind !== 'dual-task',
   );
   const onlyTraining = !evaluations.length && history.length > 0;
 

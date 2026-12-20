@@ -436,3 +436,21 @@ non démontrée), batterie Mémoire & attention (10 types de mémoire dont
 rappel différé réel ; attention sélective, soutenue, flexibilité —
 indicateurs d'entraînement, pas des mesures cliniques). Banque :
 342 définitions adulte / 186 enfant.
+
+## Étapes 36-40
+
+Raisonnement abstrait et spatial expert (75 définitions originales,
+15 par sous-catégorie : rotation 3D, transformations, logique
+symbolique, raisonnement multiple, non verbal ; unicité des réponses
+vérifiée automatiquement, banque 417 adulte / 221 enfant, version
+`2026-12-20-ht-spatial`), double tâche expérimentale `#/double-tache`
+(baseline simple → présentation → tâches intercalées → restitution ;
+rapport séparé, jamais fusionné aux domaines ni à l'indice, validation
+nécessaire), analyse comportementale `#/comportement` (comportements
+observables uniquement : temps, changements, ignorées, régularité,
+rapidité–exactitude ; aucun diagnostic), journal technique des
+conditions de passation (visibilité, veille, interruptions, reprise ;
+statut qualifiant la session, jamais de disqualification ; aucune
+caméra/micro/biométrie), et analyse de variation intra-session
+(segments début/fin normalisés par difficulté, observations distinctes
+des interprétations, repos configurable entre domaines). PWA cache v6.

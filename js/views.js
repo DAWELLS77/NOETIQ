@@ -13,6 +13,7 @@ import {
 } from './storage.js';
 import { loadSettings } from './settings.js';
 import { downloadReportPdf } from './pdf-report.js';
+import { isDualTaskEntry, dualTaskReportHTML, dualTaskReportFromEntry } from './views-dual-task.js';
 import { reportHTML, compareHTML, dashboardStats, radarSVG } from './results.js';
 import { formatDuration } from './timer.js';
 import {
@@ -437,8 +438,15 @@ export function viewReport(container, { id }) {
     container.innerHTML = '<div class="card empty"><p>Rapport introuvable (peut-être supprimé).</p><a class="btn" href="#/resultats">Retour à l’historique</a></div>';
     return;
   }
+  if (isDualTaskEntry(entry)) {
+    container.innerHTML = `
+    <p class="no-print"><a class="btn secondary small" href="#/resultats">← Historique</a>
+    <a class="btn secondary small" href="#/double-tache">Page Double tâche</a></p>
+    ${dualTaskReportHTML(dualTaskReportFromEntry(entry), { date: entry.date })}`;
+    return;
+  }
   const idx = history.findIndex((e) => e.id === id);
-  const previous = history[idx + 1] || null;
+  const previous = history.slice(idx + 1).find((e) => !isDualTaskEntry(e)) || null;
   container.innerHTML = `
     <p class="no-print" style="display:flex;gap:10px;flex-wrap:wrap">
       <a class="btn secondary small" href="#/resultats">← Historique</a>
@@ -793,7 +801,10 @@ export function viewAbout(container) {
     différé, et l’attention sélective, soutenue et la flexibilité — des indicateurs
     d’entraînement, pas des mesures cliniques. Accès direct :
     <a href="#/matrices">Atelier matrices</a> · <a href="#/premium">Gratuit &amp; Premium</a> ·
-    <a href="#/formes">Formes parallèles</a> · <a href="#/memoire-attention">Mémoire &amp; attention</a>.</p>
+    <a href="#/formes">Formes parallèles</a> · <a href="#/memoire-attention">Mémoire &amp; attention</a> ·
+    <a href="#/editeur">Éditeur d’exercices</a> · <a href="#/statistiques">Statistiques des exercices</a> ·
+    <a href="#/double-tache">Double tâche (expérimental)</a> ·
+    <a href="#/comportement">Comportement &amp; conditions</a>.</p>
     <h3>Interpréter ses progrès</h3>
     <p>Les scores s’améliorent aussi par familiarité avec les exercices (effets d’apprentissage).
     Compare tes évaluations avec prudence : une hausse de score ne prouve pas une hausse

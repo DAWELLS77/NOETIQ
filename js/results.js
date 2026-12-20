@@ -5,6 +5,7 @@ import { formatDuration } from './timer.js';
 import { familyById } from './config.js';
 import { calibrationStatus, describeNormStatus } from './psychometrics.js';
 import { accessibilitySummary, accessibilityDifferences } from './settings.js';
+import { behaviorReportSectionHTML } from './views-behavior.js';
 
 // Nombres affichés : toujours coercés (une entrée d'historique
 // importée/corrompue ne doit jamais injecter de HTML via un champ
@@ -168,6 +169,7 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
     </div>
 
     ${comparison}
+    ${behaviorReportSectionHTML(entry)}
     <div class="notice" style="margin-top:16px">
       <strong>Lecture honnête de ce rapport :</strong> évaluation expérimentale d’entraînement.
       Elle ne remplace pas un examen psychologique professionnel et ne produit pas de QI clinique.

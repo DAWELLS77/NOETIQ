@@ -16,6 +16,11 @@
 // Données en clair dans localStorage : aucun chiffrement n'est prétendu
 // (voir page Confidentialité). Aucune donnée ne quitte l'appareil.
 
+// Étapes 38-39 : assainissement des champs comportementaux et du
+// journal de session (modules purs, sans import : aucun cycle).
+import { cleanBehaviorSummary, cleanBehaviorState } from './behavior.js';
+import { cleanJournal, cleanSessionConditions } from './session-conditions.js';
+
 const PREFIX = 'iqtestpro.';
 export const SCHEMA_VERSION = 2;
 export const DATA_KEYS = [
@@ -224,6 +229,13 @@ function cleanDetail(d) {
     ...(cleanNumber(d.delayActualSec, { min: 0 }) !== null ? { delayActualSec: cleanNumber(d.delayActualSec, { min: 0 }) } : {}),
     ...(cleanNumber(d.declaredDifficulty, { min: 0, max: 1 }) !== null ? { declaredDifficulty: cleanNumber(d.declaredDifficulty, { min: 0, max: 1 }) } : {}),
     ...(Array.isArray(d.options) ? { options: d.options.slice(0, 12).map((o) => cleanString(o, 500)) } : {}),
+    // Étape 37 : champs double tâche (détails séparés, bornés).
+    ...(['dualType','dualBlock','dualPhase','dualRole','condition','source']
+      .reduce((acc, k) => (typeof d[k] === 'string' ? { ...acc, [k]: d[k].slice(0, 80) } : acc), {})),
+    ...(d.experimental === true ? { experimental: true } : {}),
+    ...(d.excludeFromScoring === true ? { excludeFromScoring: true } : {}),
+    ...(Array.isArray(d.targetTokens) ? { targetTokens: d.targetTokens.slice(0, 30).map((t) => cleanString(t, 80)) } : {}),
+    ...(typeof d.givenRaw === 'string' ? { givenRaw: d.givenRaw.slice(0, 1000) } : {}),
   };
 }
 
@@ -301,6 +313,16 @@ export function cleanHistoryEntry(entry) {
   };
   // Champs optionnels connus (examiner, accessibilité étape 21).
   if (entry.source === 'examiner') out.source = 'examiner';
+  // Étape 37 : entrée double tâche expérimentale, rapport séparé borné.
+  if (entry.source === 'dual-task') out.source = 'dual-task';
+  if (entry.experimental === true) out.experimental = true;
+  if (isPlainObject(entry.dualTask)) {
+    const dt = cleanPlainData(entry.dualTask);
+    if (isPlainObject(dt)) {
+      if (Array.isArray(dt.details)) dt.details = dt.details.slice(0, 100).map(cleanDetail).filter(Boolean);
+      out.dualTask = dt;
+    }
+  }
   if (typeof entry.participantPseudonym === 'string') {
     out.participantPseudonym = entry.participantPseudonym.slice(0, 40);
   }
@@ -330,6 +352,14 @@ export function cleanHistoryEntry(entry) {
   }
   const customCount = cleanInt(entry.customQuestionCount, { min: 0, max: 500 });
   if (customCount !== null && customCount > 0) out.customQuestionCount = customCount;
+  // Étapes 38-39 : résumé comportemental borné (détail ≤ 100 questions,
+  // catégories ≤ 50) et journal technique borné (≤ 60 événements).
+  // Absents des anciennes entrées : champs absents = « non enregistré »,
+  // jamais reconstruits. Voir js/behavior.js et js/session-conditions.js.
+  const behavior = cleanBehaviorSummary(entry.behavior);
+  if (behavior) out.behavior = behavior;
+  const sessionConditions = cleanSessionConditions(entry.sessionConditions);
+  if (sessionConditions) out.sessionConditions = sessionConditions;
   if (out.pointsEarned === null) delete out.pointsEarned;
   if (out.pointsPossible === null) delete out.pointsPossible;
   return out;
@@ -452,6 +482,12 @@ export function cleanSession(raw) {
       ? cleanPlainData(raw.accessibility) : null,
     deferredTimes: isPlainObject(raw.deferredTimes)
       ? cleanPlainData(raw.deferredTimes) : {},
+    dualTimes: isPlainObject(raw.dualTimes) ? cleanPlainData(raw.dualTimes) : {},
+    // Étapes 38-39 : instrumentation et journal conservés après reprise
+    // sécurisée (assainis/bornés à la lecture ; absents = null).
+    behaviorState: isPlainObject(raw.behaviorState)
+      ? cleanBehaviorState(raw.behaviorState, questions.length) : null,
+    sessionJournal: cleanJournal(raw.sessionJournal),
   };
 }
 

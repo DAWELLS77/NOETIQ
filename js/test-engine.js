@@ -14,6 +14,18 @@ import { instantiate, adaptiveStep, ITEM_BANK_VERSION } from './questions.js';
 import { classifyError } from './analysis.js';
 import { SCORING_VERSION } from './psychometrics.js';
 import { LEVELS, difficultyModeConfig } from './config.js';
+import {
+  createBehaviorState, cleanBehaviorState, recordVisit, recordDwell,
+  recordAnswerEvent, recordSkip, recordBackNavigation, recordInterruption,
+  summarizeBehavior,
+} from './behavior.js';
+import {
+  createJournal, cleanJournal, addJournalEvent, classifyClockGap,
+  summarizeJournal, buildSessionConditions,
+} from './session-conditions.js';
+import {
+  buildDualTaskDetails, analyzeDualTask, DUAL_TASK_VERSION,
+} from './dual-task.js';
 
 export class TestEngine {
   /* Options ajoutées aux étapes 19-20 (rétrocompatibles, défauts = comportement historique) :
@@ -66,6 +78,9 @@ export class TestEngine {
     // Étape 34 : horodatages du rappel différé (présentation/rappel),
     // persistés pour survivre à une interruption/reprise.
     this.deferredTimes = session ? (session.deferredTimes || {}) : {};
+    // Étape 37 : horodatages double tâche par bloc/phase, persistés.
+    this.dualTimes = session ? (session.dualTimes || {}) : {};
+    this.resumedSession = Boolean(session);
 
     // Instances figées pour toute la session : copie profonde gelée,
     // la séquence affichée et la réponse attendue ne peuvent pas diverger
@@ -86,6 +101,36 @@ export class TestEngine {
       this.remainingSec = Math.round(timeLimitMin * 60);
       this.startedAt = Date.now();
     }
+    /* Étapes 38-39 : instrumentation comportementale + journal technique.
+       Entraînement exclu (correction immédiate : temps non comparables,
+       et séparation stricte entraînement/évaluation). Réglage
+       recordBehavior=false : rien n'est enregistré, l'entrée portera
+       « non enregistré ». À la reprise, état et journal d'origine sont
+       conservés et un événement de reprise est journalisé. */
+    this.recordBehavior = !this.training && this.settings.recordBehavior !== false;
+    this.behaviorState = this.recordBehavior
+      ? cleanBehaviorState(session ? session.behaviorState : null, this.questions.length)
+      : null;
+    this.sessionJournal = this.recordBehavior
+      ? (cleanJournal(session ? session.sessionJournal : null) ||
+        createJournal(this.startedAt))
+      : null;
+    if (this.recordBehavior && session) {
+      const awayMs = session.savedAt ? Math.max(0, Date.now() - session.savedAt) : null;
+      addJournalEvent(this.sessionJournal, {
+        type: 'session-resumed', durationMs: awayMs,
+      });
+    }
+    this.visitIndex = null; // question dont la visite (phase réponse) est ouverte
+    this.visitStartedAt = null; // performance.now() d'ouverture de visite
+    this.textChangedThisVisit = false;
+    this.transitionStartedAt = null;
+    this.restInterval = null;
+    this.conditionHandlers = null;
+    this.heartbeat = null;
+    this.hiddenSince = null;
+    this.blurSince = null;
+
     this.locked = new Set();
     // Phase d'affichage dès la première question si c'est une question
     // mémoire non répondue (avant : 'answer' d'office, séquence jamais
@@ -118,6 +163,7 @@ export class TestEngine {
 
   start() {
     this.bindKeyboard();
+    this.bindConditions();
     if (this.introPending) {
       this.renderIntro();
       this.persist();
@@ -150,6 +196,7 @@ export class TestEngine {
         <li>Mode de difficulté : <strong>${esc(difficultyModeConfig(this.difficultyMode).name)}</strong> — ${esc(difficultyModeConfig(this.difficultyMode).description)}</li>
         <li>Durée estimée : environ ${this.evaluation.estimatedMin} minutes${child ? ' (plus de temps t’est accordé)' : ''}.</li>
         <li>Clavier : touches <strong>1 à 9</strong> pour choisir une réponse, <strong>← / →</strong> pour changer de question si c’est autorisé.</li>
+        ${this.recordBehavior ? '<li>Pour le rapport, NOETIQ enregistre <strong>sur cet appareil uniquement</strong> les temps de réponse, les changements de réponse et les événements techniques de session (onglet masqué, pauses, reprise). Aucune caméra, aucun micro. Désactivable dans les Paramètres.</li>' : ''}
       </ul>
       <div class="notice">Évaluation expérimentale d’entraînement, inspirée des grands domaines
       cognitifs. Ce n’est <strong>pas</strong> une administration officielle WAIS ou WISC,
@@ -182,13 +229,48 @@ export class TestEngine {
           ? `Partie suivante : <strong>${esc(domain ? domain.name : section.domain)}</strong>. Tu peux te reposer un peu. Le temps est arrêté pendant la pause.`
           : `Prochain domaine : <strong>${esc(domain ? domain.name : section.domain)}</strong>. Prends une pause si tu le souhaites : le chronomètre est arrêté.`}</p>
       <p class="muted">${done} réponse(s) enregistrée(s) · temps restant ${formatClock(this.remainingSec)}</p>
+      ${this.settings.restBreakSec > 0 ? `<p class="muted" id="rest-timer" role="timer">
+        Repos proposé : <strong>${formatClock(this.settings.restBreakSec)}</strong>
+        (facultatif, tu peux continuer quand tu veux)</p>` : ''}
       <p style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:18px">
         <button type="button" class="btn" id="btn-continue">${child ? 'Je continue !' : 'Continuer'}</button>
         <button type="button" class="btn secondary" id="btn-pause-quit">Sauvegarder et reprendre plus tard</button>
       </p>
     </section>`;
+    // Étape 40 : minuteur de repos optionnel (réglage restBreakSec),
+    // jamais bloquant. Étape 39 : durée de pause journalisée.
+    this.transitionStartedAt = Date.now();
+    if (this.restInterval) { clearInterval(this.restInterval); this.restInterval = null; }
+    if (this.settings.restBreakSec > 0) {
+      const deadline = Date.now() + this.settings.restBreakSec * 1000;
+      const el = this.container.querySelector('#rest-timer');
+      this.restInterval = setInterval(() => {
+        const left = Math.ceil((deadline - Date.now()) / 1000);
+        if (!el || !el.isConnected) {
+          clearInterval(this.restInterval); this.restInterval = null; return;
+        }
+        if (left <= 0) {
+          el.innerHTML = 'Repos terminé : tu peux continuer quand tu es prêt(e).';
+          clearInterval(this.restInterval); this.restInterval = null;
+        } else {
+          el.innerHTML = `Repos proposé : <strong>${formatClock(left)}</strong> (facultatif, tu peux continuer quand tu veux)`;
+        }
+      }, 500);
+    }
+    const endPause = () => {
+      if (this.restInterval) { clearInterval(this.restInterval); this.restInterval = null; }
+      if (this.recordBehavior && this.transitionStartedAt !== null) {
+        addJournalEvent(this.sessionJournal, {
+          type: 'voluntary-pause',
+          at: this.transitionStartedAt,
+          durationMs: Date.now() - this.transitionStartedAt,
+        });
+      }
+      this.transitionStartedAt = null;
+    };
     this.container.querySelector('#btn-continue').addEventListener('click', () => {
       const target = this.transition.nextIndex;
+      endPause();
       this.transition = null;
       if (target >= this.practiceCount) this.timer.start();
       this.index = target;
@@ -197,6 +279,10 @@ export class TestEngine {
       this.persist();
     });
     this.container.querySelector('#btn-pause-quit').addEventListener('click', () => {
+      endPause();
+      if (this.recordBehavior) {
+        addJournalEvent(this.sessionJournal, { type: 'interruption' });
+      }
       this.transition = null;
       this.persist();
       this.destroy();
@@ -235,9 +321,112 @@ export class TestEngine {
       document.removeEventListener('keydown', this.keyHandler);
       this.keyHandler = null;
     }
+    this.unbindConditions();
+    if (this.restInterval) { clearInterval(this.restInterval); this.restInterval = null; }
     this.timer.stop();
     if (this.perQuestionTimer) this.perQuestionTimer.stop();
     if (this.showTimeout) clearTimeout(this.showTimeout);
+  }
+
+  /* Étape 39 : écoute technique minimale (visibilité, focus, connexion,
+     battement d'horloge). Aucune caméra/micro/biométrie/position.
+     Les durées sont mesurées à la réapparition ; un événement encore
+     ouvert à la fin (ex. hors ligne) est journalisé sans durée. */
+  bindConditions() {
+    if (!this.recordBehavior || this.conditionHandlers) return;
+    const journal = (type, durationMs = null, at = Date.now()) => {
+      addJournalEvent(this.sessionJournal, { type, at, durationMs });
+      this.persist();
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        this.hiddenSince = Date.now();
+        recordInterruption(this.behaviorState, this.index);
+      } else if (this.hiddenSince !== null) {
+        journal('visibility', Date.now() - this.hiddenSince, this.hiddenSince);
+        this.hiddenSince = null;
+      }
+    };
+    const onBlur = () => {
+      if (document.hidden || this.blurSince !== null) return;
+      this.blurSince = Date.now();
+    };
+    const onFocus = () => {
+      if (this.blurSince === null) return;
+      const duration = Date.now() - this.blurSince;
+      const at = this.blurSince;
+      this.blurSince = null;
+      // Micro-pertes de focus (clic, notification) : non journalisées.
+      if (duration >= 2000) journal('blur', duration, at);
+    };
+    const onOffline = () => journal('offline');
+    const onOnline = () => journal('online');
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    // Battement 5 s : veille / saut d'horloge par écart murale-monotone.
+    // Onglet masqué : les minuteurs sont bridés, la visibilité couvre déjà.
+    let lastWall = Date.now();
+    let lastMono = performance.now();
+    this.heartbeat = setInterval(() => {
+      const wall = Date.now();
+      const mono = performance.now();
+      if (!document.hidden && !this.finished && !this.transition) {
+        const gap = classifyClockGap(wall - lastWall, mono - lastMono);
+        if (gap) {
+          recordInterruption(this.behaviorState, this.index);
+          journal(gap.type, gap.durationMs, wall - gap.durationMs);
+        }
+      }
+      lastWall = wall;
+      lastMono = mono;
+    }, 5000);
+    this.conditionHandlers = { onVisibility, onBlur, onFocus, onOffline, onOnline };
+  }
+
+  unbindConditions() {
+    if (this.heartbeat) { clearInterval(this.heartbeat); this.heartbeat = null; }
+    if (!this.conditionHandlers) return;
+    const h = this.conditionHandlers;
+    document.removeEventListener('visibilitychange', h.onVisibility);
+    window.removeEventListener('blur', h.onBlur);
+    window.removeEventListener('focus', h.onFocus);
+    window.removeEventListener('offline', h.onOffline);
+    window.removeEventListener('online', h.onOnline);
+    this.conditionHandlers = null;
+  }
+
+  /* Étape 38 : visite = affichage continu en phase de réponse.
+     Le temps de mémorisation (phase show) et de correction
+     (entraînement) ne comptent pas dans le temps de réponse. */
+  openVisit() {
+    if (!this.recordBehavior) return;
+    if (this.visitIndex === this.index && this.visitStartedAt !== null) return;
+    this.closeVisit();
+    this.visitIndex = this.index;
+    this.visitStartedAt = performance.now();
+    this.textChangedThisVisit = false;
+    recordVisit(this.behaviorState, this.index);
+  }
+
+  closeVisit() {
+    if (this.visitStartedAt === null || this.visitIndex === null) return;
+    recordDwell(this.behaviorState, this.visitIndex,
+      performance.now() - this.visitStartedAt);
+    this.visitStartedAt = null;
+    this.visitIndex = null;
+  }
+
+  // Temps cumulé en phase de réponse sur la question courante.
+  visitElapsedMs() {
+    if (!this.behaviorState) return null;
+    const item = this.behaviorState.items[this.index];
+    const closed = item ? item.totalMs : 0;
+    const current = this.visitStartedAt !== null && this.visitIndex === this.index
+      ? performance.now() - this.visitStartedAt : 0;
+    return closed + current;
   }
 
   persist() {
@@ -258,6 +447,10 @@ export class TestEngine {
       entryMeta: this.entryMeta,
       accessibility: this.accessibility,
       deferredTimes: this.deferredTimes,
+      dualTimes: this.dualTimes,
+      // Étapes 38-39 : conservés après reprise sécurisée.
+      behaviorState: this.behaviorState,
+      sessionJournal: this.sessionJournal,
     });
     if (lastStorageError() && !this.persistWarned) {
       this.persistWarned = true;
@@ -279,6 +472,14 @@ export class TestEngine {
     if (i < 0 || i >= this.questions.length) return;
     if (!this.allowBack && i < this.index) return;
     this.recordResponseTime();
+    if (this.recordBehavior && i !== this.index) {
+      const currentAnswer = this.answers[this.index];
+      const unanswered = currentAnswer === null || currentAnswer === '' ||
+        (Array.isArray(currentAnswer) && currentAnswer.length === 0);
+      if (i > this.index && unanswered) recordSkip(this.behaviorState, this.index);
+      if (i < this.index) recordBackNavigation(this.behaviorState, i);
+    }
+    this.closeVisit();
     if (i > this.index) this.adaptAfter(this.index, i);
     // Transition entre domaines (évaluation approfondie) : écran de
     // pause, chronomètre arrêté, avant d'entrer dans la section suivante.
@@ -376,6 +577,35 @@ export class TestEngine {
 
   setAnswer(value) {
     if (this.locked.has(this.index)) return;
+    if (this.recordBehavior) {
+      // Étape 38 : transition de réponse observable. Saisie texte :
+      // tentative à la première saisie, au plus un changement compté
+      // par visite (pas un par frappe). Choix/bascule : chaque action
+      // est une tentative, un changement si la valeur diffère.
+      const q = this.current();
+      const prev = this.answers[this.index];
+      const isEmpty = (v) => v === null || v === '' ||
+        (Array.isArray(v) && v.length === 0);
+      const hadAnswer = !isEmpty(prev);
+      const nowEmpty = isEmpty(value);
+      const textLike = q && ['numeric', 'text', 'sequence'].includes(q.type);
+      let changed = false;
+      let countAttempt = true;
+      if (textLike) {
+        countAttempt = !hadAnswer && !nowEmpty;
+        changed = hadAnswer && !nowEmpty && !this.textChangedThisVisit &&
+          String(prev) !== String(value);
+        if (changed) this.textChangedThisVisit = true;
+      } else {
+        changed = hadAnswer &&
+          JSON.stringify(prev) !== JSON.stringify(value);
+      }
+      recordAnswerEvent(this.behaviorState, this.index, {
+        elapsedMs: this.visitElapsedMs(),
+        hadAnswer, changed, nowEmpty,
+        family: q ? q.family : null, countAttempt,
+      });
+    }
     this.answers[this.index] = value;
     const el = this.container.querySelector('#answered-count');
     if (el) el.textContent = this.answers.filter((a) => a !== null && a !== '' &&
@@ -389,10 +619,19 @@ export class TestEngine {
     if (q && q.deferredPhase && !this.deferredTimes[q.deferredPhase]) {
       this.deferredTimes[q.deferredPhase] = Date.now();
     }
+    if (q && q.dualBlock && q.dualPhase) {
+      const key = `${q.dualBlock}:${q.dualPhase}`;
+      if (!this.dualTimes[key]) this.dualTimes[key] = Date.now();
+    }
     const total = this.questions.length;
     const answered = this.answers.filter((a) => a !== null && a !== '' &&
       !(Array.isArray(a) && a.length === 0)).length;
-    if (this.phase === 'answer') this.questionShownAt = performance.now();
+    if (this.phase === 'answer' && !this.locked.has(this.index)) {
+      this.questionShownAt = performance.now();
+      this.openVisit(); // étape 38 : no-op si visite déjà ouverte (re-rendu)
+    } else {
+      this.closeVisit(); // phase de mémorisation : hors temps de réponse
+    }
     if (this.perQuestionTimer) { this.perQuestionTimer.stop(); this.perQuestionTimer = null; }
     if (this.showTimeout) { clearTimeout(this.showTimeout); this.showTimeout = null; }
 
@@ -412,7 +651,9 @@ export class TestEngine {
         ${this.training
           ? '<span class="badge ok">Entraînement — hors évaluation, aucun score</span>'
           : `<span class="badge warn">Mode ${esc(difficultyModeConfig(this.difficultyMode).name)}</span>`}
-        ${q.practice ? '<span class="badge ok">Entraînement — non noté</span>' : ''}</p>
+        ${q.source === 'dual-task'
+          ? '<span class="badge warn">Expérimental — hors indice</span>'
+          : q.practice ? '<span class="badge ok">Entraînement — non noté</span>' : ''}</p>
       </div>
       ${this.settings.showTimer ? `<div class="timer ${this.remainingSec <= 60 ? 'low' : ''}" id="total-timer" role="timer" aria-label="Temps restant">${this.remainingSec <= 60 ? '⚠ ' : ''}⏱ ${formatClock(this.remainingSec)}</div>` : '<div id="total-timer" hidden></div>'}
     </div>
@@ -623,6 +864,10 @@ export class TestEngine {
     const quit = $('#btn-quit');
     if (quit) quit.addEventListener('click', () => {
       this.recordResponseTime();
+      this.closeVisit();
+      if (this.recordBehavior) {
+        addJournalEvent(this.sessionJournal, { type: 'interruption' });
+      }
       this.persist();
       this.destroy();
       toast(this.training
@@ -734,10 +979,18 @@ export class TestEngine {
     if (this.finished) return;
     this.finished = true;
     this.recordResponseTime();
+    this.closeVisit();
     this.destroy();
     // Entraînement : ne jamais effacer une éventuelle session d'évaluation.
     if (!this.training) clearSession();
     const summary = summarize(this.questions, this.answers, this.responseMs);
+    // Étape 37 : détails double tâche capturés à part, jamais dans
+    // entry.details ni dans le scoring des domaines.
+    const isDualTask = this.kind === 'dual-task';
+    const dualDetails = isDualTask
+      ? buildDualTaskDetails(this.questions, this.answers, this.responseMs,
+        { timestamps: this.dualTimes })
+      : null;
     const details = summary.details.map((d) => {
       const detail = {
         questionId: d.question.id,
@@ -844,6 +1097,41 @@ export class TestEngine {
       // (comparabilité, voir tracking.js). 0 = champ absent.
       ...(details.some((d) => d.custom)
         ? { customQuestionCount: details.filter((d) => d.custom).length } : {}),
+      // Étapes 38-39 : résumé comportemental borné + journal technique
+      // qualifié. Enregistrement désactivé : marqueur explicite
+      // « non enregistré », jamais de données reconstruites.
+      behavior: this.recordBehavior
+        ? summarizeBehavior(this.behaviorState,
+          this.questions.map((q, i) => ({ q, i }))
+            .filter(({ q }) => !q.practice || isDualTask)
+            .map(({ q, i }, k) => ({
+              index: i,
+              category: q.category,
+              family: q.family,
+              domain: domainOf(q),
+              level: q.level,
+              correct: isDualTask
+                ? Boolean(dualDetails[i] && dualDetails[i].correct)
+                : details[k] ? details[k].correct : false,
+              answered: !(this.answers[i] === null || this.answers[i] === '' ||
+                (Array.isArray(this.answers[i]) && this.answers[i].length === 0)),
+            })),
+          { interruptions: summarizeJournal(this.sessionJournal).interruptionCount })
+        : { recorded: false },
+      sessionConditions: this.recordBehavior
+        ? buildSessionConditions(this.sessionJournal, {
+          durationMs: Date.now() - this.startedAt,
+        })
+        : { journal: { recorded: false, events: [], droppedEvents: 0 } },
+      ...(isDualTask ? {
+        source: 'dual-task',
+        experimental: true,
+        dualTask: {
+          experimental: true, validated: false, version: DUAL_TASK_VERSION,
+          resumedMidSession: this.resumedSession,
+          details: dualDetails, report: analyzeDualTask(dualDetails),
+        },
+      } : {}),
     };
     addHistoryEntry(entry);
     if (lastStorageError()) {

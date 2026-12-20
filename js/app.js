@@ -25,6 +25,9 @@ import { viewItemStats } from './views-stats.js';
 import { viewPremium } from './views-premium.js';
 import { viewParallelForms } from './views-forms.js';
 import { viewMemoryAttention } from './views-memory-attention.js';
+import { viewDualTask, viewDualTaskReport } from './views-dual-task.js';
+import { buildDualTaskBattery } from './dual-task.js';
+import { viewBehavior } from './views-behavior.js';
 import { buildParallelForm, formHistoryMetadata } from './parallel-forms.js';
 import { buildMemoryAttentionBattery } from './questions.js';
 import { evaluationById } from './config.js';
@@ -268,6 +271,27 @@ function startMemoryAttention() {
   window.scrollTo({ top: 0 });
 }
 
+/* Étape 37 : batterie double tâche expérimentale (hors indice). */
+function startDualTask() {
+  stopEngine();
+  const mode = loadProfile().mode;
+  const built = buildDualTaskBattery(mode);
+  if (!built.questions.length) { toast('Batterie double tâche indisponible.'); return; }
+  const engine = new TestEngine({
+    container, testId: 'double-tache',
+    title: 'Double tâche (expérimental)', kind: 'dual-task', mode,
+    questions: built.questions, entryMeta: built.entryMeta,
+    ...built.engineOptions,
+    onFinish: (entry) => { activeEngine = null; navigate(`#/double-tache/rapport/${entry.id}`); },
+    onExit: () => { activeEngine = null; navigate('#/double-tache'); },
+  });
+  activeEngine = engine;
+  renderNavigation('#/double-tache');
+  engine.start();
+  container.focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
+}
+
 function render() {
   stopEngine();
   applyPreferences();
@@ -275,7 +299,7 @@ function render() {
   renderNavigation(route);
   const ctx = {
     navigate, startTest, applyPreferences, startExaminerSession,
-    startParallelForm, startMemoryAttention,
+    startParallelForm, startMemoryAttention, startDualTask,
     officialIds: new Set(Object.values(banks).flat().map((q) => q.id)),
   };
 
@@ -301,6 +325,13 @@ function render() {
     onStartForm: startParallelForm,
   });
   else if (route === '#/memoire-attention') viewMemoryAttention(container, ctx);
+  else if (route === '#/double-tache') viewDualTask(container, ctx);
+  else if (route.startsWith('#/double-tache/rapport/')) {
+    viewDualTaskReport(container, { ...ctx, id: route.slice('#/double-tache/rapport/'.length) });
+  } else if (route === '#/comportement') viewBehavior(container, ctx);
+  else if (route.startsWith('#/comportement/')) {
+    viewBehavior(container, { ...ctx, id: route.slice('#/comportement/'.length) });
+  }
   else if (route === '#/profil') viewProfile(container, ctx);
   else if (route === '#/parametres') viewSettings(container, ctx);
   else if (route === '#/confidentialite') viewPrivacy(container, ctx);

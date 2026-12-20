@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v5'; // étapes 31-35 : psychométrie, formes, mémoire/attention
+const CACHE_VERSION = 'v6'; // étapes 36-40 : spatial expert, double tâche, comportement
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
@@ -92,6 +92,14 @@ const APP_SHELL = [
   './js/data/verbal.js',
   './js/data/memory-advanced.js',
   './js/data/attention.js',
+  './js/data/spatial-expert.js',
+  './js/spatial-expert.js',
+  './js/dual-task.js',
+  './js/views-dual-task.js',
+  './js/behavior.js',
+  './js/session-conditions.js',
+  './js/fatigue.js',
+  './js/views-behavior.js',
 ];
 
 /* URL absolues (résolues par rapport au scope du SW) des fichiers du

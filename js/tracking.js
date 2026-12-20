@@ -750,7 +750,7 @@ function weightedAvgMs(buckets) {
  * bySubcategory trié de la réussite la plus faible à la plus forte.
  */
 export function aggregateProfile(entries) {
-  const ordered = chronological(entries).filter((e) => e.kind !== 'training');
+  const ordered = chronological(entries).filter((e) => e.kind !== 'training' && e.kind !== 'dual-task');
 
   let totalQuestions = 0;
   let correct = 0;

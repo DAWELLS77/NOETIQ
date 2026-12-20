@@ -63,6 +63,20 @@ import { validateParallelForms, buildParallelForm, suggestNextForm } from '../js
 import { memoryAdvancedBank } from '../js/data/memory-advanced.js';
 import { attentionBank } from '../js/data/attention.js';
 import { sustainedMetrics, flexibilityMetrics } from '../js/memory-attention.js';
+import { spatialExpertBank } from '../js/data/spatial-expert.js';
+import { verifySpatialExpertBank, countBySubcategoryLevel } from '../js/spatial-expert.js';
+import {
+  validateDualTaskBank, buildDualTaskBattery, buildDualTaskDetails,
+  analyzeDualTask, interferenceMetrics,
+} from '../js/dual-task.js';
+import {
+  createBehaviorState, recordVisit, recordDwell, recordAnswerEvent,
+  summarizeBehavior, behaviorIndicators,
+} from '../js/behavior.js';
+import {
+  createJournal, addJournalEvent, assessSessionConditions, classifyClockGap,
+} from '../js/session-conditions.js';
+import { analyzeFatigue } from '../js/fatigue.js';
 
 let failures = 0;
 let checks = 0;
@@ -728,7 +742,7 @@ console.log('== Étapes 21-25 : accessibilité, PDF, sécurité, PWA, audit ==')
     'banque : aucun euro/centime dans les exercices (gourdes uniquement)');
   ok(/gourdes/.test(bankSources), 'banque : monnaie en gourdes présente');
   const questionsSrc = readFileSync(new URL('../js/questions.js', import.meta.url), 'utf8');
-  ok(questionsSrc.includes("ITEM_BANK_VERSION = '2026-12-20-ht-mematt'"),
+  ok(questionsSrc.includes("ITEM_BANK_VERSION = '2026-12-20-ht-spatial'"),
     'version de banque adaptation haïtienne déclarée');
   const audit = readFileSync(new URL('../AUDIT.md', import.meta.url), 'utf8');
   ok(audit.includes('NOETIQ') && !audit.includes('IQ TEST PRO'), 'AUDIT.md présent, nom NOETIQ');
@@ -913,8 +927,8 @@ console.log('== Étapes 31-35 : psychométrie, calibration, formes, mémoire/att
 
   ok(memoryAdvancedBank.length === 42, '34 : 42 définitions mémoire avancée');
   ok(attentionBank.length === 32, '35 : 32 définitions attention/flexibilité');
-  ok(totalBankSize('adult') === 342 && totalBankSize('child') === 186,
-    `34-35 : banque totale 342 adulte / 186 enfant (${totalBankSize('adult')}/${totalBankSize('child')})`);
+  ok(totalBankSize('adult') === 417 && totalBankSize('child') === 221,
+    `36 : banque totale 417 adulte / 221 enfant (${totalBankSize('adult')}/${totalBankSize('child')})`);
   const battery = buildMemoryAttentionBattery('adult');
   const phases = battery.questions.map((q) => q.deferredPhase).filter(Boolean);
   ok(phases[0] === 'presentation' && phases.includes('recall') && phases.includes('recognition'),
@@ -940,6 +954,103 @@ console.log('== Étapes 31-35 : psychométrie, calibration, formes, mémoire/att
   ok(flex.perseverationRate === 0.5, '35 : taux de persévération exact (1/2)');
   console.log('  psychométrie/calibration/formes/mémoire-attention OK');
 }
+
+
+console.log('== Étapes 36-40 : spatial expert, double tâche, comportement, conditions, fatigue ==');
+{
+  // 36 : 75 définitions, >=15 par sous-catégorie, unicité + géométrie.
+  ok(spatialExpertBank.length === 75, '36 : 75 définitions spatial expert');
+  const counts = countBySubcategoryLevel(spatialExpertBank);
+  const subTotals = Object.values(counts.bySubcategory).map((c) => c.total);
+  ok(subTotals.length === 5 && subTotals.every((n) => n >= 15),
+    `36 : >=15 par sous-catégorie (${subTotals.join('/')})`);
+  const spatialCheck = verifySpatialExpertBank(spatialExpertBank, { samples: 20 });
+  ok(!spatialCheck.errors || spatialCheck.errors.length === 0,
+    `36 : unicité/géométrie instances (${JSON.stringify(spatialCheck.errors || []).slice(0, 200)})`);
+  for (const def of spatialExpertBank.slice(0, 10)) {
+    const inst = instantiate(def);
+    ok(checkAnswer(inst, inst.answer) === true, `36 : bonne réponse acceptée ${def.id}`);
+  }
+
+  // 37 : banque valide, ordre des blocs, exclusion du scoring, interférence exacte.
+  ok(validateDualTaskBank().length === 0, '37 : banque double tâche valide');
+  const dual = buildDualTaskBattery('adult');
+  ok(dual.questions.length === 35, `37 : batterie adulte 35 items (${dual.questions.length})`);
+  const phases = dual.questions.map((q) => q.dualPhase);
+  ok(phases.indexOf('presentation') > phases.indexOf('baseline')
+    && phases.indexOf('restitution') > phases.indexOf('presentation'),
+    '37 : ordre baseline -> présentation -> restitution');
+  const dualSummary = summarize(dual.questions,
+    dual.questions.map((q) => q.answer), dual.questions.map(() => 1000));
+  ok(dualSummary.total === 0 && dualSummary.experimentalIndex === 0,
+    '37 : double tâche exclue du scoring (total 0, indice 0)');
+  const dualDetails = buildDualTaskDetails(dual.questions,
+    dual.questions.map((q) => q.answer), dual.questions.map(() => 1000), {});
+  const dualReport = analyzeDualTask(dualDetails);
+  ok(Boolean(dualReport) && dualReport.experimental !== false,
+    '37 : rapport double tâche expérimental produit');
+  const interf = interferenceMetrics(
+    { accuracy: 0.8, total: 5, avgMs: 1000 }, { accuracy: 0.6, total: 10, avgMs: 1500 });
+  ok(interf.measurable && Math.abs(interf.accuracyCostPoints - 20) < 0.01
+    && interf.rtCostMs === 500,
+    `37 : coût d'interférence exact 20 points (${JSON.stringify(interf).slice(0, 160)})`);
+  const cleanedDual = cleanHistoryEntry({
+    id: 'dual1', date: '2026-12-20T10:00:00', kind: 'dual-task', source: 'dual-task',
+    experimental: true,
+    dualTask: { experimental: true, validated: false, details: dualDetails.slice(0, 3), report: dualReport },
+  });
+  ok(cleanedDual.source === 'dual-task' && cleanedDual.dualTask
+    && cleanedDual.dualTask.details.length === 3,
+    '37 : entrée double tâche conservée après assainissement');
+
+  // 38 : événements comportementaux + indicateurs exacts.
+  const bState = createBehaviorState(2);
+  recordVisit(bState, 0);
+  recordAnswerEvent(bState, 0, { elapsedMs: 500, hadAnswer: false, changed: false,
+    nowEmpty: false, family: 'reasoning', countAttempt: true });
+  recordDwell(bState, 0, 500);
+  const bSummary = summarizeBehavior(bState, [
+    { index: 0, category: 'x', family: 'reasoning', domain: 'logic',
+      level: 'Facile', correct: true, answered: true },
+  ]);
+  ok(bSummary.medianFirstResponseMs === 500 && bSummary.tooFastCount === 1,
+    '38 : médiane 1re réponse et trop-rapide exacts');
+  ok(Boolean(behaviorIndicators(bSummary)), '38 : indicateurs comportementaux produits');
+  const cleanedBehavior = cleanHistoryEntry({
+    id: 'b1', date: '2026-12-20T10:00:00', behavior: bSummary,
+  });
+  ok(Boolean(cleanedBehavior.behavior), '38 : résumé comportemental conservé');
+  ok(!cleanHistoryEntry({ id: 'old1', date: '2026-12-20T10:00:00' }).behavior,
+    '38 : ancienne entrée sans comportement = non enregistré');
+
+  // 39 : journal, statuts, classification horloge.
+  const journal = createJournal(0);
+  addJournalEvent(journal, { type: 'visibility', at: 1000, durationMs: 90000 });
+  const assessed = assessSessionConditions(journal, { durationMs: 600000 });
+  ok(assessed.status !== 'normale' && assessed.summary.eventCount === 1,
+    `39 : session perturbée détectée (${assessed.status})`);
+  const cleanJournalEntry = cleanHistoryEntry({
+    id: 'j1', date: '2026-12-20T10:00:00',
+    sessionConditions: { journal, status: assessed.status },
+  });
+  ok(Boolean(cleanJournalEntry.sessionConditions), '39 : journal conservé après assainissement');
+  ok(Boolean(classifyClockGap(60000, 5000)), '39 : écart horloge classifié');
+
+  // 40 : segments fatigue normalisés sur données synthétiques.
+  const fatigue = analyzeFatigue({
+    details: Array.from({ length: 9 }, (_, i) => ({
+      correct: i < 3, level: 'Facile', responseMs: 1000,
+    })),
+  });
+  ok(fatigue.sufficient && fatigue.segments[0].percent === 100
+    && fatigue.segments[2].percent === 0
+    && fatigue.segments[0].weightedPercent === 100,
+    '40 : tiers début/fin exacts et pondérés');
+  ok(!/fatigue cognitive/i.test(JSON.stringify(fatigue.indicator || '')),
+    '40 : indicateur descriptif sans diagnostic de fatigue');
+  console.log('  spatial/double tâche/comportement/conditions/fatigue OK');
+}
+
 
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);
 if (failures) {
