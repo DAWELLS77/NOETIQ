@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v10'; // logo NOETIQ (identité visuelle Dawells)
+const CACHE_VERSION = 'v11'; // config Supabase remplie (comptes Google) : forcer le rafraîchissement du cache v10
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
