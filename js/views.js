@@ -149,6 +149,7 @@ export function viewHome(container, { navigate }) {
   container.innerHTML = `
   <section class="hero">
     <div>
+      <img class="hero-logo" src="icons/logo-noetiq.png" alt="Logo NOETIQ" width="320" height="320">
       <h1>Entraîne ton cerveau, mesure tes progrès.</h1>
       <p class="lead">${simple
         ? 'Des exercices pour entraîner ta réflexion, ta mémoire et ta rapidité. Tu peux voir tes résultats et tes progrès.'

@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v9'; // compte Google/Supabase optionnel (page Compte, auth, sync)
+const CACHE_VERSION = 'v10'; // logo NOETIQ (identité visuelle Dawells)
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
@@ -42,6 +42,8 @@ const APP_SHELL = [
   './manifest.json',
   './css/style.css',
   './icons/icon-192.png',
+  './icons/logo-noetiq.png',
+  './icons/favicon.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',

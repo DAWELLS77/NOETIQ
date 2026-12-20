@@ -1279,12 +1279,12 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     '46 : export complet valide (laboratoire inclus)');
   // GitHub Pages : chemins relatifs + précache complet.
   const sw46 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw46.includes("CACHE_VERSION = 'v9'")
+  ok(sw46.includes("CACHE_VERSION = 'v10'")
     && ['passation','expert-report','lab','nonverbal','ergonomics',
       'supabase-config','auth','sync','views-account']
       .every((m) => sw46.includes(`./js/${m}.js`))
     && !/['"]\/js\//.test(sw46),
-    '46 : PWA v9, nouveaux modules précachés, chemins relatifs');
+    '46 : PWA v10, nouveaux modules précachés, chemins relatifs');
   const nav46 = readFileSync(new URL('../js/navigation.js', import.meta.url), 'utf8');
   ok((nav46.match(/route:/g) || []).length === 15
     && nav46.includes('#/passation') && nav46.includes('#/laboratoire') && nav46.includes('#/non-verbal'),
@@ -1568,7 +1568,7 @@ console.log('== Compte Google / Supabase (optionnel) ==');
 
   // 7) Service worker : précache compte + cross-origin non intercepté.
   const swAccount = src('../service-worker.js');
-  ok(swAccount.includes("CACHE_VERSION = 'v9'"), 'SW : version v9');
+  ok(swAccount.includes("CACHE_VERSION = 'v10'"), 'SW : version v10');
   for (const f of ['supabase-config', 'auth', 'sync', 'views-account']) {
     ok(swAccount.includes(`'./js/${f}.js'`), `SW : précache js/${f}.js`);
   }
