@@ -153,7 +153,7 @@ export const DUAL_TASK_WARNING =
   'avant toute interprétation au-delà d’un repère personnel descriptif.';
 
 export const DUAL_TASK_VALIDATION_WARNING =
-  'Validation nécessaire : ces exercices originaux n’ont pas été étalonnés. ' +
+  'Ces exercices originaux n’ont pas été étalonnés. ' +
   'Les effectifs par type sont très faibles, la condition simple précède ' +
   'toujours la condition double (apprentissage et fatigue possibles) et ' +
   'les tâches des cinq types ne sont pas équivalentes entre elles. ' +
