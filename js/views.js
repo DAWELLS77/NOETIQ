@@ -759,6 +759,24 @@ export function viewAbout(container) {
     <strong>Nécessite une validation scientifique</strong> : toute norme, percentile ou score
     standardisé — étude pilote, analyse d’items, fidélité, validité et étalonnage représentatif
     sont documentés mais pas encore réalisés. Aucun résultat NOETIQ n’est un QI.</p>
+    <h3>Éditeur, matrices, statistiques, architecture (étapes 26-30)</h3>
+    <p>L’<strong>Éditeur d’exercices</strong> permet de créer ses propres questions
+    (image ou SVG assaini) sans toucher au code ni aux résultats historiques ;
+    elles rejoignent l’entraînement, et les évaluations seulement si tu l’actives
+    explicitement — elles sont alors signalées dans l’historique. L’<strong>Atelier
+    matrices</strong> génère des matrices visuelles originales dont l’unicité de la
+    bonne réponse est vérifiée automatiquement, et ces matrices alimentent aussi la
+    banque. Les <strong>Statistiques des exercices</strong> décrivent tes données
+    locales (réussite, temps médian, abandons, discrimination quand l’effectif le
+    permet) : c’est un outil de contrôle qualité, pas une validation
+    psychométrique. La page <strong>Gratuit &amp; Premium</strong> présente
+    l’architecture future : tout ce qui existe reste gratuit et fonctionnel, le
+    premium/professionnel est « à venir », sans paiement. L’audit global et
+    l’architecture sont documentés dans <code>ARCHITECTURE.md</code> du projet :
+    <strong>terminé</strong> — moteur, banque, rapports, hors ligne, éditeur,
+    matrices, statistiques locales ; <strong>expérimental</strong> — indice 0-100,
+    adaptatif, analyse d’erreurs, examinateur ; <strong>à valider
+    scientifiquement</strong> — normes, percentiles, fidélité, validité.</p>
     <h3>Interpréter ses progrès</h3>
     <p>Les scores s’améliorent aussi par familiarité avec les exercices (effets d’apprentissage).
     Compare tes évaluations avec prudence : une hausse de score ne prouve pas une hausse

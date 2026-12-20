@@ -13,7 +13,7 @@
 //   éviter les répétitions lors des évaluations suivantes, sans affecter
 //   aucun score d'évaluation.
 
-import { banks, smartSelect, instantiate } from './questions.js';
+import { banks, smartSelect, instantiate, customDefinitions } from './questions.js';
 import { LEVELS, modeConfig, servedLevels } from './config.js';
 import { domainOf } from './scoring.js';
 import {
@@ -178,8 +178,11 @@ export function trainingPool(domainId, mode = 'adult', difficultyMode = 'standar
   const def = trainingDomainById(domainId);
   if (!def) return [];
   const levels = servedLevels(mode, difficultyMode);
-  return (banks[def.family] || []).filter((q) =>
-    levels.includes(q.level) && domainOf(q) === def.domain);
+  // Étape 26 : l'entraînement inclut toujours les questions
+  // personnalisées du domaine (jamais de score psychométrique issu).
+  return [...(banks[def.family] || []),
+    ...customDefinitions().filter((q) => q.family === def.family)]
+    .filter((q) => levels.includes(q.level) && domainOf(q) === def.domain);
 }
 
 function sortByLevel(questions) {

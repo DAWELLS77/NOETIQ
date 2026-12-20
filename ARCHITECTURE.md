@@ -1,0 +1,235 @@
+# NOETIQ — Audit global et architecture (étape 30)
+
+Date : 2026-12-20. Périmètre : tout le projet (HTML, CSS, JS, PWA,
+outils). Cet audit a été fait **avant** les étapes 26-29, comme
+demandé, pour identifier modules et dépendances ; les sections 6-8
+décrivent l'architecture cible et ce qui a été ajouté ensuite
+(éditeur, matrices, statistiques, plateforme).
+
+Règles qui structurent tout le code, inchangées : aucun faux
+QI/percentile/diagnostic, indice expérimental 0-100 étiqueté,
+exercices originaux (aucun item Raven/WAIS/WISC), entraînement
+strictement séparé des évaluations, résultats historiques jamais
+modifiés, français partout, contexte haïtien/gourdes, aucune
+dépendance externe, chemins relatifs (GitHub Pages `/NOETIQ/`).
+
+## 1. Vue d'ensemble
+
+Application monopage sans backend : `index.html` (coquille) +
+routage par hash (`js/app.js`) + modules ES vanilla + `localStorage`
++ service worker (cache statique uniquement). Aucune bibliothèque,
+aucun CDN, aucun appel réseau applicatif.
+
+```
+index.html ── js/app.js (routeur, lancement des passations)
+                │
+   ┌────────────┼─────────────────────────────────────────┐
+   │ Vues       │ views.js, views-profile/tracking/     │
+   │            │ training/examiner/privacy/editor/     │
+   │            │ matrix/stats/premium, navigation.js   │
+   ├────────────┼─────────────────────────────────────────┤
+   │ Moteur     │ test-engine.js (+ timer.js)           │
+   │ Banque     │ questions.js, data/*.js,              │
+   │            │ generators-extended.js,               │
+   │            │ matrix-generator.js,                  │
+   │            │ custom-questions.js (éditeur)         │
+   │ Scoring    │ scoring.js (brut, indice expérimental)│
+   │ Psychom.   │ psychometrics.js (normes, v1.1)       │
+   │ Analyse    │ analysis.js (erreurs), tracking.js    │
+   │            │ (suivi/comparabilité), item-stats.js  │
+   │            │ (statistiques d'items)                │
+   │ Rapports   │ results.js, pdf-report.js             │
+   │ Historique │ storage.js (schéma v2, assainissement)│
+   │ Plateforme │ platform.js (tiers, adaptateurs)      │
+   │ Transverse │ config.js, ui.js, settings.js, pwa.js │
+   └────────────┴─────────────────────────────────────────┘
+```
+
+## 2. Graphe de dépendances (mesuré, avant étapes 26-29)
+
+Imports statiques relevés fichier par fichier. **Aucun cycle.**
+
+- Feuilles pures (aucun import) : `config.js`, `scoring.js`,
+  `storage.js`, `ui.js`, `timer.js`, `analysis.js`,
+  `generators-extended.js`, `pdf-report.js`, `pwa.js`,
+  `data/*.js` (sauf `data/index.js`).
+- `questions.js` → config, data, generators-extended
+  (+ matrix-generator et custom-questions depuis les étapes 26-27 ;
+  `custom-questions.js` → storage/config/scoring, pas de cycle).
+- `psychometrics.js` → scoring, storage. `tracking.js` → scoring,
+  settings. `training.js` → config, questions, scoring, storage.
+  `examiner.js` → config, questions, scoring, storage.
+  `settings.js` → storage. `pilot-export.js` → config.
+- `test-engine.js` → analysis, config, psychometrics, questions,
+  scoring, settings, storage, timer, ui (le plus couplé, c'est le
+  moteur : acceptable, il orchestre).
+- Vues → modules métier + ui ; `app.js` → tout (composition).
+- `platform.js` (étape 29) → storage uniquement ; rien ne dépend
+  de lui pour fonctionner (point d'extension, pas un verrou).
+
+Sens de dépendance sain : UI → moteur/métier → données/stockage ;
+les modules psychométriques et statistiques ne dépendent jamais de
+l'UI et sont testables en Node.
+
+## 3. Modules opérationnels (étapes 1-25, vérifiés)
+
+| Couche | Modules | État |
+|---|---|---|
+| Moteur d'évaluation | test-engine, timer | Opérationnel : phases mémoire, adaptatif, transitions/pauses, entraînement non noté, reprise de session, accessibilité figée à la passation |
+| Banque | questions, data/*, generators-extended | 262 définitions version `2026-12-20-ht`, sélection intelligente anti-répétition, réserve adaptative |
+| Scoring | scoring | Brut + indice expérimental pondéré ; correction tolérante (numérique/texte) |
+| Psychométrie | psychometrics | Architecture normes complète, `null` sans import validé, version `NOETIQ v1.1` dans chaque rapport |
+| Analyse | analysis, tracking | Erreurs classées (heuristique), suivi longitudinal, comparabilité |
+| Rapports | results, pdf-report | HTML + PDF A4 maison 11 sections, radar vectoriel |
+| Historique | storage | Schéma v2, assainissement à la lecture, sauvegarde/restauration, effacement |
+| Entraînement | training, views-training | Séparé strictement, quotidien déterministe, défis, streaks |
+| Examinateur | examiner, views-examiner | Rôles locaux déclaratifs, pseudonyme, exports |
+| Accessibilité | settings, views-privacy | Thème/contraste/texte/consignes, comparabilité |
+| PWA | pwa, service-worker, manifest | Cache statique complet, mise à jour sur action |
+| Outils | tools/verify.mjs, tools/audit.mjs | Vérification et audit automatisés |
+
+## 4. Problèmes trouvés à l'audit étape 30
+
+### 4.1 Corrigés dans cette étape
+
+1. **Doublon normes dans `scoring.js`** : un stub historique
+   (`NORMS`, `standardizedScore()`, `confidenceInterval()` toujours
+   `null`) doublonnait `psychometrics.js` (étape 17), et
+   `summarize()` produisait un `standardScore: null` **même avec des
+   normes importées** — incohérence psychométrique réelle. Stub
+   supprimé ; le scoring brut ne produit aucun score standardisé,
+   la couche rapport le demande à `psychometrics.js`.
+   `tools/audit.mjs` lisait l'ancien `NORMS` : basculé sur
+   `calibrationStatus()`.
+2. **Cellules de matrice composites** : `figureSVG` ne savait pas
+   superposer plusieurs éléments positionnés dans une cellule
+   (nécessaire aux matrices à superposition, étape 27). Ajout de
+   `{kind:'composite', items:[…slot 0..3]}` dans `ui.js`, géométrie
+   contenue dans la boîte.
+3. **Icônes de menu** manquantes pour les nouvelles entrées
+   (éditeur, statistiques, premium) : ajoutées au jeu d'icônes SVG.
+
+### 4.2 Connus, non corrigés (décisions documentées)
+
+- **Domaine Vitesse mince** (20 définitions) : répétitions rapides
+  en évaluation approfondie (déjà signalé AUDIT.md §0). Le
+  générateur de matrices (étape 27) renforce le spatial, pas la
+  vitesse.
+- **Granularité des profils** : 2 questions/domaine en évaluation
+  courte → pas de 50 points ; forces/faiblesses à agréger sur
+  plusieurs sessions (déjà signalé).
+- **`views.js` et `generators-extended.js` volumineux**
+  (~770 et ~1 900 lignes) : fonctionnels et testés, découpage
+  possible par famille de vues/générateurs, mais réécriture risquée
+  sans bénéfice utilisateur ; les nouvelles vues des étapes 26-29
+  sont dans des fichiers séparés pour ne pas aggraver.
+- **Temps recommandés par type** jamais mesurés sur des personnes ;
+  l'analyse statistique des items (étape 28) donne désormais des
+  temps médians locaux réels pour les confronter.
+- **Niveaux Facile→Expert supposés**, jamais calibrés : les
+  statistiques d'items locales (étape 28) sont l'outil de contrôle,
+  pas une validation.
+- **localStorage en clair**, quota navigateur, pas de sync :
+  assumé et dit dans l'app ; l'étape 29 prépare l'adaptateur cloud
+  sans le brancher.
+- **Rôle examinateur déclaratif** : pas un contrôle d'accès réel
+  (tout est local), dit honnêtement dans l'UI.
+
+### 4.3 Cohérence psychométrique
+
+- Indice 0-100 = % pondéré par niveau, étiqueté expérimental
+  partout (UI, PDF, exports).
+- Standardisé/percentile/IC : `null` sans table de normes importée
+  et validée ; provenance invérifiable par l'app, dit dans l'UI.
+- Comparabilité : mode, difficulté, type, source examinateur,
+  version de notation, version de banque, accessibilité, et depuis
+  l'étape 26 présence de questions personnalisées.
+- Entraînement : aucun indice, historique séparé, marque seulement
+  les questions comme vues.
+- Aucune interprétation « QI en hausse » ; effet d'apprentissage
+  mentionné dans suivi et rapports.
+
+## 5. Conservation des résultats
+
+- Entrées d'historique assainies à la lecture (`cleanHistoryEntry`),
+  champs inconnus ignorés, anciens formats relisibles.
+- Ids de questions stables ; toute adaptation de contenu crée une
+  nouvelle version de banque (`itemBankVersion` dans l'entrée).
+- L'éditeur (étape 26) ne peut ni modifier la banque officielle ni
+  l'historique ; ses questions sont préfixées `custom-`, stockées à
+  part, comptées dans l'entrée (`customQuestionCount`) quand elles
+  sont incluses dans une évaluation — uniquement sur activation
+  explicite de l'utilisateur.
+- Sauvegarde complète versionnée + restauration validée avec
+  rollback (étape 23) ; la clé des questions personnalisées fait
+  partie des données exportables/effaçables.
+
+## 6. Architecture cible (frontières)
+
+```
+UI (vues, navigation)
+  └─ Moteur d'évaluation (test-engine) ── Banque (questions,
+  │     data, générateurs, matrices, personnalisées)
+  ├─ Scoring brut (scoring) ── Modèles psychométriques
+  │     (psychometrics : normes, fidélité, items)
+  ├─ Analyse (analysis, tracking, item-stats)
+  ├─ Rapports (results, pdf-report)
+  └─ Historique/Stockage (storage ← adaptateur platform)
+Plateforme (platform) : tiers, feature flags, adaptateurs
+  comptes/sync/licences — points d'extension, aucun verrou.
+```
+
+Règles de frontière : les modules métier ne touchent pas le DOM ;
+l'UI ne calcule aucun score ; le stockage est le seul accès à
+`localStorage` (via `load/save/remove`) ; toute nouvelle
+fonctionnalité premium future passe par `platform.js` sans
+verrouiller l'existant.
+
+## 7. Étapes 26-29 : ce qui a été ajouté
+
+- **26 Éditeur** : `js/custom-questions.js` (validation, SVG
+  assaini liste blanche, import/export JSON strict) +
+  `js/views-editor.js`. Média rendu via `<img data:>` (scripts
+  inertes), stockage séparé, inclusion évaluations opt-in marquée.
+- **27 Matrices** : `js/matrix-generator.js` (règles combinables,
+  distracteurs à violation unique, validateur d'unicité,
+  régénération jusqu'à réponse unique garantie) +
+  `js/views-matrix.js` (atelier). 12 définitions intégrées à la
+  banque raisonnement/spatial.
+- **28 Statistiques d'items** : `js/item-stats.js` (réussite,
+  médiane, abandon, distribution, discrimination point-bisériale
+  avec seuil d'effectif, signalements) + `js/views-stats.js`.
+  Export anonymisé ; avertissement non-validation.
+- **29 Plateforme** : `js/platform.js` (tiers Gratuit/Premium/
+  Professionnel, registre de fonctionnalités — tout l'existant en
+  gratuit disponible, premium/pro « à venir », adaptateurs
+  comptes/sync/licences honnêtes) + `js/views-premium.js`.
+  Aucun paiement, aucun verrou, GitHub Pages conservé.
+
+## 8. Feuille de route et limites d'architecture
+
+Fait / expérimental / à valider : voir AUDIT.md §0 et la page
+À propos. Pour évoluer sans casser :
+
+1. **Comptes/sync** : brancher un vrai `SyncProvider` derrière
+   `platform.js` ; le stockage local reste la source hors ligne,
+   résolution de conflits à concevoir (historique append-only :
+   fusion par id d'entrée envisageable).
+2. **Multi-utilisateurs/groupes** : profils locaux multiples
+   d'abord (préfixe de clés), puis espace pro serveur.
+3. **Licences/premium** : vérification côté serveur indispensable ;
+   tout verrou purement local serait contournable — ne pas en
+   mettre.
+4. **Nouvelles batteries** : nouvelles familles = entrée `config.js`
+   + banque `data/` ; le moteur et le scoring sont génériques.
+5. **Validation scientifique** : protocole dans AUDIT.md §8
+   (pilote, items/IRT, fidélité, validité, DIF, étalonnage) ;
+   les statistiques locales de l'étape 28 et l'export pilote
+   anonymisé en sont les instruments préparatoires, pas la preuve.
+6. **Dette connue** : découpage de `views.js` /
+   `generators-extended.js`, enrichissement du domaine Vitesse,
+   mesure réelle des temps recommandés.
+
+Limite structurelle assumée : sans backend, pas de normes
+vérifiables, pas de comptes réels, pas de licence opposable.
+L'architecture prépare ces évolutions sans les simuler.

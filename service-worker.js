@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v3'; // adaptation haïtienne 2026-12-20
+const CACHE_VERSION = 'v4'; // étapes 26-30 : éditeur, matrices, stats, plateforme
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
@@ -48,6 +48,10 @@ const APP_SHELL = [
   './js/app.js',
   './js/analysis.js',
   './js/config.js',
+  './js/custom-questions.js',
+  './js/item-stats.js',
+  './js/matrix-generator.js',
+  './js/platform.js',
   './js/examiner.js',
   './js/generators-extended.js',
   './js/navigation.js',
@@ -66,7 +70,11 @@ const APP_SHELL = [
   './js/training.js',
   './js/ui.js',
   './js/views.js',
+  './js/views-editor.js',
   './js/views-examiner.js',
+  './js/views-matrix.js',
+  './js/views-premium.js',
+  './js/views-stats.js',
   './js/views-privacy.js',
   './js/views-profile.js',
   './js/views-tracking.js',

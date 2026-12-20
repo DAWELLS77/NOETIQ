@@ -471,6 +471,14 @@ export class TestEngine {
     }
 
     let stimulus = '';
+    if (q.media && (q.media.kind === 'image' || q.media.kind === 'svg')) {
+      const src = q.media.kind === 'image'
+        ? q.media.dataUrl
+        : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(q.media.svg || '')}`;
+      if (typeof src === 'string' && src.startsWith('data:image/')) {
+        stimulus += `<div class="stimulus"><img class="custom-media" src="${esc(src)}" alt="Illustration de la question personnalisée"></div>`;
+      }
+    }
     if (q.figure) stimulus += `<div class="stimulus">${figureSVG(q.figure, 240)}</div>`;
     if (q.stimulus) stimulus += this.renderStimulus(q.stimulus);
     if (q.quote) stimulus += `<div class="quote-box">${esc(q.quote)}</div>`;
@@ -739,6 +747,7 @@ export class TestEngine {
         responseMs: d.responseMs,
         figure: d.question.figure || null,
       };
+      if (d.question.custom) detail.custom = true;
       if (!this.training && !d.correct) detail.errorType = classifyError(detail);
       return detail;
     });
@@ -808,6 +817,10 @@ export class TestEngine {
       pointsPossible: summary.pointsPossible,
       details,
       accessibility: this.accessibility,
+      // Étape 26 : nombre de questions personnalisées dans la passation
+      // (comparabilité, voir tracking.js). 0 = champ absent.
+      ...(details.some((d) => d.custom)
+        ? { customQuestionCount: details.filter((d) => d.custom).length } : {}),
     };
     addHistoryEntry(entry);
     if (lastStorageError()) {

@@ -366,3 +366,24 @@ input[type=file]{font:inherit;padding:12px;min-height:48px;width:100%;
   svg text[fill="#5b6b85"]{fill:#5b6b85}
 }
 html[data-theme="dark"] .skip-link{background:#d7e5fb;color:#10243e}
+
+/* Étapes 26-29 : éditeur, matrices, statistiques, premium */
+.custom-media{max-width:100%;max-height:320px;height:auto;display:block;margin:auto;border-radius:8px}
+.editor-choice-row{display:flex;gap:10px;align-items:center;margin:8px 0}
+.editor-choice-row input[type=text]{flex:1}
+.editor-choice-row input[type=radio]{width:26px;height:26px;flex:none;cursor:pointer}
+textarea{font:inherit;padding:12px 14px;border:2px solid var(--line);border-radius:var(--radius);
+  width:100%;background:var(--input-bg);color:var(--ink);min-height:96px;resize:vertical}
+textarea:focus{border-color:var(--blue);outline:none}
+.error-list{margin:10px 0;padding:12px 16px;border:2px solid var(--bad);border-radius:var(--radius);
+  background:var(--bad-bg);color:var(--ink)}
+.error-list li{margin:5px 0}
+.flag-chip{display:inline-block;padding:2px 10px;margin:2px 4px 2px 0;border-radius:999px;
+  font-size:.85em;font-weight:700;border:2px solid var(--line);background:var(--surface-soft);color:var(--navy)}
+.flag-chip.warn{border-color:var(--warn);background:var(--warn-bg)}
+.flag-chip.bad{border-color:var(--bad);background:var(--bad-bg)}
+.flag-chip.ok{border-color:var(--ok);background:var(--ok-bg)}
+.tier-grid{display:grid;gap:16px}
+@media (min-width:760px){.tier-grid{grid-template-columns:repeat(3,1fr)}}
+.matrix-choices{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:16px 0}
+@media (min-width:760px){.matrix-choices{grid-template-columns:repeat(4,1fr)}}

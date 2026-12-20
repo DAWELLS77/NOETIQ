@@ -387,3 +387,40 @@ version de banque `ITEM_BANK_VERSION = '2026-12-20-ht'`
 (`js/questions.js`), enregistrée dans chaque nouvelle entrée
 d'historique pour la comparabilité. Un garde-fou de
 `tools/verify.mjs` interdit le retour des euros dans les exercices.
+
+
+## Étapes 26 à 30 — Éditeur, matrices, statistiques, plateforme, architecture
+
+- **Étape 30 (audit global)** : `ARCHITECTURE.md` décrit les couches
+  (moteur, banque, psychométrie, scoring, analyse, rapports,
+  historique, UI), le graphe de dépendances (aucun cycle), les
+  problèmes trouvés et la feuille de route. Doublon corrigé : l'ancien
+  stub de normes de `js/scoring.js` a été supprimé au profit de
+  `js/psychometrics.js`.
+- **Étape 26 (éditeur)** : `js/custom-questions.js` +
+  `js/views-editor.js` (`#/editeur`). Questions personnalisées
+  préfixées `custom-`, validation automatique, SVG assaini par liste
+  blanche rendu via `<img data:>`, image bornée à 300 Ko,
+  import/export JSON strict sans écrasement silencieux. Entraînement :
+  toujours incluses ; évaluations : uniquement sur activation
+  explicite, comptées dans l'historique (`customQuestionCount`) pour
+  la comparabilité. Banque officielle et résultats historiques
+  non modifiables.
+- **Étape 27 (matrices)** : `js/matrix-generator.js` (8 types de
+  règles combinables, distracteurs à violation unique, validateur
+  d'unicité avec régénération) + atelier `#/matrices` ; 12
+  définitions `mat-gen-*` intégrées à la banque raisonnement/spatial.
+  Matrices originales, aucun item Raven.
+- **Étape 28 (statistiques d'items)** : `js/item-stats.js` +
+  `#/statistiques`. Réussite, temps médian, abandon, distribution,
+  discrimination point-bisériale (null si effectif < 10),
+  signalements (trop facile/difficile, ambiguë, peu discriminante,
+  erreur possible), export anonymisé JSON/CSV. L'analyse automatique
+  ne valide pas psychométriquement un exercice.
+- **Étape 29 (plateforme)** : `js/platform.js` (tiers
+  Gratuit/Premium/Professionnel, registre de fonctionnalités,
+  adaptateurs comptes/sync/licences) + `#/premium`. Tout l'existant
+  reste gratuit et disponible ; premium/pro « à venir », aucun
+  paiement, aucun verrou, GitHub Pages conservé.
+- PWA : cache `noetiq-shell-v4`, couverture complète des nouveaux
+  fichiers vérifiée par `tools/verify.mjs`.

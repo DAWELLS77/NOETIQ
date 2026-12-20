@@ -367,6 +367,16 @@ export function comparabilityWarnings(a, b) {
       'les exercices ne couvrent pas forcément les mêmes domaines.');
   }
 
+  // Étape 26 : présence de questions personnalisées (éditeur) dans
+  // une session seulement -> contenu non étalonné, comparabilité réduite.
+  const customA = Number(a.customQuestionCount) || 0;
+  const customB = Number(b.customQuestionCount) || 0;
+  if ((customA > 0) !== (customB > 0)) {
+    warnings.push('Une des deux sessions contient des questions personnalisées ' +
+      '(éditeur d’exercices), l’autre non : leur difficulté n’est pas étalonnée ' +
+      'comme celle de la banque officielle, la comparaison est indicative.');
+  }
+
   const sourceA = a.source ?? null;
   const sourceB = b.source ?? null;
   if (sourceA !== sourceB) {

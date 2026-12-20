@@ -208,7 +208,9 @@ export function summarize(questions, answers, responseMs = []) {
     avgMs: timed.length ? totalMs / timed.length : null,
     // Indice expérimental 0-100 (voir experimentalIndex) : pas un QI.
     experimentalIndex: experimentalIndex(details),
-    standardScore: standardizedScore(),
+    // Score standardisé : calculé uniquement par js/psychometrics.js
+    // au niveau rapport, si des normes validées sont importées.
+    standardScore: null,
   };
 }
 
@@ -265,26 +267,13 @@ export function strengthsAndWeaknesses(profile) {
   return { strengths, toWork };
 }
 
-/* ---------- Normes : architecture prévue, non calibrée ----------
-   Pour intégrer ultérieurement des normes validées :
-   NORMS = { version, source, byAgeBracket: { '18-29': { domainId:
-     { mean, sd, reliability } } } }
-   standardizedScore() convertira alors un score brut en score standard
-   (moyenne 100, écart-type 15) avec intervalle de confiance calculé
-   depuis la fidélité (reliability). Tant que NORMS est null, aucun
-   score standard ni QI n'est produit : seul un indice de performance
-   expérimental (0-100, = % de réussite pondéré par niveau) est affiché. */
-export const NORMS = null;
-
-export function standardizedScore(/* rawScore, domainId, ageBracket */) {
-  if (!NORMS) return null; // normes non calibrées : pas de score standard
-  return null; // implémentation future, voir commentaire ci-dessus
-}
-
-export function confidenceInterval(/* score, reliability */) {
-  if (!NORMS) return null;
-  return null;
-}
+/* ---------- Normes : voir js/psychometrics.js (étape 17) ----------
+   L'ancien stub local (NORMS / standardizedScore / confidenceInterval
+   toujours null) a été supprimé à l'audit étape 30 : il doublonnait
+   le module psychométrique et summarize() affichait un standardScore
+   null même avec des normes importées. Le scoring brut ne produit
+   aucun score standardisé ; c'est la couche rapport qui le demande
+   à psychometrics.js, qui retourne null sans normes validées. */
 
 // Indice de performance expérimental : % de réussite pondéré par la
 // difficulté (Facile x1, Intermédiaire x1.25, Difficile x1.5, Expert x1.75).

@@ -42,6 +42,20 @@ import {
 } from '../js/storage.js';
 import { generateReportPdf, REPORT_SECTIONS } from '../js/pdf-report.js';
 import { buildPilotExport, validatePilotExport } from '../js/pilot-export.js';
+import {
+  generateMatrix, validateMatrix, matrixDefinitions, instantiateMatrix,
+} from '../js/matrix-generator.js';
+import {
+  sanitizeSvg, validateCustomQuestion, exportCustomQuestions,
+  parseCustomImport, customToDefinition, loadCustomStore,
+  upsertCustomQuestion, deleteCustomQuestion, setIncludeCustomInEvaluations,
+} from '../js/custom-questions.js';
+import {
+  computeItemStats, buildAnonymizedStatsExport, statsToCSV,
+  MIN_N_DISCRIMINATION,
+} from '../js/item-stats.js';
+import { FEATURES, TIERS, isFeatureAvailable, createPlatform } from '../js/platform.js';
+import { customDefinitions } from '../js/questions.js';
 
 let failures = 0;
 let checks = 0;
@@ -699,6 +713,129 @@ console.log('== Étapes 21-25 : accessibilité, PDF, sécurité, PWA, audit ==')
   const audit = readFileSync(new URL('../AUDIT.md', import.meta.url), 'utf8');
   ok(audit.includes('NOETIQ') && !audit.includes('IQ TEST PRO'), 'AUDIT.md présent, nom NOETIQ');
   console.log('  accessibilité/PDF/sécurité/PWA/pilote OK');
+}
+
+
+console.log('== Étapes 26-30 : éditeur, matrices, statistiques, plateforme, architecture ==');
+{
+  // 27 — matrices : unicité sur 2000 instances, tous niveaux, géométrie
+  let matrixOk = 0; let matrixTotal = 0;
+  for (const level of LEVELS) {
+    for (let i = 0; i < 500; i++) {
+      const m = generateMatrix({ level });
+      matrixTotal += 1;
+      const v = validateMatrix(m);
+      if (v.valid && v.satisfying.length === 1 && v.satisfying[0] === m.answer) matrixOk += 1;
+      if (i === 0) {
+        const svg = figureSVG(m.figure, 240);
+        ok(svg.includes('viewBox="0 0 200 200"'), `matrice ${level} : SVG viewBox contenu`);
+        for (const c of m.choices) {
+          const cs = figureSVG(c.figure, 110);
+          ok(!/NaN|undefined/.test(cs), `matrice ${level} : choix SVG sans NaN`);
+        }
+      }
+    }
+  }
+  ok(matrixOk === matrixTotal, `matrices : unicité ${matrixOk}/${matrixTotal}`);
+  const defs = matrixDefinitions();
+  ok(defs.length === 12 && defs.every((d) => d.id.startsWith('mat-gen-')),
+    '12 définitions de matrices intégrées');
+  ok((banks.reasoning || []).filter((q) => q.id.startsWith('mat-gen-')).length === 12,
+    'matrices présentes dans la banque raisonnement');
+  const inst = instantiateMatrix(defs[0]);
+  ok(validateMatrix(inst).valid && inst.type === 'figure', 'instance matrice compatible moteur');
+
+  // 26 — éditeur : validation, SVG malveillant, import/export, historique intact
+  const goodQ = {
+    id: 'custom-verify-1', prompt: 'Combien font 3 mangues à 50 gourdes pièce ?',
+    type: 'mcq', domain: 'numeric', family: 'numeric', level: 'Facile',
+    choices: [{ label: '100 gourdes' }, { label: '150 gourdes' }, { label: '200 gourdes' }],
+    answer: 1, explanation: 'Trois fois cinquante gourdes font cent cinquante gourdes.',
+    recommendedSec: 60,
+  };
+  ok(validateCustomQuestion(goodQ).valid, 'éditeur : question valide acceptée');
+  ok(!validateCustomQuestion({ ...goodQ, prompt: '' }).valid, 'éditeur : énoncé vide rejeté');
+  ok(!validateCustomQuestion({ ...goodQ, choices: [{ label: 'a' }] }).valid, 'éditeur : QCM 1 choix rejeté');
+  ok(!validateCustomQuestion({ ...goodQ, answer: 9 }).valid, 'éditeur : bonne réponse hors choix rejetée');
+  ok(!validateCustomQuestion({ ...goodQ, explanation: '' }).valid, 'éditeur : explication absente rejetée');
+  ok(!validateCustomQuestion(goodQ, { officialIds: new Set([goodQ.id]) }).valid,
+    'éditeur : collision avec id officiel rejetée');
+  const evil = sanitizeSvg('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><circle cx="5" cy="5" r="4" onclick="x()"/><a href="javascript:alert(3)"><rect width="9" height="9"/></a><foreignObject><div>html</div></foreignObject></svg>');
+  ok(!/script|onload|onclick|javascript:|foreignObject/i.test(evil.svg || ''),
+    'éditeur : SVG malveillant assaini (script/on*/href/foreignObject)');
+  ok(!sanitizeSvg('<!DOCTYPE svg [<!ENTITY x "y">]><svg></svg>').ok,
+    'éditeur : SVG DOCTYPE/ENTITY rejeté');
+  const exported = exportCustomQuestions([goodQ]);
+  const reimported = parseCustomImport(JSON.stringify(exported), {});
+  ok(reimported.ok && reimported.questions.length === 1, 'éditeur : export/import aller-retour');
+  const dup = parseCustomImport(JSON.stringify(exported), { existingIds: new Set([goodQ.id]) });
+  ok(dup.questions.length === 1 && dup.questions[0].id !== goodQ.id,
+    'éditeur : doublon import régénéré, aucun écrasement');
+  const def = customToDefinition(goodQ);
+  ok(def && def.custom === true && def.id === goodQ.id, 'éditeur : définition moteur marquée custom');
+  const before = loadCustomStore().questions.length;
+  const up = upsertCustomQuestion(goodQ, {});
+  ok(up.ok && loadCustomStore().questions.length === before + 1, 'éditeur : stockage séparé');
+  ok(customDefinitions().some((q) => q.id === goodQ.id), 'éditeur : définition exposée au pool');
+  setIncludeCustomInEvaluations(true);
+  ok(loadCustomStore().includeInEvaluations === true, 'éditeur : inclusion évaluations opt-in');
+  setIncludeCustomInEvaluations(false);
+  ok(deleteCustomQuestion(goodQ.id), 'éditeur : suppression');
+  const entryCustom = cleanHistoryEntry({ id: 'e1', customQuestionCount: 3, details: [{ questionId: goodQ.id, custom: true }] });
+  ok(entryCustom.customQuestionCount === 3 && entryCustom.details[0].custom === true,
+    'historique : questions personnalisées marquées et conservées');
+  const warnCustom = comparabilityWarnings(
+    { mode: 'adult', difficultyMode: 'standard', total: 14, customQuestionCount: 2 },
+    { mode: 'adult', difficultyMode: 'standard', total: 14 });
+  ok(warnCustom.some((w) => /personnalis/i.test(w)), 'comparabilité : avertissement questions personnalisées');
+
+  // 28 — statistiques d'items sur historique synthétique connu
+  const mkEntry = (details, total) => ({
+    id: `e-${Math.random()}`, total: total ?? details.length,
+    correct: details.filter((d) => d.correct).length, details,
+  });
+  const hist = [];
+  for (let i = 0; i < 6; i++) {
+    hist.push(mkEntry([
+      { questionId: 'q-stat', prompt: 'P', domain: 'logic', level: 'Facile', correct: i < 3, given: i < 3 ? 'Bonne' : (i === 5 ? 'Sans réponse' : 'Faux'), expected: 'Bonne', responseMs: 1000 * (i + 1) },
+      { questionId: 'q-autre', correct: i % 2 === 0, given: 'X', expected: 'X', responseMs: 500 },
+    ]));
+  }
+  const stats = computeItemStats(hist, {});
+  const qs = stats.find((x) => x.id === 'q-stat');
+  ok(qs && qs.presented === 6 && qs.correct === 3 && qs.successRate === 0.5,
+    'stats : présentations/réussite exactes');
+  ok(qs.medianMs === 3000, `stats : temps médian exact (${qs.medianMs})`);
+  ok(Math.abs(qs.abandonRate - 1 / 6) < 1e-9, 'stats : taux abandon exact');
+  ok(qs.distribution.some((d) => d.label === 'Bonne' && d.count === 3), 'stats : distribution des réponses');
+  ok(qs.discrimination === null && MIN_N_DISCRIMINATION >= 10,
+    'stats : discrimination null si effectif insuffisant');
+  const anon = buildAnonymizedStatsExport(stats);
+  ok(!JSON.stringify(anon).includes('pseudonym') && anon.kind === 'item-statistics',
+    'stats : export anonymisé sans donnée personnelle');
+  ok(!/^=/.test(statsToCSV(stats).split('\n')[1] || ''), 'stats : CSV anti-injection formule');
+
+  // 29 — plateforme : rien d'existant verrouillé
+  ok(Object.keys(TIERS).length === 3, 'plateforme : 3 niveaux déclarés');
+  const available = FEATURES.filter((f) => f.status === 'available');
+  ok(available.length >= 10 && available.every((f) => f.tier === 'free'),
+    'plateforme : toutes les fonctionnalités disponibles sont gratuites');
+  ok(available.every((f) => isFeatureAvailable(f.id, 'free')),
+    'plateforme : aucune fonctionnalité existante verrouillée');
+  ok(FEATURES.filter((f) => f.status === 'planned').every((f) => !isFeatureAvailable(f.id, 'professional')),
+    'plateforme : premium/pro à venir, jamais achetable');
+  const platform = createPlatform();
+  ok(platform.tier === 'free' && platform.account.available === false
+    && platform.sync.available === false && platform.license.available === false,
+    'plateforme : adaptateurs futurs honnêtes (à venir)');
+
+  // 30 — architecture documentée, doublon normes supprimé
+  const arch = readFileSync(new URL('../ARCHITECTURE.md', import.meta.url), 'utf8');
+  ok(arch.includes('NOETIQ') && !arch.includes('IQ TEST PRO') && arch.includes('dépendances'),
+    'ARCHITECTURE.md présent, nom NOETIQ, graphe de dépendances');
+  const scoringSrc = readFileSync(new URL('../js/scoring.js', import.meta.url), 'utf8');
+  ok(!/export const NORMS/.test(scoringSrc), 'scoring : doublon normes supprimé (étape 30)');
+  console.log('  éditeur/matrices/statistiques/plateforme/architecture OK');
 }
 
 

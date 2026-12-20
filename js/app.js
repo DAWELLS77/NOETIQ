@@ -19,6 +19,12 @@ import { viewCognitiveProfile } from './views-profile.js';
 import { viewTracking } from './views-tracking.js';
 import { viewTraining } from './views-training.js';
 import { viewExaminer } from './views-examiner.js';
+import { viewEditor } from './views-editor.js';
+import { viewMatrixWorkshop } from './views-matrix.js';
+import { viewItemStats } from './views-stats.js';
+import { viewPremium } from './views-premium.js';
+import { loadCustomStore } from './custom-questions.js';
+import { banks } from './questions.js';
 import { sessionLaunchPlan, buildExaminerQuestions, markSessionDone } from './examiner.js';
 import { toast } from './ui.js';
 import './pwa.js'; // PWA : service worker + notification de mise à jour (étape 24)
@@ -58,9 +64,12 @@ function startTest({ session = null, testId = null, family = null, parcours = nu
     difficultyMode,
     usage: loadQuestionUsage(),
     performance: performanceByDomain(loadHistory()),
+    // Étape 26 : questions personnalisées dans les évaluations
+    // uniquement si l'utilisateur l'a explicitement activé.
+    includeCustom: loadCustomStore().includeInEvaluations === true,
   };
   const reserveFor = (questions) => (difficultyMode === 'adaptive'
-    ? reserveDefinitions(mode, difficultyMode, new Set(questions.map((q) => q.id)))
+    ? reserveDefinitions(mode, difficultyMode, new Set(questions.map((q) => q.id)), selectionOptions.includeCustom)
     : []);
   let engine;
   if (session) {
@@ -207,7 +216,10 @@ function render() {
   applyPreferences();
   const route = location.hash || '#/';
   renderNavigation(route);
-  const ctx = { navigate, startTest, applyPreferences, startExaminerSession };
+  const ctx = {
+    navigate, startTest, applyPreferences, startExaminerSession,
+    officialIds: new Set(Object.values(banks).flat().map((q) => q.id)),
+  };
 
   if (route === '#/' || route === '#') viewHome(container, ctx);
   else if (route === '#/tests') viewTests(container, ctx);
@@ -222,6 +234,10 @@ function render() {
   else if (route === '#/suivi') viewTracking(container, ctx);
   else if (route === '#/entrainement') viewTraining(container, ctx);
   else if (route === '#/examinateur') viewExaminer(container, ctx);
+  else if (route === '#/editeur') viewEditor(container, ctx);
+  else if (route === '#/matrices') viewMatrixWorkshop(container, ctx);
+  else if (route === '#/statistiques') viewItemStats(container, ctx);
+  else if (route === '#/premium') viewPremium(container, ctx);
   else if (route === '#/profil') viewProfile(container, ctx);
   else if (route === '#/parametres') viewSettings(container, ctx);
   else if (route === '#/confidentialite') viewPrivacy(container, ctx);

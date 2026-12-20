@@ -21,6 +21,7 @@ export const SCHEMA_VERSION = 2;
 export const DATA_KEYS = [
   'profile', 'settings', 'history', 'session', 'questionUsage',
   'trainingHistory', 'trainingState', 'examinerSessions', 'normTable',
+  'customQuestions', // étape 26 : questions personnalisées (éditeur)
   'schemaVersion',
 ];
 const memoryFallback = new Map();
@@ -208,6 +209,7 @@ function cleanDetail(d) {
     figure: cleanFigure(d.figure),
     ...(typeof d.errorType === 'string' ? { errorType: d.errorType.slice(0, 50) } : {}),
     ...(d.practice === true ? { practice: true } : {}),
+    ...(d.custom === true ? { custom: true } : {}),
   };
 }
 
@@ -302,6 +304,9 @@ export function cleanHistoryEntry(entry) {
   if (isPlainObject(entry.accessibility)) {
     out.accessibility = cleanPlainData(entry.accessibility);
   }
+  // Étape 26 : questions personnalisées incluses dans la passation.
+  const customCount = cleanInt(entry.customQuestionCount, { min: 0, max: 500 });
+  if (customCount !== null && customCount > 0) out.customQuestionCount = customCount;
   if (out.pointsEarned === null) delete out.pointsEarned;
   if (out.pointsPossible === null) delete out.pointsPossible;
   return out;

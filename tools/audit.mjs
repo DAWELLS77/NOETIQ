@@ -43,7 +43,7 @@ import {
 } from '../js/questions.js';
 import { FAMILIES, PARCOURS, EVALUATIONS, LEVELS, MODES } from '../js/config.js';
 import {
-  checkAnswer, canonicalText, DOMAINS, NORMS, experimentalIndex,
+  checkAnswer, canonicalText, DOMAINS, experimentalIndex,
 } from '../js/scoring.js';
 import {
   SCORING_VERSION, calibrationStatus, standardizedScore, percentile,
@@ -665,7 +665,7 @@ function guessingProbability(q) {
 const scoringPool = [...fixedDefs, ...sampledInstances];
 const scoringSection = {
   scoringVersion: SCORING_VERSION,
-  normsIntegrated: NORMS !== null,
+  normsIntegrated: calibrationStatus().calibrated === true,
   calibration: calibrationStatus(),
   standardizedWithoutNorms: standardizedScore(80, 'logic', '18-24 ans'),
   percentileWithoutNorms: percentile(80, 'logic', '18-24 ans'),

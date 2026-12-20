@@ -5,6 +5,8 @@ import { BANKS } from './data/index.js';
 import { extendedBank } from './data/extended.js';
 import { instantiateExtended } from './generators-extended.js';
 import { FAMILIES, LEVELS, modeConfig, servedLevels } from './config.js';
+import { matrixDefinitions, instantiateMatrix } from './matrix-generator.js';
+import { loadCustomQuestions, customToDefinition } from './custom-questions.js';
 
 // Version de la banque d'items. Incrémentée lors de l'adaptation
 // culturelle haïtienne du 2026-12-20 (gourdes, prénoms, contextes ;
@@ -39,7 +41,7 @@ export function validateBank(familyId, bank) {
     }
     if (q.type === 'numeric' && typeof q.answer !== 'number') errors.push(`${at}: réponse numérique absente`);
     if (q.type === 'text' && (!Array.isArray(q.accepted) || !q.accepted.length)) errors.push(`${at}: réponses texte acceptées absentes`);
-    if (['memory', 'speed', 'extended'].includes(q.type) && !q.generator) errors.push(`${at}: générateur absent`);
+    if (['memory', 'speed', 'extended', 'matrix-gen'].includes(q.type) && !q.generator) errors.push(`${at}: générateur absent`);
     if (q.type === 'extended' && !(q.params && q.params.kind)) errors.push(`${at}: params.kind absent (banque étendue)`);
   }
   return errors;
@@ -50,7 +52,9 @@ export function loadBanks() {
   for (const fam of FAMILIES) {
     // Banque de base + banque étendue (étape 14), ids stables et uniques.
     const bank = [...(BANKS[fam.id] || []),
-      ...extendedBank.filter((q) => q.family === fam.id)];
+      ...extendedBank.filter((q) => q.family === fam.id),
+      // Étape 27 : matrices générées algorithmiquement (unicité validée).
+      ...(fam.id === 'reasoning' ? matrixDefinitions() : [])];
     const errors = validateBank(fam.id, bank);
     if (errors.length) {
       // Une banque invalide est ignorée plutôt que de bloquer l'app.
@@ -324,7 +328,9 @@ export function instantiate(question) {
   // autre séquence que celle affichée à l'utilisateur.
   if (question.instantiated) return JSON.parse(JSON.stringify(question));
   let instance;
-  if (question.generator === 'extended' || question.type === 'extended') {
+  if (question.generator === 'matrix' || question.type === 'matrix-gen') {
+    instance = instantiateMatrix(question);
+  } else if (question.generator === 'extended' || question.type === 'extended') {
     instance = instantiateExtended(question);
   } else if (question.family === 'memory') instance = genMemory(question);
   else if (question.family === 'speed') instance = genSpeed(question);
@@ -407,9 +413,26 @@ export function smartSelect(pool, n, options = {}) {
   return picked;
 }
 
-function poolFor(familyId, mode, difficultyMode, domain = null) {
+/* Étape 26 : questions personnalisées (éditeur). Elles ne rejoignent
+   les évaluations que si l'utilisateur l'a explicitement activé
+   (options.includeCustom, décidé par app.js) ; l'entraînement les
+   inclut toujours. Elles portent custom:true et sont comptées dans
+   l'entrée d'historique pour la comparabilité. */
+export function customDefinitions() {
+  try {
+    return loadCustomQuestions().map(customToDefinition).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function poolFor(familyId, mode, difficultyMode, domain = null, includeCustom = false) {
   const levels = servedLevels(mode, difficultyMode);
-  return (banks[familyId] || []).filter((q) =>
+  const base = banks[familyId] || [];
+  const pool = includeCustom
+    ? [...base, ...customDefinitions().filter((q) => q.family === familyId)]
+    : base;
+  return pool.filter((q) =>
     levels.includes(q.level) && (!domain || domainOfDef(q) === domain));
 }
 
@@ -427,7 +450,7 @@ export function familyTestCount(mode = 'adult') {
 export function questionsForFamily(familyId, mode = 'adult', options = {}) {
   const difficultyMode = options.difficultyMode || 'standard';
   const levels = servedLevels(mode, difficultyMode);
-  let pool = poolFor(familyId, mode, difficultyMode);
+  let pool = poolFor(familyId, mode, difficultyMode, null, options.includeCustom === true);
   // Adaptatif : on démarre accessible, la réserve fournit les niveaux
   // supérieurs au fil des réussites.
   if (difficultyMode === 'adaptive') {
@@ -451,7 +474,7 @@ export function questionsForParcours(parcours, mode = 'adult', options = {}) {
   const out = [];
   const usedIds = new Set();
   for (const [familyId, count] of Object.entries(parcours.plan)) {
-    let pool = poolFor(familyId, mode, difficultyMode);
+    let pool = poolFor(familyId, mode, difficultyMode, null, options.includeCustom === true);
     if (difficultyMode === 'adaptive') {
       pool = pool.filter((q) => LEVELS.indexOf(q.level) <= 1);
     }
@@ -477,11 +500,12 @@ export function questionsForParcours(parcours, mode = 'adult', options = {}) {
 
 /* Réserve pour le moteur adaptatif (étape 12) : définitions non encore
    utilisées, instanciées à la demande lors d'un échange de question. */
-export function reserveDefinitions(mode = 'adult', difficultyMode = 'adaptive', excludeIds = new Set()) {
+export function reserveDefinitions(mode = 'adult', difficultyMode = 'adaptive', excludeIds = new Set(), includeCustom = false) {
   const levels = servedLevels(mode, difficultyMode === 'expert' ? 'expert' : 'standard');
   const out = [];
+  const custom = includeCustom ? customDefinitions() : [];
   for (const fam of FAMILIES) {
-    for (const q of banks[fam.id] || []) {
+    for (const q of [...(banks[fam.id] || []), ...custom.filter((c) => c.family === fam.id)]) {
       if (levels.includes(q.level) && !excludeIds.has(q.id)) out.push(q);
     }
   }
@@ -497,7 +521,7 @@ export function buildEvaluation(evaluation, mode = 'adult', options = {}) {
   const cfg = modeConfig(mode);
   const usedIds = new Set();
   const pickFrom = (familyId, domain, count) => {
-    let pool = poolFor(familyId, mode, difficultyMode, domain);
+    let pool = poolFor(familyId, mode, difficultyMode, domain, options.includeCustom === true);
     if (difficultyMode === 'adaptive') {
       pool = pool.filter((q) => LEVELS.indexOf(q.level) <= 1);
     }
