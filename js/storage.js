@@ -54,6 +54,7 @@ export function remove(key) {
 export const DEFAULT_PROFILE = {
   nickname: '',
   mode: 'adult', // adult | child
+  role: 'participant', // participant | examiner (étape 20, déclaratif, tout est local)
   difficultyMode: 'standard', // standard | adaptive | expert (étape 12)
   ageBracket: '',
   textSize: 'normal', // small | normal | large
@@ -124,6 +125,44 @@ export function recordQuestionUsage(details) {
   return usage;
 }
 
+/* ---------- Étape 19 : entraînement, STRICTEMENT séparé ----------
+   L'historique d'entraînement vit sous la clé 'trainingHistory' et
+   l'état d'entraînement (points, niveaux, objectif) sous
+   'trainingState'. Ils ne sont JAMAIS fusionnés avec 'history'
+   (évaluations) et ne produisent aucun score psychométrique. */
+export function loadTrainingHistory() {
+  const h = load('trainingHistory', []);
+  return Array.isArray(h) ? h : [];
+}
+
+export function addTrainingEntry(entry) {
+  const h = loadTrainingHistory();
+  h.unshift(entry);
+  save('trainingHistory', h.slice(0, 300));
+  return h;
+}
+
+export function loadTrainingState() {
+  const s = load('trainingState', null);
+  return s && typeof s === 'object' && !Array.isArray(s) ? s : null;
+}
+
+export function saveTrainingState(state) {
+  return save('trainingState', state);
+}
+
+/* ---------- Étape 20 : sessions examinateur ----------
+   Clé 'examinerSessions'. Données locales uniquement : aucun compte,
+   aucun serveur, aucun contrôle d'accès réel (voir js/examiner.js). */
+export function loadExaminerSessions() {
+  const s = load('examinerSessions', []);
+  return Array.isArray(s) ? s : [];
+}
+
+export function saveExaminerSessions(sessions) {
+  return save('examinerSessions', Array.isArray(sessions) ? sessions.slice(0, 200) : []);
+}
+
 export function exportAllData() {
   return {
     app: 'NOETIQ',
@@ -131,9 +170,13 @@ export function exportAllData() {
     profile: loadProfile(),
     history: loadHistory(),
     questionUsage: loadQuestionUsage(),
+    trainingHistory: loadTrainingHistory(),
+    trainingState: loadTrainingState(),
+    examinerSessions: loadExaminerSessions(),
   };
 }
 
 export function eraseAllData() {
-  ['profile', 'history', 'session', 'questionUsage'].forEach(remove);
+  ['profile', 'history', 'session', 'questionUsage',
+    'trainingHistory', 'trainingState', 'examinerSessions', 'normTable'].forEach(remove);
 }

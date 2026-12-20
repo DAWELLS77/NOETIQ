@@ -11,7 +11,11 @@ export const NAV_ITEMS = [
   { route: '#/tests', label: 'Tests', icon: 'tests', match: (r) => r.startsWith('#/tests') || r.startsWith('#/test/') },
   { route: '#/resultats', label: 'Résultats', icon: 'chart', match: (r) => r.startsWith('#/resultats') || r.startsWith('#/rapport') || r.startsWith('#/comparer') },
   { route: '#/analyse', label: 'Analyse cognitive', icon: 'brain', match: (r) => r.startsWith('#/analyse') },
-  { route: '#/profil', label: 'Profil', icon: 'user', match: (r) => r.startsWith('#/profil') },
+  { route: '#/profil-cognitif', label: 'Profil cognitif', icon: 'analysis', match: (r) => r.startsWith('#/profil-cognitif') },
+  { route: '#/suivi', label: 'Suivi & comparaison', icon: 'clock', match: (r) => r.startsWith('#/suivi') },
+  { route: '#/entrainement', label: 'Entraînement', icon: 'play', match: (r) => r.startsWith('#/entrainement') },
+  { route: '#/examinateur', label: 'Examinateur', icon: 'tests', match: (r) => r.startsWith('#/examinateur') },
+  { route: '#/profil', label: 'Profil', icon: 'user', match: (r) => r === '#/profil' },
   { route: '#/apropos', label: 'À propos', icon: 'info', match: (r) => r.startsWith('#/apropos') },
 ];
 

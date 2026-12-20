@@ -198,3 +198,48 @@ body.child-mode .vertical-menu-item.active{color:#7c3aed;background:#f1eafd}
 .formal-intro ul{padding-left:1.2em}
 .formal-intro li{margin:8px 0}
 details summary{cursor:pointer;font-weight:600;padding:8px 0}
+
+/* --- Étapes 16-20 : profil cognitif, suivi, graphiques --- */
+.chart-card{display:flex;flex-direction:column}
+.chart-card h3{margin-top:0}
+.chart-svg{width:100%;max-width:520px;height:auto;display:block;margin:auto}
+.chart-explain{margin-top:auto;padding-top:12px}
+.chart-legend{display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:center;
+  margin:8px 0 0;color:var(--muted);font-size:.92em}
+.legend-dot{display:inline-block;width:12px;height:12px;border-radius:50%;
+  margin-right:7px;vertical-align:-1px}
+.relative-list{margin:8px 0;padding-left:1.2em}
+.relative-list li{margin:8px 0}
+.delta-pos{color:var(--ok);font-weight:700}
+.delta-neg{color:var(--warn);font-weight:700}
+.filter-card{margin:16px 0}
+.filter-grid{display:grid;gap:12px 16px}
+@media(min-width:700px){.filter-grid{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:460px) and (max-width:699px){.filter-grid{grid-template-columns:repeat(2,1fr)}}
+.filter-field{display:block}
+.filter-field>span{display:block;font-weight:700;color:var(--navy);margin-bottom:6px}
+.filter-field input[type=date]{font:inherit;padding:12px 14px;border:2px solid var(--line);
+  border-radius:var(--radius);width:100%;background:#fff;color:var(--ink);min-height:48px}
+.filter-field input[type=date]:focus{border-color:var(--blue);outline:none}
+.compare-bar{margin:16px 0;border-color:var(--blue)}
+.comparison-card{margin:16px 0}
+.session-summary{box-shadow:none}
+.warning-box{margin-top:16px}
+.warning-list{margin:8px 0 0;padding-left:1.2em}
+.warning-list li{margin:6px 0}
+.timeline{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.timeline-item{display:flex;flex-wrap:wrap;gap:14px;align-items:center;
+  justify-content:space-between}
+.timeline-item.selected{border-color:var(--blue);background:var(--blue-soft)}
+.timeline-main{flex:1;min-width:240px}
+.timeline-date{margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.timeline-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.compare-check-label{display:inline-flex;align-items:center;gap:9px;font-weight:700;
+  color:var(--navy);cursor:pointer;min-height:44px;padding:8px 12px;
+  border:2px solid var(--line);border-radius:var(--radius);background:#fff}
+.compare-check-label input[type=checkbox]{width:22px;height:22px;flex:none;cursor:pointer}
+body.child-mode .compare-check-label{border-radius:999px}
+@media print{
+  .chart-card,.timeline-item,.comparison-card{break-inside:avoid}
+  .filter-card,.compare-bar{display:none!important}
+}

@@ -6,12 +6,25 @@ import { summarize, describeAnswer, describeCorrect, domainOf, checkAnswer, DOMA
 import { saveSession, clearSession, addHistoryEntry, loadProfile, recordQuestionUsage } from './storage.js';
 import { instantiate, adaptiveStep } from './questions.js';
 import { classifyError } from './analysis.js';
+import { SCORING_VERSION } from './psychometrics.js';
 import { LEVELS, difficultyModeConfig } from './config.js';
 
 export class TestEngine {
+  /* Options ajoutées aux étapes 19-20 (rétrocompatibles, défauts = comportement historique) :
+     - training: true → série d'entraînement : feedback immédiat après chaque
+       exercice, AUCUNE entrée dans l'historique d'évaluations, aucun indice
+       psychométrique, aucune sauvegarde de session reprenable ; onFinish
+       reçoit un résumé d'entraînement (voir finish()).
+     - entryMeta: objet fusionné dans l'entrée d'historique (ex. session
+       examinateur : { source:'examiner', participantPseudonym,
+       examinerSessionId }) ; les champs du moteur restent prioritaires. */
   constructor({ container, testId, title, kind, mode, questions, timeLimitMin, allowBack,
     session = null, onFinish, onExit, difficultyMode = 'standard', reserve = [],
-    sectionStarts = [], practiceCount = 0, evaluation = null }) {
+    sectionStarts = [], practiceCount = 0, evaluation = null,
+    training = false, entryMeta = null }) {
+    this.training = Boolean(training);
+    this.entryMeta = session ? (session.entryMeta || entryMeta) : entryMeta;
+    this.feedback = null; // entraînement : correction affichée pour la question courante
     this.container = container;
     this.testId = testId;
     this.title = title;
@@ -75,7 +88,7 @@ export class TestEngine {
         }
       },
       () => {
-        toast('Temps écoulé : fin du test.');
+        toast(this.training ? 'Temps écoulé : fin de la série d’entraînement.' : 'Temps écoulé : fin du test.');
         this.finish(true);
       },
     );
@@ -172,15 +185,20 @@ export class TestEngine {
 
   persist() {
     if (this.finished) return;
+    // Entraînement (étape 19) : jamais de session reprenable, pour ne pas
+    // polluer la reprise d'évaluation ni mélanger les deux historiques.
+    if (this.training) return;
     saveSession({
       testId: this.testId, title: this.title, kind: this.kind, mode: this.mode,
       questions: this.questions, answers: this.answers, responseMs: this.responseMs,
       index: this.index, remainingSec: this.remainingSec,
       allowBack: this.allowBack, startedAt: this.startedAt, savedAt: Date.now(),
-      difficultyMode: this.difficultyMode, sectionStarts: this.sectionStarts,
+      difficultyMode: this.difficultyMode,
+      scoringVersion: SCORING_VERSION, sectionStarts: this.sectionStarts,
       practiceCount: this.practiceCount, evaluation: this.evaluation,
       difficultyHistory: this.difficultyHistory, adaptiveState: this.adaptiveState,
       evaluatedIndices: [...this.evaluatedIndices],
+      entryMeta: this.entryMeta,
     });
   }
 
@@ -210,9 +228,40 @@ export class TestEngine {
       return;
     }
     this.index = i;
+    this.feedback = null;
     this.phase = this.needsShowPhase(this.current()) && this.answers[i] === null ? 'show' : 'answer';
     this.render();
     this.persist();
+  }
+
+  /* Étape 19 : validation en entraînement → correction immédiate.
+     Verrouille la question, arrête son chronomètre, affiche bonne
+     réponse + explication pédagogique, puis l'utilisateur avance
+     manuellement. Ne concerne que le mode training. */
+  validateAnswer(timeUp = false) {
+    if (!this.training || this.finished || this.feedback) return;
+    if (this.phase === 'show') return; // phase mémoire : rien à valider
+    this.recordResponseTime();
+    if (this.perQuestionTimer) { this.perQuestionTimer.stop(); this.perQuestionTimer = null; }
+    const q = this.current();
+    const answer = this.answers[this.index];
+    this.locked.add(this.index);
+    this.feedback = {
+      index: this.index,
+      correct: checkAnswer(q, answer),
+      given: describeAnswer(q, answer),
+      expected: describeCorrect(q),
+      explanation: q.explanation || '',
+      timeUp: Boolean(timeUp),
+    };
+    this.render();
+  }
+
+  advanceTraining() {
+    if (!this.training || this.finished) return;
+    this.feedback = null;
+    if (this.index < this.questions.length - 1) this.goTo(this.index + 1);
+    else this.finish(false);
   }
 
   /* Étape 12 : difficulté adaptative par domaine.
@@ -289,9 +338,11 @@ export class TestEngine {
     <div class="test-head">
       <div>
         <h1 style="font-size:1.4em;margin:0">${esc(this.title)}</h1>
-        <p class="muted" style="margin:4px 0 0">Question ${this.index + 1} sur ${total} · <span id="answered-count">${answered}</span> répondue(s)
+        <p class="muted" style="margin:4px 0 0">${this.training ? 'Exercice' : 'Question'} ${this.index + 1} sur ${total} · <span id="answered-count">${answered}</span> répondue(s)
         · <span class="badge">${esc(q.level)}</span> <span class="badge">${esc(q.subcategory || q.category)}</span>
-        <span class="badge warn">Mode ${esc(difficultyModeConfig(this.difficultyMode).name)}</span>
+        ${this.training
+          ? '<span class="badge ok">Entraînement — hors évaluation, aucun score</span>'
+          : `<span class="badge warn">Mode ${esc(difficultyModeConfig(this.difficultyMode).name)}</span>`}
         ${q.practice ? '<span class="badge ok">Entraînement — non noté</span>' : ''}</p>
       </div>
       ${this.profile.showTimer ? `<div class="timer" id="total-timer" aria-label="Temps restant">⏱ ${formatClock(this.remainingSec)}</div>` : '<div id="total-timer" hidden></div>'}
@@ -304,17 +355,31 @@ export class TestEngine {
       ${this.mode === 'child' ? '<p class="badge ok">À toi de jouer, tu vas y arriver !</p>' : ''}
       <p class="question-prompt">${esc(q.prompt)}</p>
       <div id="question-body">${this.renderBody(q)}</div>
-      ${this.locked.has(this.index) ? '<p class="notice">Temps écoulé pour cette question : elle est verrouillée.</p>' : ''}
+      ${this.locked.has(this.index) && !this.training ? '<p class="notice">Temps écoulé pour cette question : elle est verrouillée.</p>' : ''}
     </section>
+    ${this.training && this.feedback && this.feedback.index === this.index ? `
+    <div class="review-item ${this.feedback.correct ? 'correct' : 'wrong'}" aria-live="polite">
+      <p><span class="badge ${this.feedback.correct ? 'ok' : 'bad'}">${this.feedback.correct ? 'Bonne réponse !' : 'Pas tout à fait'}</span>
+      ${this.feedback.timeUp ? '<span class="badge warn">Temps écoulé pour cet exercice</span>' : ''}</p>
+      <p>Ta réponse : <strong>${esc(this.feedback.given)}</strong><br>
+      Bonne réponse : <strong>${esc(this.feedback.expected)}</strong></p>
+      ${this.feedback.explanation ? `<p class="muted">${esc(this.feedback.explanation)}</p>` : ''}
+    </div>` : ''}
     <div class="test-nav">
-      <button type="button" class="btn secondary" id="btn-quit">Quitter (reprendre plus tard)</button>
+      <button type="button" class="btn secondary" id="btn-quit">${this.training ? 'Quitter la série' : 'Quitter (reprendre plus tard)'}</button>
       <div style="display:flex;gap:12px;flex-wrap:wrap">
-        ${this.allowBack ? `<button type="button" class="btn secondary" id="btn-prev" ${this.index === 0 ? 'disabled' : ''}>← Précédent</button>` : ''}
+        ${this.training
+          ? (this.phase === 'show'
+            ? '<span class="muted">Mémorise bien…</span>'
+            : this.feedback
+              ? `<button type="button" class="btn" id="btn-training-next">${this.index < total - 1 ? 'Exercice suivant →' : 'Voir le résumé de la série'}</button>`
+              : '<button type="button" class="btn" id="btn-validate">Valider ma réponse</button>')
+          : `${this.allowBack ? `<button type="button" class="btn secondary" id="btn-prev" ${this.index === 0 ? 'disabled' : ''}>← Précédent</button>` : ''}
         ${this.index < total - 1
           ? (q.family === 'speed'
             ? '<span class="muted">Réponds : la question suivante arrive automatiquement.</span><button type="button" class="btn secondary" id="btn-skip">Passer cette question</button>'
             : '<button type="button" class="btn" id="btn-next">Suivant →</button>')
-          : '<button type="button" class="btn" id="btn-finish">Terminer le test</button>'}
+          : '<button type="button" class="btn" id="btn-finish">Terminer le test</button>'}`}
       </div>
     </div>`;
 
@@ -442,6 +507,12 @@ export class TestEngine {
         q.timeLimitSec,
         (sec) => { el.textContent = `Temps pour cette question : ${formatClock(sec)}`; },
         () => {
+          if (this.training) {
+            // Entraînement : le temps écoulé déclenche la correction.
+            toast('Temps écoulé : voici la correction.');
+            this.validateAnswer(true);
+            return;
+          }
           this.locked.add(this.index);
           toast('Temps écoulé pour cette question.');
           this.render();
@@ -469,9 +540,15 @@ export class TestEngine {
       this.recordResponseTime();
       this.persist();
       this.destroy();
-      toast('Session sauvegardée : tu pourras la reprendre depuis la page Tests.');
+      toast(this.training
+        ? 'Série d’entraînement interrompue : rien n’a été enregistré.'
+        : 'Session sauvegardée : tu pourras la reprendre depuis la page Tests.');
       if (this.onExit) this.onExit();
     });
+    const validate = $('#btn-validate');
+    if (validate) validate.addEventListener('click', () => this.validateAnswer(false));
+    const trainingNext = $('#btn-training-next');
+    if (trainingNext) trainingNext.addEventListener('click', () => this.advanceTraining());
     const ready = $('#btn-ready');
     if (ready) ready.addEventListener('click', () => {
       this.phase = 'answer';
@@ -484,7 +561,10 @@ export class TestEngine {
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          if (this.index < this.questions.length - 1) this.goTo(this.index + 1);
+          if (this.training) {
+            if (this.feedback) this.advanceTraining();
+            else this.validateAnswer(false);
+          } else if (this.index < this.questions.length - 1) this.goTo(this.index + 1);
           else this.confirmFinish();
         }
       });
@@ -514,6 +594,12 @@ export class TestEngine {
       }
       if (this.advancing) return;
       this.setAnswer(i);
+      if (this.training) {
+        // Choix unique en entraînement (vitesse comprise) : correction
+        // immédiate au clic, pas d'avance automatique.
+        this.validateAnswer(false);
+        return;
+      }
       if (q.family === 'speed') {
         this.advancing = true;
         // Passage rapide : on avance automatiquement, sauf si
@@ -564,9 +650,62 @@ export class TestEngine {
     this.finished = true;
     this.recordResponseTime();
     this.destroy();
-    clearSession();
+    // Entraînement : ne jamais effacer une éventuelle session d'évaluation.
+    if (!this.training) clearSession();
     const summary = summarize(this.questions, this.answers, this.responseMs);
+    const details = summary.details.map((d) => {
+      const detail = {
+        questionId: d.question.id,
+        prompt: d.question.prompt,
+        family: d.question.family,
+        domain: domainOf(d.question),
+        level: d.question.level,
+        category: d.question.category,
+        subcategory: d.question.subcategory || d.question.category,
+        correct: d.correct,
+        given: describeAnswer(d.question, d.answer),
+        expected: describeCorrect(d.question),
+        explanation: d.question.explanation,
+        responseMs: d.responseMs,
+        figure: d.question.figure || null,
+      };
+      if (!this.training && !d.correct) detail.errorType = classifyError(detail);
+      return detail;
+    });
+    /* Étape 19 — DÉCISION documentée : l'entraînement marque les questions
+       comme vues via recordQuestionUsage (évite les répétitions lors des
+       évaluations suivantes) mais n'affecte AUCUN score d'évaluation :
+       pas d'entrée dans l'historique, pas d'indice psychométrique. Le
+       résumé ci-dessous part uniquement vers l'historique d'entraînement
+       séparé, géré par l'appelant (js/training.js). */
+    recordQuestionUsage(summary.details.map((d) => ({
+      questionId: d.question.id, correct: d.correct, practice: d.question.practice,
+    })));
+    if (this.training) {
+      const trainingSummary = {
+        id: `train-${Date.now()}`,
+        date: new Date().toISOString(),
+        testId: this.testId,
+        title: this.title,
+        kind: 'training',
+        mode: this.mode,
+        timeExpired: Boolean(timeExpired),
+        durationMs: Date.now() - this.startedAt,
+        total: summary.total,
+        correct: summary.correct,
+        wrong: summary.wrong,
+        percent: summary.percent,
+        avgMs: summary.avgMs,
+        totalMs: summary.totalMs,
+        details,
+        // Volontairement ABSENTS : experimentalIndex, profile, strengths…
+      };
+      if (this.onFinish) this.onFinish(trainingSummary);
+      return;
+    }
     const entry = {
+      // entryMeta d'abord : les champs du moteur ci-dessous restent prioritaires.
+      ...(this.entryMeta || {}),
       id: `eval-${Date.now()}`,
       date: new Date().toISOString(),
       testId: this.testId,
@@ -590,33 +729,13 @@ export class TestEngine {
       avgMs: summary.avgMs,
       totalMs: summary.totalMs,
       difficultyMode: this.difficultyMode,
+      scoringVersion: SCORING_VERSION,
       difficultyHistory: this.difficultyHistory,
       bySubcategory: summary.bySubcategory,
       pointsEarned: summary.pointsEarned,
       pointsPossible: summary.pointsPossible,
-      details: summary.details.map((d) => {
-        const detail = {
-          questionId: d.question.id,
-          prompt: d.question.prompt,
-          family: d.question.family,
-          domain: domainOf(d.question),
-          level: d.question.level,
-          category: d.question.category,
-          subcategory: d.question.subcategory || d.question.category,
-          correct: d.correct,
-          given: describeAnswer(d.question, d.answer),
-          expected: describeCorrect(d.question),
-          explanation: d.question.explanation,
-          responseMs: d.responseMs,
-          figure: d.question.figure || null,
-        };
-        if (!d.correct) detail.errorType = classifyError(detail);
-        return detail;
-      }),
+      details,
     };
-    recordQuestionUsage(summary.details.map((d) => ({
-      questionId: d.question.id, correct: d.correct, practice: d.question.practice,
-    })));
     addHistoryEntry(entry);
     if (this.onFinish) this.onFinish(entry);
   }

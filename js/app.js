@@ -10,7 +10,12 @@ import {
   reserveDefinitions, performanceByDomain,
 } from './questions.js';
 import { loadProfile, loadHistory, loadQuestionUsage } from './storage.js';
-import { modeConfig } from './config.js';
+import { modeConfig, PARCOURS } from './config.js';
+import { viewCognitiveProfile } from './views-profile.js';
+import { viewTracking } from './views-tracking.js';
+import { viewTraining } from './views-training.js';
+import { viewExaminer } from './views-examiner.js';
+import { sessionLaunchPlan, buildExaminerQuestions, markSessionDone } from './examiner.js';
 import { toast } from './ui.js';
 
 const container = document.getElementById('contenu');
@@ -138,12 +143,66 @@ function startTest({ session = null, testId = null, family = null, parcours = nu
   window.scrollTo({ top: 0 });
 }
 
+/* Étape 20 : lancement d'une session préparée par l'examinateur.
+   L'entrée d'historique porte source:'examiner' (entryMeta) pour la
+   comparabilité (étape 18). Outil expérimental, pas une certification. */
+function startExaminerSession(session) {
+  stopEngine();
+  const plan = sessionLaunchPlan(session);
+  const usage = loadQuestionUsage();
+  const performance = performanceByDomain(loadHistory());
+  let built;
+  if (plan.customModules || session.evaluationId) {
+    built = buildExaminerQuestions(session, { usage, performance });
+  } else if (session.parcoursId) {
+    const parcours = PARCOURS.find((x) => x.id === session.parcoursId);
+    built = { questions: parcours ? questionsForParcours(parcours, session.mode,
+      { difficultyMode: session.difficultyMode, usage, performance }) : [],
+      sectionStarts: [], practiceCount: 0, evaluation: null };
+  } else if (session.familyId) {
+    built = { questions: questionsForFamily(session.familyId, session.mode,
+      { difficultyMode: session.difficultyMode, usage, performance }),
+      sectionStarts: [], practiceCount: 0, evaluation: null };
+  } else {
+    built = buildExaminerQuestions(session, { usage, performance });
+  }
+  if (!built.questions.length) { toast('Aucune question disponible pour cette session.'); return; }
+  const engine = new TestEngine({
+    container,
+    testId: plan.testId,
+    title: plan.title,
+    kind: plan.kind,
+    mode: plan.mode,
+    questions: built.questions,
+    timeLimitMin: plan.durationMin,
+    allowBack: plan.allowBack,
+    difficultyMode: plan.difficultyMode,
+    reserve: plan.difficultyMode === 'adaptive'
+      ? reserveDefinitions(plan.mode, plan.difficultyMode, new Set(built.questions.map((q) => q.id))) : [],
+    sectionStarts: built.sectionStarts || [],
+    practiceCount: built.practiceCount || 0,
+    evaluation: built.evaluation || null,
+    entryMeta: plan.entryMeta,
+    onFinish: (entry) => {
+      activeEngine = null;
+      markSessionDone(session.id, entry.id);
+      navigate(`#/rapport/${entry.id}`);
+    },
+    onExit: () => { activeEngine = null; navigate('#/examinateur'); },
+  });
+  activeEngine = engine;
+  renderNavigation('#/examinateur');
+  engine.start();
+  container.focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
+}
+
 function render() {
   stopEngine();
   applyPreferences();
   const route = location.hash || '#/';
   renderNavigation(route);
-  const ctx = { navigate, startTest, applyPreferences };
+  const ctx = { navigate, startTest, applyPreferences, startExaminerSession };
 
   if (route === '#/' || route === '#') viewHome(container, ctx);
   else if (route === '#/tests') viewTests(container, ctx);
@@ -154,6 +213,10 @@ function render() {
     const [idA, idB] = route.slice('#/comparer/'.length).split('/');
     viewCompare(container, { ...ctx, idA, idB });
   } else if (route === '#/analyse') viewAnalysis(container, ctx);
+  else if (route === '#/profil-cognitif') viewCognitiveProfile(container, ctx);
+  else if (route === '#/suivi') viewTracking(container, ctx);
+  else if (route === '#/entrainement') viewTraining(container, ctx);
+  else if (route === '#/examinateur') viewExaminer(container, ctx);
   else if (route === '#/profil') viewProfile(container, ctx);
   else if (route === '#/apropos') viewAbout(container);
   else {

@@ -3,6 +3,7 @@ import { esc, figureSVG } from './ui.js';
 import { DOMAINS } from './scoring.js';
 import { formatDuration } from './timer.js';
 import { familyById } from './config.js';
+import { calibrationStatus } from './psychometrics.js';
 
 export function radarSVG(profile, secondProfile = null, size = 320) {
   const cx = 200;
@@ -105,6 +106,8 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
     ${entry.difficultyHistory && entry.difficultyHistory.length ? `<p class="muted">Historique de difficulté :
     ${entry.difficultyHistory.map((h) => `${esc(h.domain)} → ${esc(h.level)} (${esc(h.reason)})`).join(' · ')}</p>` : ''}
     ${typeof entry.pointsPossible === 'number' ? `<p class="muted">Barème : ${entry.pointsEarned}/${entry.pointsPossible} points (pondérés par niveau).</p>` : ''}
+    <p class="muted">${esc(entry.scoringVersion ? `Notation ${entry.scoringVersion}` : 'Notation : ancienne version (avant versionnement)')}${entry.source === 'examiner' ? ` · passation préparée par un examinateur${entry.participantPseudonym ? ` · participant : ${esc(entry.participantPseudonym)}` : ''}` : ''}</p>
+    ${calibrationStatus().calibrated ? '' : '<p class="muted">Score standardisé / percentile : <strong>indisponible faute de normes validées</strong> — aucun percentile ni âge mental n’est inventé.</p>'}
 
     <div class="grid grid-4">
       <div class="card"><div class="stat-num">${entry.correct}/${entry.total}</div><p class="muted">Bonnes réponses</p></div>

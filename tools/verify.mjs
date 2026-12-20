@@ -17,6 +17,22 @@ import { FAMILIES, PARCOURS, EVALUATIONS, LEVELS } from '../js/config.js';
 import { figureSVG } from '../js/ui.js';
 import { radarSVG } from '../js/results.js';
 import { readFileSync } from 'node:fs';
+import {
+  SCORING_VERSION, scoringVersionLabel, calibrationStatus, validateNormTable,
+  importNormTable, clearNormTable, standardizedScore, percentile,
+  confidenceInterval, rawScores, itemAnalysis, reliabilityEstimate, validityNotes,
+} from '../js/psychometrics.js';
+import {
+  chronological, filterHistory, comparabilityWarnings, compareSessions,
+  multiCompare, detectChanges, regularity, aggregateProfile,
+} from '../js/tracking.js';
+import {
+  TRAINING_DOMAINS, dailyTraining, computeStreaks, trainingLevelForPoints,
+  applyTrainingSession, defaultTrainingState,
+} from '../js/training.js';
+import {
+  ROLES, can, createExaminerSession, sessionLaunchPlan, sessionsToCSV,
+} from '../js/examiner.js';
 
 let failures = 0;
 let checks = 0;
@@ -438,6 +454,134 @@ console.log('== Menu vertical, aucun menu bas ==');
   ok(nav.includes('Analyse cognitive') && nav.includes('#/analyse'),
     'Analyse cognitive dans le menu');
   ok(!/padding-bottom:\s*76px/.test(css), 'ancien padding bas supprimé (contenu non masqué)');
+}
+
+
+console.log('== Étapes 16-18 : profil, normes, suivi ==');
+{
+  const mk = (id, date, percent, extra = {}) => ({
+    id, date, title: 'Test ' + id, kind: 'parcours', testId: 'express', mode: 'adult',
+    difficultyMode: 'standard', scoringVersion: SCORING_VERSION, durationMs: 300000,
+    total: 10, correct: percent / 10, wrong: 10 - percent / 10, percent,
+    experimentalIndex: percent, avgMs: 5000,
+    speed: { avgMs: 2000, accuracy: percent / 100 },
+    byDomain: { logic: { correct: percent / 10, wrong: 10 - percent / 10, total: 10, percent, avgMs: 5000 } },
+    bySubcategory: { Suites: { correct: percent / 10, wrong: 10 - percent / 10, total: 10, percent, avgMs: 5000 } },
+    profile: DOMAINS.map((d) => ({ id: d.id, name: d.name, correct: 5, wrong: 5, total: d.id === 'logic' ? 10 : 0, percent: d.id === 'logic' ? percent : null, avgMs: 5000 })),
+    details: Array.from({ length: 10 }, (_, i) => ({
+      questionId: 'q' + i, domain: 'logic', subcategory: 'Suites',
+      correct: i < percent / 10, responseMs: 5000,
+      ...(i < percent / 10 ? {} : { errorType: 'abstrait' }),
+    })),
+    ...extra,
+  });
+  const hist = [mk('c', '2026-12-03T10:00:00Z', 80), mk('a', '2026-12-01T10:00:00Z', 50),
+    mk('b', '2026-12-02T10:00:00Z', 60),
+    { id: 't', date: '2026-12-02T12:00:00Z', kind: 'training', percent: 100, total: 6, correct: 6 }];
+  ok(chronological(hist).map((e) => e.id).join(',') === 'a,b,t,c', 'chronologique sans mutation');
+  const agg = aggregateProfile(hist);
+  ok(agg.sessions === 3, 'profil agrégé : entraînement exclu');
+  ok(agg.percent === 63, `profil agrégé précision (${agg.percent} %)`);
+  ok(agg.byDomain.length === 6, 'profil agrégé 6 domaines');
+  ok(agg.errorDistribution.length >= 1 && agg.errorDistribution[0].count > 0, 'répartition des erreurs');
+  const reg = regularity(chronological(hist).filter((e) => e.kind !== 'training'));
+  ok(reg && reg.count === 3 && reg.sdPercent > 0 && Boolean(reg.label), 'régularité calculée');
+  ok(regularity([hist[0]]) === null, 'régularité null si <2 sessions');
+  ok(filterHistory(hist, { difficultyMode: 'standard' }).length === 3, 'filtre difficulté');
+  ok(filterHistory(hist, { domain: 'logic' }).length === 3, 'filtre domaine testé');
+  ok(filterHistory(hist, { from: '2026-12-02', to: '2026-12-02T23:59:59Z' }).length === 2, 'filtre dates');
+  ok(comparabilityWarnings(hist[1], hist[2]).length === 0, 'sessions comparables : aucun avertissement');
+  const mixed = comparabilityWarnings(hist[1],
+    mk('x', '2026-12-04T10:00:00Z', 70, { mode: 'child', difficultyMode: 'expert', source: 'examiner', scoringVersion: undefined, durationMs: 60000 }));
+  ok(mixed.length >= 4, `avertissements de comparabilité (${mixed.length})`);
+  const cmp = compareSessions(hist[1], hist[0]);
+  ok(cmp.deltaPercent === 30 && /apprentissage/i.test(cmp.interpretation), 'comparaison prudente, effet d’apprentissage');
+  ok(!/QI en hausse|hausse du QI/i.test(cmp.interpretation), 'jamais d’interprétation QI en hausse');
+  ok(multiCompare(chronological(hist)).byDomain.length === 6, 'multi-comparaison 6 domaines');
+  const changes = detectChanges(chronological(hist).filter((e) => e.kind !== 'training'));
+  ok(changes.firstVsLast && changes.firstVsLast.deltaPercent === 30, 'détection progrès première vs dernière');
+  ok(rawScores(hist[0]).global.percent === 80, 'scores bruts');
+
+  // Normes : null sans import, refus invalide, cohérence avec import de test.
+  clearNormTable(new Map());
+  ok(standardizedScore(80, 'logic', '18-24 ans') === null, 'score standardisé null sans normes');
+  ok(percentile(80, 'logic', '18-24 ans') === null, 'percentile null sans normes (jamais inventé)');
+  ok(confidenceInterval(80, 'logic', '18-24 ans') === null, 'IC null sans normes');
+  ok(calibrationStatus().calibrated === false, 'non calibré sans normes');
+  ok(scoringVersionLabel().includes(SCORING_VERSION), 'version de notation affichée');
+  const store = new Map();
+  const bad = { version: 'x', source: 'y', validated: false, issuedAt: '2026-01-01',
+    ageBrackets: { '18-24 ans': { domains: { logic: { mean: 50, sd: 10 } } } } };
+  ok(validateNormTable(bad).ok === false, 'table non validée refusée');
+  ok(importNormTable(bad, store).ok === false, 'import invalide refusé');
+  ok(standardizedScore(50, 'logic', '18-24 ans') === null, 'toujours null après import refusé');
+  const table = { version: 'test-verify', source: 'table synthétique de vérification (non réelle)',
+    validated: true, issuedAt: '2026-01-01',
+    ageBrackets: { '18-24 ans': { domains: { logic: { mean: 50, sd: 10, reliability: 0.9 } } } } };
+  ok(importNormTable(table, store).ok === true, 'import valide accepté');
+  const std = standardizedScore(50, 'logic', '18-24 ans');
+  ok(std && std.value === 100 && !('iq' in std), 'mean -> score standard 100, aucun champ iq');
+  ok(Math.abs(percentile(50, 'logic', '18-24 ans') - 50) < 0.2, 'percentile au mean ~50');
+  const ci = confidenceInterval(50, 'logic', '18-24 ans');
+  ok(ci && ci.low < 100 && ci.high > 100, 'IC autour du score standard');
+  clearNormTable(store);
+  ok(standardizedScore(50, 'logic', '18-24 ans') === null, 'retour null après retrait des normes');
+  ok(itemAnalysis(hist).items.length === 10, 'analyse des items descriptive locale');
+  ok(reliabilityEstimate(hist).available === false, 'fidélité indisponible si données insuffisantes');
+  ok(validityNotes().every((v) => v.established === false), 'validité jamais prétendue établie');
+  const rep = reportHTML({ ...hist[0], strengths: [], toWork: [], byLevel: {}, byFamily: {} });
+  ok(rep.includes(SCORING_VERSION), 'rapport affiche la version de notation');
+  ok(rep.includes('indisponible faute de normes'), 'rapport : standardisé indisponible sans normes');
+  console.log('  profil/régularité/normes null+import/comparabilité/filtres OK');
+}
+
+console.log('== Étapes 19-20 : entraînement séparé, examinateur ==');
+{
+  ok(TRAINING_DOMAINS.length === 6, '6 entraînements');
+  const d1 = dailyTraining('2026-12-20', 'adult');
+  const d2 = dailyTraining('2026-12-20', 'adult');
+  const ids = (x) => JSON.stringify(x.questions ? x.questions.map((q) => q.id) : x);
+  ok(ids(d1) === ids(d2), 'quotidien déterministe par date');
+  const streak = computeStreaks([
+    { date: '2026-12-19T10:00:00' }, { date: '2026-12-20T10:00:00' },
+  ], '2026-12-20');
+  ok((streak.current ?? streak.currentStreak ?? 0) >= 2, 'série de jours consécutifs');
+  ok(trainingLevelForPoints(0) && trainingLevelForPoints(10000), 'niveaux d’entraînement bornés');
+  const applied = applyTrainingSession(defaultTrainingState(), {
+    date: '2026-12-20T10:00:00', domain: 'logic', correct: 4, total: 5,
+    details: [{ correct: true, level: 'Facile' }],
+  });
+  ok(applied && !('experimentalIndex' in applied), 'entraînement : aucun indice psychométrique');
+  ok(can('examiner', 'prepare-session') === true, 'examinateur peut préparer une session');
+  ok(can('participant', 'prepare-session') === false, 'participant ne peut pas préparer de session');
+  ok(Boolean(ROLES.participant) && Boolean(ROLES.examiner), 'deux rôles déclarés');
+  const session = createExaminerSession({ participantPseudonym: 'Pseudo;Test', mode: 'child', parcoursId: 'express' });
+  const plan = sessionLaunchPlan(session);
+  ok(plan.entryMeta && plan.entryMeta.source === 'examiner', 'session examinateur marquée source=examiner');
+  ok(sessionsToCSV([session], []).includes('Pseudo'), 'export CSV examinateur');
+  console.log('  entraînement déterministe/séparé, permissions et exports examinateur OK');
+}
+
+console.log('== Garde-fous noms et navigation étapes 16-20 ==');
+{
+  const files = ['index.html', 'js/app.js', 'js/navigation.js', 'js/views.js',
+    'js/views-profile.js', 'js/views-tracking.js', 'js/views-training.js',
+    'js/views-examiner.js', 'js/psychometrics.js', 'js/tracking.js',
+    'js/training.js', 'js/examiner.js'];
+  for (const f of files) {
+    const content = readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+    ok(!content.includes('IQ TEST PRO') && !content.includes('EIDON'),
+      `${f} : aucun ancien nom (NOETIQ uniquement)`);
+    ok(!content.includes('bottomnav'), `${f} : aucun menu bas`);
+  }
+  const nav = readFileSync(new URL('../js/navigation.js', import.meta.url), 'utf8');
+  for (const label of ['Profil cognitif', 'Suivi', 'Entraînement', 'Examinateur']) {
+    ok(nav.includes(label), `menu vertical : ${label}`);
+  }
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  for (const route of ['#/profil-cognitif', '#/suivi', '#/entrainement', '#/examinateur']) {
+    ok(app.includes(route), `route branchée ${route}`);
+  }
 }
 
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);

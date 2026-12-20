@@ -13,6 +13,9 @@ import {
 } from './storage.js';
 import { reportHTML, compareHTML, dashboardStats, radarSVG } from './results.js';
 import { formatDuration } from './timer.js';
+import {
+  scoringVersionLabel, calibrationStatus, importNormTable, clearNormTable,
+} from './psychometrics.js';
 
 function modeSelector(profile) {
   return `<div class="card" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between">
@@ -576,6 +579,32 @@ export function viewProfile(container, { navigate, applyPreferences }) {
     <p style="margin-top:18px"><button type="submit" class="btn">Enregistrer</button></p>
   </form>
   <div class="card" style="margin-top:16px">
+    <h3>Rôle d’utilisation</h3>
+    <p class="muted">Participant : tu passes les évaluations. Examinateur : tu prépares des
+    passations pour un participant sous pseudonyme (page Examinateur). Réglage local sur cet
+    appareil, sans mot de passe : ce n’est pas un contrôle d’accès réel et le mode examinateur
+    n’est ni une certification professionnelle ni un substitut d’administration standardisée.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap" role="group" aria-label="Choisir le rôle">
+      <button type="button" class="btn ${profile.role !== 'examiner' ? '' : 'secondary'}" data-role="participant">Participant</button>
+      <button type="button" class="btn ${profile.role === 'examiner' ? '' : 'secondary'}" data-role="examiner">Examinateur</button>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3>Normes psychométriques</h3>
+    <p class="muted">${esc(scoringVersionLabel())}. ${esc(calibrationStatus().message)}</p>
+    <p class="muted">Aucune norme n’est inventée : sans table normative validée importée,
+    aucun score standardisé, percentile ou âge mental n’est produit. L’import n’accepte que
+    des tables au format documenté (voir README), déclarées validées, avec version et source ;
+    les tables invalides ou incomplètes sont refusées. L’app ne peut pas vérifier la provenance
+    scientifique d’une table : n’importe que des normes obtenues légalement.</p>
+    <label class="field"><span>Importer une table normative (JSON)</span>
+      <input type="file" id="f-norms" accept="application/json,.json"></label>
+    <p style="display:flex;gap:10px;flex-wrap:wrap">
+      <button type="button" class="btn secondary" id="btn-norms-clear">Retirer les normes importées</button>
+    </p>
+    <p class="muted" id="norms-status" role="status"></p>
+  </div>
+  <div class="card" style="margin-top:16px">
     <h3>Tes données</h3>
     <p class="muted">Exporte ton profil et ton historique en JSON, ou efface tout définitivement.</p>
     <p style="display:flex;gap:10px;flex-wrap:wrap">
@@ -585,6 +614,39 @@ export function viewProfile(container, { navigate, applyPreferences }) {
   </div>`;
   bindModeSelector(container, () => viewProfile(container, { navigate, applyPreferences }));
   bindDifficultySelector(container, () => viewProfile(container, { navigate, applyPreferences }));
+  container.querySelectorAll('[data-role]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = loadProfile();
+      p.role = btn.dataset.role;
+      saveProfile(p);
+      toast(p.role === 'examiner' ? 'Rôle examinateur activé (local).' : 'Rôle participant activé.');
+      viewProfile(container, { navigate, applyPreferences });
+    });
+  });
+  const normsInput = container.querySelector('#f-norms');
+  if (normsInput) normsInput.addEventListener('change', async () => {
+    const status = container.querySelector('#norms-status');
+    const file = normsInput.files && normsInput.files[0];
+    if (!file) return;
+    try {
+      const table = JSON.parse(await file.text());
+      const res = importNormTable(table);
+      if (res.ok) {
+        toast(`Normes importées (version ${res.version}).`);
+        viewProfile(container, { navigate, applyPreferences });
+      } else if (status) {
+        status.textContent = `Import refusé : ${res.errors.join(' ; ')}`;
+      }
+    } catch {
+      if (status) status.textContent = 'Import refusé : fichier JSON illisible.';
+    }
+  });
+  const normsClear = container.querySelector('#btn-norms-clear');
+  if (normsClear) normsClear.addEventListener('click', () => {
+    clearNormTable();
+    toast('Normes importées retirées : retour aux résultats expérimentaux.');
+    viewProfile(container, { navigate, applyPreferences });
+  });
   container.querySelector('#profile-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const p = loadProfile();
@@ -644,7 +706,7 @@ export function viewAbout(container) {
     performance par niveau) et un indice de performance <em>expérimental</em> clairement identifié.</p>
     <h3>Normes et scores standardisés</h3>
     <p>L’architecture du code prévoit l’intégration ultérieure de normes validées, de scores
-    standardisés et d’intervalles de confiance (voir <code>js/scoring.js</code>). Tant qu’aucune
+    standardisés et d’intervalles de confiance (voir <code>js/psychometrics.js</code> et le README). Tant qu’aucune
     norme calibrée n’est intégrée, aucun score standard ni QI n’est produit.</p>
     <h3>Tes données</h3>
     <p>Profil, préférences et historique sont stockés uniquement dans ton navigateur
@@ -662,6 +724,14 @@ export function viewAbout(container) {
     <p>Trois batteries (courte, standard, approfondie) couvrent les six domaines avec
     entraînement non noté, transitions guidées et pauses facultatives. Présentation
     formelle, mais toujours expérimentale : pas une administration officielle WAIS/WISC.</p>
+    <h3>Profil cognitif, suivi, entraînement, examinateur</h3>
+    <p>Le <strong>Profil cognitif</strong> agrège tes évaluations (radar, histogramme, courbe
+    d’évolution, répartition des erreurs, régularité) avec des explications accessibles et des
+    performances <em>relatives à toi-même</em>, jamais à une population. Le <strong>Suivi</strong>
+    compare les sessions avec filtres et avertissements de comparabilité. L’<strong>Entraînement</strong>
+    est strictement séparé des évaluations : historique distinct, correction immédiate, aucun score
+    psychométrique n’en est issu. Le mode <strong>Examinateur</strong> prépare des passations sous
+    pseudonyme, avec observations et exports ; outil expérimental local, pas une certification.</p>
     <h3>Interpréter ses progrès</h3>
     <p>Les scores s’améliorent aussi par familiarité avec les exercices (effets d’apprentissage).
     Compare tes évaluations avec prudence : une hausse de score ne prouve pas une hausse

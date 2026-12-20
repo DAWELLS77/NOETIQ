@@ -173,3 +173,82 @@ les indicateurs de scoring des 6 domaines.
   transitions et pauses facultatives entre domaines, rapport complet.
   Présentation formelle, sans usurpation : pas une administration
   officielle WAIS/WISC, pas de QI.
+
+## Étapes 16 à 20
+
+- **Profil cognitif détaillé (16)** : page « Profil cognitif »
+  (#/profil-cognitif) — indice expérimental moyen, précision, temps moyen,
+  régularité (écart-type entre sessions, expliqué simplement), résultats par
+  domaine et sous-catégorie, difficultés récurrentes, performances
+  **relatives à soi-même** (jamais à une population). Graphiques SVG maison :
+  radar 6 axes, histogramme des réussites, courbe d'évolution, comparaison
+  des domaines, répartition des erreurs, chacun avec une explication
+  accessible. Imprimable. Aucun percentile, âge mental ni QI.
+- **Normes psychométriques (17)** : architecture modulaire
+  (`js/psychometrics.js`) — scores bruts, scores standardisés, percentiles,
+  intervalles de confiance, normes par âge, étalonnage, fidélité, validité,
+  analyse des items (statistiques descriptives locales étiquetées comme
+  telles). **Sans table de normes validées importée, score standardisé,
+  percentile et intervalle de confiance valent `null`** et l'interface le
+  dit explicitement. Chaque rapport affiche la version du système de
+  notation (`Notation NOETIQ v1.1 — expérimental, sans normes validées`).
+  Import d'une table normative depuis le Profil, au format JSON strict
+  ci-dessous ; toute table invalide ou incomplète est refusée sans écraser
+  l'existante. L'app ne peut pas vérifier la provenance scientifique d'une
+  table : n'importer que des normes obtenues légalement et validées.
+- **Comparaison et suivi (18)** : page « Suivi & comparaison » (#/suivi) —
+  timeline chronologique interactive, filtres (date, type, domaine, mode de
+  difficulté), comparaison de 2 sessions et multi-sessions, évolution par
+  domaine, vitesse et précision, détection prudente de progrès/baisses
+  (seuil, effet d'apprentissage), avertissements quand deux évaluations ne
+  sont pas comparables (mode enfant/adulte, difficulté, type, source
+  examinateur, version de notation, durées/totaux très différents). Une
+  hausse de score n'est jamais interprétée comme une hausse de QI.
+- **Entraînement cognitif (19)** : page « Entraînement » (#/entrainement) —
+  6 entraînements (logique, numérique, verbal, mémoire, spatial, vitesse),
+  exercices quotidiens (sélection déterministe par date), défis progressifs,
+  objectifs personnels hebdomadaires, séries de jours consécutifs, niveaux
+  d'entraînement débutant → expert, correction immédiate détaillée.
+  **Séparation stricte** : historique d'entraînement sous une clé
+  localStorage distincte (`trainingHistory`), jamais fusionné avec les
+  évaluations, aucun score psychométrique n'en est issu. L'entraînement
+  marque les questions comme vues (évite les répétitions en évaluation)
+  sans affecter aucun score.
+- **Mode examinateur (20)** : page « Examinateur » (#/examinateur) — deux
+  rôles déclarés (Participant / Examinateur, capacités dans
+  `js/examiner.js`), préparation de sessions (pseudonyme libre, aucune
+  donnée personnelle obligatoire, parcours/modules/durées configurables),
+  lancement, consultation des réponses et résultats, observations libres,
+  rapport imprimable, exports JSON et CSV. Les entrées d'historique portent
+  `source: 'examiner'`. Tout est local : le rôle n'est **pas** un contrôle
+  d'accès réel, et le mode examinateur n'est ni une certification
+  professionnelle ni un substitut d'administration standardisée.
+
+### Format d'import d'une table normative (étape 17)
+
+```json
+{
+  "version": "identifiant de la table (chaîne non vide)",
+  "source": "organisme / publication d'origine (chaîne non vide)",
+  "validated": true,
+  "issuedAt": "2026-01-15",
+  "ageBrackets": {
+    "18-24 ans": {
+      "domains": {
+        "logic":   { "mean": 62.5, "sd": 14.2, "reliability": 0.87 },
+        "numeric": { "mean": 58.0, "sd": 15.1 }
+      }
+    }
+  }
+}
+```
+
+`mean`/`sd` portent sur le score brut en % de réussite (0-100) du domaine
+dans la tranche d'âge ; `reliability` (optionnel, dans (0, 1]) sert à
+l'intervalle de confiance. Domaines connus uniquement : `logic`, `numeric`,
+`verbal`, `memory`, `speed`, `spatial`. Schéma strict : clés inconnues,
+`validated` différent de `true`, version/source absentes, `mean` hors
+[0, 100], `sd` ≤ 0 ou structure incomplète → table refusée entière.
+Même avec des normes importées, le résultat s'appelle « score standard »
+(moyenne 100, écart-type 15), jamais « QI », et sa validité dépend
+entièrement de la table importée. Aucune table n'est fournie par défaut.
