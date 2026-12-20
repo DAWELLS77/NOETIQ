@@ -10,7 +10,7 @@ import {
 import {
   loadSettings, accessibilitySnapshot, accessibilityDifferences,
 } from './settings.js';
-import { instantiate, adaptiveStep } from './questions.js';
+import { instantiate, adaptiveStep, ITEM_BANK_VERSION } from './questions.js';
 import { classifyError } from './analysis.js';
 import { SCORING_VERSION } from './psychometrics.js';
 import { LEVELS, difficultyModeConfig } from './config.js';
@@ -801,6 +801,7 @@ export class TestEngine {
       totalMs: summary.totalMs,
       difficultyMode: this.difficultyMode,
       scoringVersion: SCORING_VERSION,
+      itemBankVersion: ITEM_BANK_VERSION,
       difficultyHistory: this.difficultyHistory,
       bySubcategory: summary.bySubcategory,
       pointsEarned: summary.pointsEarned,

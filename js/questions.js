@@ -6,6 +6,13 @@ import { extendedBank } from './data/extended.js';
 import { instantiateExtended } from './generators-extended.js';
 import { FAMILIES, LEVELS, modeConfig, servedLevels } from './config.js';
 
+// Version de la banque d'items. Incrémentée lors de l'adaptation
+// culturelle haïtienne du 2026-12-20 (gourdes, prénoms, contextes ;
+// ids stables, montants/réponses des items d'argent ajustés — voir
+// AUDIT.md §7). Enregistrée dans chaque entrée d'historique pour la
+// comparabilité ; les anciennes entrées sans ce champ restent valides.
+export const ITEM_BANK_VERSION = '2026-12-20-ht';
+
 export function validateBank(familyId, bank) {
   const errors = [];
   const seen = new Set();

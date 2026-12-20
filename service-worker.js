@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3'; // adaptation haïtienne 2026-12-20
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 

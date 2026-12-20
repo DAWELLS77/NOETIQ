@@ -686,6 +686,16 @@ console.log('== Étapes 21-25 : accessibilité, PDF, sécurité, PWA, audit ==')
   });
   ok(validatePilotExport(pilot).length === 0, 'export pilote valide');
   ok(!JSON.stringify(pilot).includes('Secret'), 'export pilote : aucune donnée personnelle');
+  // Adaptation culturelle haïtienne (2026-12-20) : aucun euro dans le
+  // contenu des exercices, gourdes présentes, version de banque tracée.
+  const bankSources = [...walk('js/data/'), 'js/generators-extended.js']
+    .map((f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8')).join('\n');
+  ok(!/€|\beuros?\b|\bcentimes?\b/i.test(bankSources),
+    'banque : aucun euro/centime dans les exercices (gourdes uniquement)');
+  ok(/gourdes/.test(bankSources), 'banque : monnaie en gourdes présente');
+  const questionsSrc = readFileSync(new URL('../js/questions.js', import.meta.url), 'utf8');
+  ok(questionsSrc.includes("ITEM_BANK_VERSION = '2026-12-20-ht'"),
+    'version de banque adaptation haïtienne déclarée');
   const audit = readFileSync(new URL('../AUDIT.md', import.meta.url), 'utf8');
   ok(audit.includes('NOETIQ') && !audit.includes('IQ TEST PRO'), 'AUDIT.md présent, nom NOETIQ');
   console.log('  accessibilité/PDF/sécurité/PWA/pilote OK');

@@ -32,9 +32,9 @@ export const verbalBank = [
     'La carotte est un légume ; les autres sont des fruits.'),
   TXT('ver-05', 'Facile', 'Définitions', 'Comment appelle-t-on le lieu où l’on conserve et prête des livres ? (un mot)',
     ['bibliothèque', 'médiathèque'], 'Une bibliothèque (ou médiathèque) conserve et prête des livres.'),
-  MCQ('ver-06', 'Facile', 'Compréhension', '« Marie a mis son manteau parce qu’il faisait froid. » Pourquoi Marie a-t-elle mis son manteau ?',
-    ['Parce qu’il pleuvait', 'Parce qu’il était neuf', 'Parce qu’elle partait en vacances', 'Parce qu’il faisait froid'], 3,
-    'La phrase indique explicitement la cause : il faisait froid.'),
+  MCQ('ver-06', 'Facile', 'Compréhension', '« Naïka a pris son parapluie parce qu’il pleuvait. » Pourquoi Naïka a-t-elle pris son parapluie ?',
+    ['Parce qu’il était neuf', 'Parce qu’elle partait en vacances', 'Parce qu’il faisait froid', 'Parce qu’il pleuvait'], 3,
+    'La phrase indique explicitement la cause : il pleuvait.'),
   // ---------- Intermédiaire ----------
   MCQ('ver-07', 'Intermédiaire', 'Similitudes', 'En quoi une rivière et une route se ressemblent-elles ?',
     ['Elles sont toujours parfaitement droites', 'Ce sont des voies qui relient des lieux', 'Elles sont entièrement faites d’eau', 'Elles disparaissent complètement la nuit'], 1,

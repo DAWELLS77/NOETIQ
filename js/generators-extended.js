@@ -59,8 +59,10 @@ const COLORS = [
   { name: 'rose', hex: '#ec407a' }, { name: 'turquoise', hex: '#00acc1' },
   { name: 'marron', hex: '#6d4c41' }, { name: 'gris', hex: '#757575' },
 ];
-const NAMES = ['Léa', 'Noah', 'Mia', 'Hugo', 'Jade', 'Louis', 'Emma', 'Liam',
-  'Chloé', 'Ethan', 'Anna', 'Paul', 'Sara', 'Adam', 'Nina', 'Oscar', 'Zoé', 'Raphaël'];
+// Prénoms courants en Haïti, filles et garçons équilibrés (adaptation
+// culturelle du 2026-12-20, voir AUDIT.md §7).
+const NAMES = ['Naïka', 'Widson', 'Ketia', 'Jean', 'Darline', 'Stanley', 'Lovely', 'Emmanuel',
+  'Wideline', 'Junior', 'Stéphanie', 'Samuel', 'Rose', 'Pierre', 'Fabiola', 'David', 'Mélissa', 'Christophe'];
 
 /* ---------- Fabriques d’instances ---------- */
 
@@ -1120,12 +1122,12 @@ function genSituations(q, v) {
   if (v === 3) { // bus manqué
     const minutes = pick([5, 10, 15]);
     return mcq(q,
-      `${name} arrive à l’arrêt de bus à 8 h ${minutes === 5 ? '05' : minutes}, mais le bus de 8 h 00 est déjà parti. `
+      `${name} arrive à l’arrêt de tap-tap à 8 h ${minutes === 5 ? '05' : minutes}, mais le tap-tap de 8 h 00 est déjà parti. `
       + 'Il/elle doit être à l’école à 8 h 30. Quelle est la meilleure chose à faire ?',
-      'Regarder l’horaire du prochain bus et prévenir l’école si besoin',
-      ['Attendre sans rien faire en espérant que le bus revienne en arrière',
+      'Attendre le prochain tap-tap et prévenir l’école si besoin',
+      ['Attendre sans rien faire en espérant que le tap-tap revienne en arrière',
        'Rentrer à la maison et abandonner la journée',
-       'Courir après le bus sur la route'],
+       'Courir après le tap-tap sur la route'],
       'Le bus parti ne reviendra pas : vérifier le prochain passage et prévenir permet de limiter le retard, en sécurité.');
   }
   if (v === 4) { // ami triste
@@ -1144,7 +1146,7 @@ function genSituations(q, v) {
         good: 'Marcher jusqu’au passage piéton, regarder des deux côtés, puis traverser',
         wrong: ['Traverser en courant là où il/elle est', 'Traverser en regardant son téléphone', 'Traverser les yeux fermés pour aller vite'],
         why: 'Le passage piéton et le coup d’œil des deux côtés réduisent le risque : les conducteurs s’y attendent à voir des piétons.' },
-      { s: `${name} part faire du vélo avec des amis. Son casque est dans le garage.`,
+      { s: `${name} part faire du vélo avec des amis. Son casque est resté à la maison.`,
         good: 'Prendre le temps de mettre son casque avant de partir',
         wrong: ['Partir sans casque pour ne pas faire attendre les amis', 'Mettre le casque sur le guidon', 'Rouler très lentement pour compenser'],
         why: 'Le casque protège la tête en cas de chute, même à petite vitesse : quelques secondes valent la peine.' },
@@ -1163,7 +1165,7 @@ function genSituations(q, v) {
       'Partager la tâche ou décider par un moyen neutre (tirage au sort) règle le conflit sans perdant humilié.');
   }
   if (v === 7) { // informations contradictoires
-    const place = pick(['la piscine', 'la bibliothèque', 'le gymnase']);
+    const place = pick(['la bibliothèque', 'la librairie', 'l’école']);
     return mcq(q,
       `${name} veut aller à ${place} samedi. Un ami lui dit qu’elle/il ouvre à 9 h, un autre affirme que c’est fermé le samedi. `
       + 'Que devrait faire ' + name + ' pour être sûr(e) ?',
@@ -1174,16 +1176,16 @@ function genSituations(q, v) {
       'Quand deux informations se contredisent, on tranche en consultant la source officielle plutôt qu’en devinant.');
   }
   if (v === 8) { // erreur de facturation
-    const amount = pick([20, 30, 50, 80]);
+    const amount = pick([500, 750, 1000, 1500]);
     return mcq(q,
-      `${name} travaille dans un petit magasin et s’aperçoit qu’un client a été facturé ${amount} € de trop à cause d’une erreur de caisse. `
+      `${name} travaille dans une petite boutique et s’aperçoit qu’un client a été facturé ${amount} gourdes de trop à cause d’une erreur de caisse. `
       + 'Le client est déjà parti, mais son numéro est sur la facture. Quelle est la conduite la plus appropriée ?',
       'Signaler l’erreur à son responsable et contacter le client pour le rembourser',
       ['Ne rien dire : tant pis pour le client',
        'Garder la différence pour soi',
        'Attendre de voir si le client s’en aperçoit un jour'],
       'L’honnêteté impose de corriger l’erreur et de rembourser, même si le client ne s’en est pas aperçu : '
-      + 'c’est aussi ce qui préserve la confiance dans le magasin.');
+      + 'c’est aussi ce qui préserve la confiance dans la boutique.');
   }
   // v === 9 : ressource commune limitée
   return mcq(q,
@@ -1579,21 +1581,23 @@ function genConditional(q, v) {
 
 /* ---------- 14. Problèmes à plusieurs étapes ---------- */
 // Tous les problèmes sont construits à partir de la solution, donc les
-// résultats sont toujours entiers (ou des montants exacts en euros).
+// résultats sont toujours entiers (ou des montants exacts en gourdes).
+// Convention monnaie (2026-12-20) : « gourdes » en toutes lettres dans
+// les énoncés et les unités, montants réalistes pour Haïti.
 function genMultiStep(q, v) {
   const [name, friend] = sample(NAMES, 2);
   if (v === 0) { // achat + monnaie
     const qty = ri(2, 4);
-    const price = ri(2, 6);
+    const price = pick([50, 75, 100, 125, 150, 200]);
     const total = qty * price;
-    const bill = [10, 20, 50].find((b) => b > total);
-    const item = pick(['cahiers', 'stylos', 'pommes', 'cartes postales']);
+    const bill = [250, 500, 1000, 2000].find((b) => b > total);
+    const item = pick(['cahiers', 'stylos', 'mangues', 'oranges']);
     return numQ(q,
-      `${cheer(q)}${name} achète ${qty} ${item} à ${price} € pièce. Il/elle paie avec un billet de ${bill} €. `
-      + 'Combien d’euros lui rend-on ?',
+      `${cheer(q)}${name} achète ${qty} ${item} à ${price} gourdes pièce au marché. Il/elle paie avec un billet de ${bill} gourdes. `
+      + 'Combien de gourdes lui rend-on ?',
       bill - total,
-      `Étape 1 : ${qty} × ${price} € = ${total} €. Étape 2 : ${bill} − ${total} = ${bill - total} € de monnaie.`,
-      { unit: '€' });
+      `Étape 1 : ${qty} × ${price} gourdes = ${total} gourdes. Étape 2 : ${bill} − ${total} = ${bill - total} gourdes de monnaie.`,
+      { unit: 'gourdes' });
   }
   if (v === 1) { // paquets puis don
     const packs = ri(3, 5);
@@ -1622,17 +1626,17 @@ function genMultiStep(q, v) {
       { unit: 'coquillages' });
   }
   if (v === 3) { // remise puis livraison
-    const price = pick([40, 50, 60, 80, 100]);
+    const price = pick([2000, 2500, 3000, 4000, 5000]);
     const rate = pick([10, 20, 25]);
-    const delivery = pick([3, 4, 5, 6]);
+    const delivery = pick([150, 200, 250, 300]);
     const after = price * (1 - rate / 100);
     return numQ(q,
-      `Un jeu coûte ${price} €. Pendant les soldes, il bénéficie d’une remise de ${rate} %, `
-      + `mais la livraison coûte ${delivery} €. Combien paie-t-on en tout ?`,
+      `Un ballon de football coûte ${price} gourdes. Pendant une promotion, il bénéficie d’une remise de ${rate} %, `
+      + `mais le transport jusqu’à la maison coûte ${delivery} gourdes. Combien paie-t-on en tout ?`,
       after + delivery,
-      `Étape 1 : remise de ${rate} % sur ${price} € = ${fr(price * rate / 100)} €, prix soldé ${fr(after)} €. `
-      + `Étape 2 : ${fr(after)} + ${delivery} = ${fr(after + delivery)} € avec la livraison.`,
-      { unit: '€' });
+      `Étape 1 : remise de ${rate} % sur ${price} gourdes = ${fr(price * rate / 100)} gourdes, prix après remise ${fr(after)} gourdes. `
+      + `Étape 2 : ${fr(after)} + ${delivery} = ${fr(after + delivery)} gourdes avec le transport.`,
+      { unit: 'gourdes' });
   }
   if (v === 4) { // recette proportionnelle + réserve
     const perPerson = pick([50, 60, 75, 80]);
@@ -1661,19 +1665,19 @@ function genMultiStep(q, v) {
       { unit: 'ans' });
   }
   if (v === 6) { // hausse puis baisse en %
-    const price = pick([40, 50, 80, 100, 200]);
+    const price = pick([2000, 2500, 4000, 5000, 10000]);
     const up = pick([10, 20, 25, 50]);
     const down = pick([10, 20, 25]);
     const afterUp = price * (1 + up / 100);
     const final = afterUp * (1 - down / 100);
     return numQ(q,
-      `Un article coûte ${price} €. Son prix augmente d’abord de ${up} %, puis baisse de ${down} %. `
+      `Un article coûte ${price} gourdes. Son prix augmente d’abord de ${up} %, puis baisse de ${down} %. `
       + 'Quel est son prix final ?',
       final,
-      `Étape 1 : ${price} € + ${up} % = ${fr(afterUp)} €. Étape 2 : ${fr(afterUp)} € − ${down} % `
-      + `(soit −${fr(afterUp * down / 100)} €) = ${fr(final)} €. `
+      `Étape 1 : ${price} gourdes + ${up} % = ${fr(afterUp)} gourdes. Étape 2 : ${fr(afterUp)} gourdes − ${down} % `
+      + `(soit −${fr(afterUp * down / 100)} gourdes) = ${fr(final)} gourdes. `
       + 'Attention : les deux pourcentages ne s’annulent pas, car ils ne portent pas sur la même base.',
-      { unit: '€' });
+      { unit: 'gourdes' });
   }
   if (v === 7) { // remplissage avec fuite
     const inflow = ri(8, 15);
@@ -1707,21 +1711,21 @@ function genMultiStep(q, v) {
       { unit: '/20' });
   }
   // v === 9 : système billets adultes/enfants (construit depuis la solution)
-  const priceAdult = pick([10, 12, 15]);
-  const priceChild = pick([5, 6, 8].filter((p) => p < priceAdult));
+  const priceAdult = pick([500, 600, 750]);
+  const priceChild = pick([250, 300, 400].filter((p) => p < priceAdult));
   const adults = ri(3, 9);
   const children = ri(4, 12);
   const people = adults + children;
   const total = adults * priceAdult + children * priceChild;
   return numQ(q,
-    `À l’entrée d’un parc, le billet adulte coûte ${priceAdult} € et le billet enfant ${priceChild} €. `
-    + `Un groupe de ${people} personnes paie ${total} € en tout. Combien y a-t-il d’adultes dans le groupe ?`,
+    `À l’entrée d’un match de football, le billet adulte coûte ${priceAdult} gourdes et le billet enfant ${priceChild} gourdes. `
+    + `Un groupe de ${people} personnes paie ${total} gourdes en tout. Combien y a-t-il d’adultes dans le groupe ?`,
     adults,
-    `Si les ${people} personnes étaient toutes des enfants, cela coûterait ${people} × ${priceChild} = ${people * priceChild} €. `
-    + `La différence avec le total payé est ${total} − ${people * priceChild} = ${total - people * priceChild} €. `
-    + `Chaque adulte à la place d’un enfant ajoute ${priceAdult} − ${priceChild} = ${priceAdult - priceChild} €. `
+    `Si les ${people} personnes étaient toutes des enfants, cela coûterait ${people} × ${priceChild} = ${people * priceChild} gourdes. `
+    + `La différence avec le total payé est ${total} − ${people * priceChild} = ${total - people * priceChild} gourdes. `
+    + `Chaque adulte à la place d’un enfant ajoute ${priceAdult} − ${priceChild} = ${priceAdult - priceChild} gourdes. `
     + `Nombre d’adultes : ${total - people * priceChild} ÷ ${priceAdult - priceChild} = ${adults}. `
-    + `Vérification : ${adults} adultes et ${children} enfants, ${adults} × ${priceAdult} + ${children} × ${priceChild} = ${total} €.`,
+    + `Vérification : ${adults} adultes et ${children} enfants, ${adults} × ${priceAdult} + ${children} × ${priceChild} = ${total} gourdes.`,
     { unit: 'adultes' });
 }
 

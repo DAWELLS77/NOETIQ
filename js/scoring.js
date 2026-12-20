@@ -58,7 +58,7 @@ export function textMatches(given, accepted) {
 }
 
 // Accepte : virgule ou point décimal, espaces de milliers, fractions (3/4),
-// suffixes d'unité (« 45 km », « 12 € »), signe.
+// suffixes d'unité (« 45 km », « 500 gourdes »), signe.
 export function parseNumeric(input) {
   if (typeof input === 'number') return Number.isFinite(input) ? input : null;
   let s = String(input ?? '').trim().toLowerCase();

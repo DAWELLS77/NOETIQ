@@ -375,3 +375,15 @@ de validation future). `tools/audit.mjs` : audit automatisé réutilisable
 (`node tools/audit.mjs`, `--json`). `js/pilot-export.js` : export
 anonymisé pour étude pilote, consentement explicite obligatoire, aucune
 donnée personnelle ; branché dans Gestion des données.
+
+## Adaptation culturelle haïtienne (2026-12-20)
+
+Suite à l'audit (étape 25, `AUDIT.md` §7) et à la décision du porteur
+du projet, le contenu des exercices est adapté au contexte haïtien :
+monnaie en **gourdes** (en toutes lettres, montants réalistes,
+réponses recalculées), prénoms courants en Haïti, contextes locaux
+(marché, tap-tap, football, mangues). Ids des questions stables ;
+version de banque `ITEM_BANK_VERSION = '2026-12-20-ht'`
+(`js/questions.js`), enregistrée dans chaque nouvelle entrée
+d'historique pour la comparabilité. Un garde-fou de
+`tools/verify.mjs` interdit le retour des euros dans les exercices.

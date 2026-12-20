@@ -30,9 +30,10 @@ Problèmes les plus importants trouvés par cet audit, par ordre :
    utilisateur attentif pouvait éliminer systématiquement une option.
 2. **Corrigé** — la bonne réponse verbale était la plus longue dans
    63 % des cas (hasard ≈ 25 %) : indice exploitable sans raisonner.
-3. **À décider** — monnaie : 202 occurrences de l'euro, 0 gourde,
-   prénoms et contextes franco-européens (§7) alors que le public
-   visé est notamment haïtien.
+3. **Corrigé le 2026-12-20 (décision du porteur)** — monnaie :
+   202 occurrences de l'euro → **0**, gourde 0 → **202** (re-mesuré
+   par `tools/audit.mjs`, 0 avertissement) ; prénoms haïtiens et
+   contextes adaptés (§7, mise à jour en fin de section).
 4. **À surveiller** — domaine Vitesse : seulement 20 définitions
    (5 par niveau) ; dans l'évaluation approfondie le vivier ne vaut
    que 2,86× le nombre demandé en adulte et 2× en enfant, donc
@@ -461,6 +462,31 @@ Corpus scanné : 7 672 énoncés (fixes + instances échantillonnées).
   timbres-poste (philatéliste) : globalement transposables ; la
   collection de timbres et la niche du chien sont des repères plus
   européens qu'haïtiens, sans être bloquants.
+
+**Mise à jour du 2026-12-20 — adaptation culturelle haïtienne
+appliquée** (décision du porteur du projet). Convention : « gourdes »
+en toutes lettres dans les énoncés et les unités. Items d'argent
+modifiés, ids stables, montants réalistes et réponses recalculées :
+num-04 (2 kg de riz 500 gourdes → 5 kg = 1 250), num-16 (8 000
+gourdes, +25 % puis −20 % → 8 000), ext-mul-01 (prix 50-200
+gourdes, billets 250-2 000, mangues/oranges/cahiers/stylos au
+marché), ext-mul-04 (ballon de football 2 000-5 000 gourdes,
+promotion + transport 150-300), ext-mul-07 (2 000-10 000 gourdes),
+ext-mul-10 (billets de match de football, adulte 500-750 / enfant
+250-400 gourdes), ext-sit-09 (erreur de caisse 500-1 500 gourdes,
+petite boutique). Prénoms des générateurs remplacés par 18 prénoms
+courants en Haïti (filles/garçons équilibrés) ; num-03 Léa → Ketia ;
+ver-06 Marie/manteau/froid → Naïka/parapluie/pluie (position de la
+bonne réponse inchangée). Contextes : bus → tap-tap, soldes/livraison
+→ promotion/transport, parc → match de football, train → car,
+piscine/gymnase → bibliothèque/librairie/école. Version de banque
+`ITEM_BANK_VERSION = '2026-12-20-ht'` enregistrée dans chaque
+nouvelle entrée d'historique (anciennes entrées inchangées et
+valides). Garde-fou ajouté à `tools/verify.mjs` : aucun euro/centime
+dans `js/data/` ni les générateurs. Restent assumés : vocabulaire
+scolaire formel français (facteur DIF à mesurer en pilote, ci-dessus),
+contextes neutres/internationaux (bibliothèque, vélo, jardin), et
+« il/elle » générique des générateurs.
 
 ## 8. Architecture de validation future
 

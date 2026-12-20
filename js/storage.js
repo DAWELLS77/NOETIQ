@@ -268,6 +268,7 @@ export function cleanHistoryEntry(entry) {
     difficultyMode: ['standard', 'adaptive', 'expert'].includes(entry.difficultyMode)
       ? entry.difficultyMode : undefined,
     scoringVersion: cleanString(entry.scoringVersion, 100) || undefined,
+    itemBankVersion: cleanString(entry.itemBankVersion, 50) || undefined,
     difficultyHistory: Array.isArray(entry.difficultyHistory)
       ? entry.difficultyHistory.filter(isPlainObject).slice(0, 100).map((h) => ({
         atIndex: cleanInt(h.atIndex, { min: 0, fallback: 0 }),
