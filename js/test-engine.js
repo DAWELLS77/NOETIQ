@@ -265,6 +265,9 @@ export class TestEngine {
   setAnswer(value) {
     if (this.locked.has(this.index)) return;
     this.answers[this.index] = value;
+    const el = this.container.querySelector('#answered-count');
+    if (el) el.textContent = this.answers.filter((a) => a !== null && a !== '' &&
+      !(Array.isArray(a) && a.length === 0)).length;
     this.recordResponseTime();
     this.persist();
   }
@@ -286,7 +289,7 @@ export class TestEngine {
     <div class="test-head">
       <div>
         <h1 style="font-size:1.4em;margin:0">${esc(this.title)}</h1>
-        <p class="muted" style="margin:4px 0 0">Question ${this.index + 1} sur ${total} · ${answered} répondue(s)
+        <p class="muted" style="margin:4px 0 0">Question ${this.index + 1} sur ${total} · <span id="answered-count">${answered}</span> répondue(s)
         · <span class="badge">${esc(q.level)}</span> <span class="badge">${esc(q.subcategory || q.category)}</span>
         <span class="badge warn">Mode ${esc(difficultyModeConfig(this.difficultyMode).name)}</span>
         ${q.practice ? '<span class="badge ok">Entraînement — non noté</span>' : ''}</p>
@@ -308,7 +311,9 @@ export class TestEngine {
       <div style="display:flex;gap:12px;flex-wrap:wrap">
         ${this.allowBack ? `<button type="button" class="btn secondary" id="btn-prev" ${this.index === 0 ? 'disabled' : ''}>← Précédent</button>` : ''}
         ${this.index < total - 1
-          ? '<button type="button" class="btn" id="btn-next">Suivant →</button>'
+          ? (q.family === 'speed'
+            ? '<span class="muted">Réponds : la question suivante arrive automatiquement.</span><button type="button" class="btn secondary" id="btn-skip">Passer cette question</button>'
+            : '<button type="button" class="btn" id="btn-next">Suivant →</button>')
           : '<button type="button" class="btn" id="btn-finish">Terminer le test</button>'}
       </div>
     </div>`;
@@ -453,6 +458,8 @@ export class TestEngine {
     $$('[data-goto]').forEach((btn) => btn.addEventListener('click', () => this.goTo(Number(btn.dataset.goto))));
     const prev = $('#btn-prev');
     if (prev) prev.addEventListener('click', () => this.goTo(this.index - 1));
+    const skip = $('#btn-skip');
+    if (skip) skip.addEventListener('click', () => { if (!this.advancing) this.goTo(this.index + 1); });
     const next = $('#btn-next');
     if (next) next.addEventListener('click', () => { if (!this.advancing && performance.now() - this.autoAdvancedAt > 700) this.goTo(this.index + 1); });
     const finish = $('#btn-finish');
