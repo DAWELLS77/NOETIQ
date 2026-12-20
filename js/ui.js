@@ -72,13 +72,26 @@ function starPoints(cx, cy, r, points = 5) {
   return pts.join(' ');
 }
 
+// Étape 23 : une couleur de figure vient parfois de données stockées
+// ou importées ; seule une couleur hexadécimale est acceptée dans un
+// attribut SVG (sinon défaut), pour empêcher toute injection d'attribut.
+const HEX_COLOR = /^#[0-9a-fA-F]{3,8}$/;
+function safeColor(value, fallback) {
+  return typeof value === 'string' && HEX_COLOR.test(value) ? value : fallback;
+}
+function safeNumber(value, fallback, min, max) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+}
+
 function shapeElement(fig, cx, cy, r) {
-  const color = fig.color || '#1b3a63';
+  const color = safeColor(fig.color, '#1b3a63');
   const fillMode = fig.fill || 'solid';
   const fill = fillMode === 'solid' ? color : fillMode === 'half' ? color : 'none';
   const fillOpacity = fillMode === 'half' ? ' fill-opacity="0.35"' : '';
   const stroke = `stroke="${color}" stroke-width="3"`;
-  const rot = fig.rotation ? ` transform="rotate(${fig.rotation} ${cx} ${cy})"` : '';
+  const rotation = safeNumber(fig.rotation, 0, -360, 360);
+  const rot = rotation ? ` transform="rotate(${rotation} ${cx} ${cy})"` : '';
   let el = '';
   switch (fig.shape) {
     case 'circle':
@@ -100,7 +113,7 @@ function shapeElement(fig, cx, cy, r) {
       el = `<polygon points="${polygonPoints(cx, cy, r * 1.1, 6, 0)}" fill="${fill}"${fillOpacity} ${stroke} stroke-linejoin="round"/>`;
       break;
     case 'star':
-      el = `<polygon points="${starPoints(cx, cy, r * 1.15, fig.points || 5)}" fill="${fill}"${fillOpacity} ${stroke} stroke-linejoin="round"/>`;
+      el = `<polygon points="${starPoints(cx, cy, r * 1.15, safeNumber(fig.points, 5, 3, 12))}" fill="${fill}"${fillOpacity} ${stroke} stroke-linejoin="round"/>`;
       break;
     case 'cross': {
       const t = r * 0.38;
@@ -126,16 +139,16 @@ function shapeElement(fig, cx, cy, r) {
 }
 
 function shapeGroup(fig, cx, cy, box) {
-  const count = Math.max(1, fig.count || 1);
+  const count = Math.round(safeNumber(fig.count, 1, 1, 25));
   // 0.30 (et non 0.34) : certaines formes dépassent r (cœur 1,5r,
   // flèche/diamant 1,2r) ; le contenu doit rester dans la boîte.
-  const baseR = box * 0.3 * (fig.size || 1);
+  const baseR = box * 0.3 * safeNumber(fig.size, 1, 0.2, 1.5);
   if (count === 1) return shapeElement(fig, cx, cy, baseR);
   const cols = Math.ceil(Math.sqrt(count));
   const rows = Math.ceil(count / cols);
   const cellW = box / cols;
   const cellH = box / rows;
-  const r = Math.min(cellW, cellH) * 0.34 * (fig.size || 1);
+  const r = Math.min(cellW, cellH) * 0.34 * safeNumber(fig.size, 1, 0.2, 1.5);
   let out = '';
   for (let i = 0; i < count; i++) {
     const col = i % cols;
@@ -176,8 +189,8 @@ export function figureSVG(fig, size = 160) {
     return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" style="max-width:100%;height:auto;display:block" role="img" aria-label="Matrice de figures">${inner}</svg>`;
   }
   if (fig.kind === 'grid') {
-    const rows = fig.rows || 3;
-    const cols = fig.cols || 3;
+    const rows = Math.round(safeNumber(fig.rows, 3, 1, 10));
+    const cols = Math.round(safeNumber(fig.cols, 3, 1, 10));
     const cellW = vb / cols;
     const cellH = vb / rows;
     let out = '';
@@ -195,9 +208,9 @@ export function figureSVG(fig, size = 160) {
   if (fig.kind === 'cube') {
     // Cube isométrique : trois faces visibles (dessus, gauche, droite),
     // entièrement contenu dans le viewBox 200x200.
-    const top = fig.top || '#8db4f5';
-    const left = fig.left || '#2563eb';
-    const right = fig.right || '#10243e';
+    const top = safeColor(fig.top, '#8db4f5');
+    const left = safeColor(fig.left, '#2563eb');
+    const right = safeColor(fig.right, '#10243e');
     const cx = 100; const cy = 100; const w = 62; const h = 36; const d = 72;
     inner = `
       <polygon points="${cx},${cy - d} ${cx + w},${cy - d + h} ${cx},${cy - d + 2 * h} ${cx - w},${cy - d + h}" fill="${top}" stroke="#10243e" stroke-width="3" stroke-linejoin="round"/>

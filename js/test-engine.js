@@ -3,7 +3,13 @@
 import { esc, figureSVG, toast } from './ui.js';
 import { Countdown, formatClock } from './timer.js';
 import { summarize, describeAnswer, describeCorrect, domainOf, checkAnswer, DOMAINS } from './scoring.js';
-import { saveSession, clearSession, addHistoryEntry, loadProfile, recordQuestionUsage } from './storage.js';
+import {
+  saveSession, clearSession, addHistoryEntry, loadProfile, recordQuestionUsage,
+  lastStorageError,
+} from './storage.js';
+import {
+  loadSettings, accessibilitySnapshot, accessibilityDifferences,
+} from './settings.js';
 import { instantiate, adaptiveStep } from './questions.js';
 import { classifyError } from './analysis.js';
 import { SCORING_VERSION } from './psychometrics.js';
@@ -34,6 +40,19 @@ export class TestEngine {
     this.onFinish = onFinish;
     this.onExit = onExit;
     this.profile = loadProfile();
+    this.settings = loadSettings();
+    // Étape 21 : réglages d'accessibilité figés au début de la
+    // passation, écrits dans l'entrée d'historique (comparabilité).
+    // Reprise : instantané d'origine conservé, changement signalé.
+    this.accessibility = (session && session.accessibility)
+      ? session.accessibility : accessibilitySnapshot(this.settings);
+    if (session && session.accessibility) {
+      const diff = accessibilityDifferences(session.accessibility,
+        accessibilitySnapshot(this.settings));
+      if (!diff.known || diff.differences.length) {
+        this.accessibility = { ...session.accessibility, resumedWithDifferentSettings: true };
+      }
+    }
     this.difficultyMode = session ? (session.difficultyMode || 'standard') : difficultyMode;
     this.reserve = [...reserve];
     this.sectionStarts = session ? (session.sectionStarts || []) : sectionStarts;
@@ -83,7 +102,7 @@ export class TestEngine {
         this.remainingSec = sec;
         const el = this.container.querySelector('#total-timer');
         if (el) {
-          el.textContent = `⏱ ${formatClock(sec)}`;
+          el.textContent = `${sec <= 60 ? '⚠ ' : ''}⏱ ${formatClock(sec)}`;
           el.classList.toggle('low', sec <= 60);
         }
       },
@@ -95,6 +114,7 @@ export class TestEngine {
   }
 
   start() {
+    this.bindKeyboard();
     if (this.introPending) {
       this.renderIntro();
       this.persist();
@@ -114,9 +134,11 @@ export class TestEngine {
     <section class="card formal-intro">
       <p class="badge">${esc(this.evaluation.name)}</p>
       <h1>${esc(this.title)}</h1>
-      <p class="lead">${child
-        ? 'Bienvenue ! Tu vas faire des petits exercices de réflexion, de mémoire et de rapidité. Il n’y a pas de mauvaise note : fais de ton mieux, tranquillement.'
-        : 'Bienvenue dans cette évaluation d’entraînement. Elle couvre les six domaines cognitifs, avec des transitions guidées et des pauses facultatives entre les domaines.'}</p>
+      <p class="lead">${this.settings.simpleLanguage
+        ? 'Bienvenue. Tu vas répondre à des exercices. Un exercice à la fois. Tu peux faire des pauses entre les parties. Fais de ton mieux, tranquillement.'
+        : child
+          ? 'Bienvenue ! Tu vas faire des petits exercices de réflexion, de mémoire et de rapidité. Il n’y a pas de mauvaise note : fais de ton mieux, tranquillement.'
+          : 'Bienvenue dans cette évaluation d’entraînement. Elle couvre les six domaines cognitifs, avec des transitions guidées et des pauses facultatives entre les domaines.'}</p>
       <h3>Conditions de passation</h3>
       <ul>
         <li>Installe-toi au calme, sans aide extérieure, pour un résultat représentatif.</li>
@@ -124,6 +146,7 @@ export class TestEngine {
         <li>Entre chaque domaine, une transition te proposera une pause : le chronomètre sera arrêté pendant la pause.</li>
         <li>Mode de difficulté : <strong>${esc(difficultyModeConfig(this.difficultyMode).name)}</strong> — ${esc(difficultyModeConfig(this.difficultyMode).description)}</li>
         <li>Durée estimée : environ ${this.evaluation.estimatedMin} minutes${child ? ' (plus de temps t’est accordé)' : ''}.</li>
+        <li>Clavier : touches <strong>1 à 9</strong> pour choisir une réponse, <strong>← / →</strong> pour changer de question si c’est autorisé.</li>
       </ul>
       <div class="notice">Évaluation expérimentale d’entraînement, inspirée des grands domaines
       cognitifs. Ce n’est <strong>pas</strong> une administration officielle WAIS ou WISC,
@@ -152,7 +175,9 @@ export class TestEngine {
       <h1>${child ? 'Bravo, on continue ! 🌟' : 'Domaine suivant'}</h1>
       <p class="lead" style="margin:auto">${child
         ? `Prochain jeu de réflexion : <strong>${esc(domain ? domain.name : section.domain)}</strong>. Tu peux souffler un peu avant de continuer.`
-        : `Prochain domaine : <strong>${esc(domain ? domain.name : section.domain)}</strong>. Prends une pause si tu le souhaites : le chronomètre est arrêté.`}</p>
+        : this.settings.simpleLanguage
+          ? `Partie suivante : <strong>${esc(domain ? domain.name : section.domain)}</strong>. Tu peux te reposer un peu. Le temps est arrêté pendant la pause.`
+          : `Prochain domaine : <strong>${esc(domain ? domain.name : section.domain)}</strong>. Prends une pause si tu le souhaites : le chronomètre est arrêté.`}</p>
       <p class="muted">${done} réponse(s) enregistrée(s) · temps restant ${formatClock(this.remainingSec)}</p>
       <p style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:18px">
         <button type="button" class="btn" id="btn-continue">${child ? 'Je continue !' : 'Continuer'}</button>
@@ -177,7 +202,36 @@ export class TestEngine {
     });
   }
 
+  // Raccourcis clavier documentés (Paramètres) : 1-9 choix, ←/→ navigation.
+  // Ignorés pendant la saisie de texte et avec modificateurs.
+  bindKeyboard() {
+    if (this.keyHandler) return;
+    this.keyHandler = (e) => {
+      if (this.finished || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target;
+      const typing = target && (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' ||
+        target.isContentEditable);
+      if (typing || !this.container.isConnected) return;
+      if (e.key === 'ArrowRight') {
+        const next = this.container.querySelector('#btn-next, #btn-training-next');
+        if (next) { e.preventDefault(); next.click(); }
+      } else if (e.key === 'ArrowLeft') {
+        const prev = this.container.querySelector('#btn-prev');
+        if (prev && !prev.disabled) { e.preventDefault(); prev.click(); }
+      } else if (/^[1-9]$/.test(e.key) && this.phase === 'answer') {
+        const btn = [...this.container.querySelectorAll('[data-choice]')][Number(e.key) - 1];
+        if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
+      }
+    };
+    document.addEventListener('keydown', this.keyHandler);
+  }
+
   destroy() {
+    if (this.keyHandler) {
+      document.removeEventListener('keydown', this.keyHandler);
+      this.keyHandler = null;
+    }
     this.timer.stop();
     if (this.perQuestionTimer) this.perQuestionTimer.stop();
     if (this.showTimeout) clearTimeout(this.showTimeout);
@@ -199,7 +253,12 @@ export class TestEngine {
       difficultyHistory: this.difficultyHistory, adaptiveState: this.adaptiveState,
       evaluatedIndices: [...this.evaluatedIndices],
       entryMeta: this.entryMeta,
+      accessibility: this.accessibility,
     });
+    if (lastStorageError() && !this.persistWarned) {
+      this.persistWarned = true;
+      toast('Attention : la session n’a pas pu être sauvegardée (stockage plein ou bloqué). Termine sans fermer l’onglet, puis exporte tes données.');
+    }
   }
 
   current() {
@@ -331,7 +390,10 @@ export class TestEngine {
     if (this.showTimeout) { clearTimeout(this.showTimeout); this.showTimeout = null; }
 
     const dots = this.allowBack ? `<div class="dots" role="navigation" aria-label="Questions">
-      ${this.questions.map((_, i) => `<button type="button" class="dot ${this.answers[i] !== null && this.answers[i] !== '' ? 'answered' : ''} ${i === this.index ? 'current' : ''}" data-goto="${i}" aria-label="Question ${i + 1}">${i + 1}</button>`).join('')}
+      ${this.questions.map((_, i) => {
+        const answeredDot = this.answers[i] !== null && this.answers[i] !== '';
+        return `<button type="button" class="dot ${answeredDot ? 'answered' : ''} ${i === this.index ? 'current' : ''}" data-goto="${i}" aria-label="Question ${i + 1}${answeredDot ? ', répondue' : ', sans réponse'}${i === this.index ? ', question actuelle' : ''}"${i === this.index ? ' aria-current="true"' : ''}>${i + 1}</button>`;
+      }).join('')}
     </div>` : '';
 
     this.container.innerHTML = `
@@ -345,7 +407,7 @@ export class TestEngine {
           : `<span class="badge warn">Mode ${esc(difficultyModeConfig(this.difficultyMode).name)}</span>`}
         ${q.practice ? '<span class="badge ok">Entraînement — non noté</span>' : ''}</p>
       </div>
-      ${this.profile.showTimer ? `<div class="timer" id="total-timer" aria-label="Temps restant">⏱ ${formatClock(this.remainingSec)}</div>` : '<div id="total-timer" hidden></div>'}
+      ${this.settings.showTimer ? `<div class="timer ${this.remainingSec <= 60 ? 'low' : ''}" id="total-timer" role="timer" aria-label="Temps restant">${this.remainingSec <= 60 ? '⚠ ' : ''}⏱ ${formatClock(this.remainingSec)}</div>` : '<div id="total-timer" hidden></div>'}
     </div>
     <div class="progress" style="margin:14px 0" role="progressbar" aria-valuenow="${this.index + 1}" aria-valuemin="1" aria-valuemax="${total}">
       <div style="width:${((this.index + 1) / total) * 100}%"></div>
@@ -359,7 +421,7 @@ export class TestEngine {
     </section>
     ${this.training && this.feedback && this.feedback.index === this.index ? `
     <div class="review-item ${this.feedback.correct ? 'correct' : 'wrong'}" aria-live="polite">
-      <p><span class="badge ${this.feedback.correct ? 'ok' : 'bad'}">${this.feedback.correct ? 'Bonne réponse !' : 'Pas tout à fait'}</span>
+      <p><span class="badge ${this.feedback.correct ? 'ok' : 'bad'}">${this.feedback.correct ? '✓ Bonne réponse !' : '✗ Pas tout à fait'}</span>
       ${this.feedback.timeUp ? '<span class="badge warn">Temps écoulé pour cet exercice</span>' : ''}</p>
       <p>Ta réponse : <strong>${esc(this.feedback.given)}</strong><br>
       Bonne réponse : <strong>${esc(this.feedback.expected)}</strong></p>
@@ -381,7 +443,10 @@ export class TestEngine {
             : '<button type="button" class="btn" id="btn-next">Suivant →</button>')
           : '<button type="button" class="btn" id="btn-finish">Terminer le test</button>'}`}
       </div>
-    </div>`;
+    </div>
+    <p class="muted no-print" style="font-size:.88em">${this.settings.simpleLanguage
+      ? 'Aide : touche une réponse pour la choisir. Au clavier, les touches 1 à 9 choisissent une réponse.'
+      : 'Clavier : 1 à 9 pour choisir une réponse · ← / → pour naviguer (si autorisé) · Tab pour parcourir les boutons.'}</p>`;
 
     this.bindEvents(q);
     this.startQuestionTimers(q);
@@ -391,7 +456,8 @@ export class TestEngine {
     if (this.phase === 'show' && this.needsShowPhase(q)) {
       let stimulus = '';
       if (q.stimulusGrid) {
-        const { grid, lit } = q.stimulusGrid;
+        const grid = Math.max(2, Math.min(8, Math.round(Number(q.stimulusGrid.grid)) || 3));
+        const lit = Array.isArray(q.stimulusGrid.lit) ? q.stimulusGrid.lit : [];
         stimulus = `<div class="pos-grid" style="grid-template-columns:repeat(${grid},56px)">
           ${Array.from({ length: grid * grid }, (_, i) =>
             `<div class="pos-cell ${lit.includes(i) ? 'lit' : ''}" aria-hidden="true"></div>`).join('')}
@@ -423,10 +489,12 @@ export class TestEngine {
     }
 
     if (q.type === 'positions') {
-      const { grid } = q.stimulusGrid;
+      const grid = Math.max(2, Math.min(8, Math.round(Number(q.stimulusGrid && q.stimulusGrid.grid)) || 3));
       const selected = Array.isArray(answer) ? answer : [];
       return `${stimulus}
-        <p class="muted" style="text-align:center">Clique sur les cases que tu as vues allumées (${selected.length} sélectionnée(s)).</p>
+        <p class="muted" style="text-align:center">${this.settings.simpleLanguage
+          ? `Touche les cases que tu as vues allumées. (${selected.length} choisie(s))`
+          : `Clique sur les cases que tu as vues allumées (${selected.length} sélectionnée(s)).`}</p>
         <div class="pos-grid" style="grid-template-columns:repeat(${grid},56px)">
           ${Array.from({ length: grid * grid }, (_, i) =>
             `<button type="button" class="pos-cell ${selected.includes(i) ? 'selected' : ''}" data-pos="${i}" aria-label="Case ${i + 1}" aria-pressed="${selected.includes(i)}" ${locked ? 'disabled' : ''}></button>`).join('')}
@@ -438,7 +506,9 @@ export class TestEngine {
     const hasFigures = choices.some((c) => c.figure);
     const cols = hasFigures ? (choices.length > 4 ? 'cols-3' : 'cols-2') : '';
     return `${stimulus}
-      ${q.type === 'multi' ? '<p class="muted">Plusieurs réponses possibles : sélectionne toutes les bonnes.</p>' : ''}
+      ${q.type === 'multi' ? `<p class="muted">${this.settings.simpleLanguage
+        ? 'Attention : il peut y avoir plusieurs bonnes réponses. Choisis-les toutes.'
+        : 'Plusieurs réponses possibles : sélectionne toutes les bonnes.'}</p>` : ''}
       <div class="choices ${cols}" role="${q.type === 'multi' ? 'group' : 'radiogroup'}">
       ${choices.map((c, i) => {
         const selected = q.type === 'multi'
@@ -468,7 +538,7 @@ export class TestEngine {
     if (stim.kind === 'code') {
       return `<div class="stimulus">
         <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
-          ${stim.pairs.map((p) => `<div style="text-align:center;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#fff">
+          ${stim.pairs.map((p) => `<div style="text-align:center;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--card)">
             ${figureSVG(p.figure, 52)}<div style="font-weight:800;font-size:1.2em">${p.digit}</div></div>`).join('')}
         </div>
         <p class="muted" style="margin:12px 0 0">Symbole demandé :</p>
@@ -477,10 +547,10 @@ export class TestEngine {
     }
     if (stim.kind === 'count-grid') {
       const cells = stim.cells.map((figure) =>
-        `<div style="border:1px solid var(--line);border-radius:8px;background:#fff;display:grid;place-items:center;padding:4px">${figureSVG(figure, 44)}</div>`).join('');
+        `<div style="border:1px solid var(--line);border-radius:8px;background:var(--card);display:grid;place-items:center;padding:4px">${figureSVG(figure, 44)}</div>`).join('');
       return `<div class="stimulus">
         <div><p class="muted" style="margin:0">Symbole à compter</p>${figureSVG(stim.target, 80)}</div>
-        <div style="display:grid;grid-template-columns:repeat(${stim.cols},minmax(0,54px));gap:6px;justify-content:center;margin-top:12px;max-width:100%">${cells}</div>
+        <div style="display:grid;grid-template-columns:repeat(${Math.max(1, Math.min(12, Math.round(Number(stim.cols)) || 4))},minmax(0,54px));gap:6px;justify-content:center;margin-top:12px;max-width:100%">${cells}</div>
       </div>`;
     }
     if (stim.kind === 'model') {
@@ -698,6 +768,7 @@ export class TestEngine {
         avgMs: summary.avgMs,
         totalMs: summary.totalMs,
         details,
+        accessibility: this.accessibility,
         // Volontairement ABSENTS : experimentalIndex, profile, strengths…
       };
       if (this.onFinish) this.onFinish(trainingSummary);
@@ -735,8 +806,12 @@ export class TestEngine {
       pointsEarned: summary.pointsEarned,
       pointsPossible: summary.pointsPossible,
       details,
+      accessibility: this.accessibility,
     };
     addHistoryEntry(entry);
+    if (lastStorageError()) {
+      toast('Attention : ce résultat n’a pas pu être enregistré dans l’historique (stockage plein ou bloqué). Imprime ou exporte le rapport avant de fermer.');
+    }
     if (this.onFinish) this.onFinish(entry);
   }
 }

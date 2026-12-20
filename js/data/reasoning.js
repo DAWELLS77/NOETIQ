@@ -1,4 +1,7 @@
 // Banque Raisonnement logique & visuel — exercices originaux.
+// Audit étape 25 (voir AUDIT.md) : positions des bonnes réponses
+// rééquilibrées sur rea-02, rea-05, rea-09, rea-22 (bonne réponse
+// déplacée en 4e position). Ids et réponses inchangés.
 // Les questions taguées domain:'spatial' alimentent le domaine
 // « Intelligence spatiale » du profil cognitif (étape 7).
 const F = (shape, opts = {}) => ({ kind: 'shape', shape, ...opts });
@@ -20,7 +23,7 @@ export const reasoningBank = [
   {
     id: 'rea-02', family: 'reasoning', domain: 'logic', type: 'figure', level: 'Facile', category: 'Intrus',
     prompt: 'Quelle figure est l’intrus ?',
-    choices: ch(F('circle'), F('circle', { fill: 'outline' }), F('square'), F('circle', { fill: 'half' })), answer: 2,
+    choices: ch(F('circle'), F('circle', { fill: 'outline' }), F('circle', { fill: 'half' }), F('square')), answer: 3,
     explanation: 'Trois figures sont des cercles (plein, contour, semi-transparent) ; le carré est l’intrus.',
   },
   {
@@ -45,7 +48,7 @@ export const reasoningBank = [
       F('square'), F('square', { fill: 'outline' }), F('square', { fill: 'half' }),
       F('triangle'), F('triangle', { fill: 'outline' }), null,
     ]),
-    choices: ch(F('triangle'), F('triangle', { fill: 'half' }), F('square', { fill: 'half' }), F('circle', { fill: 'half' })), answer: 1,
+    choices: ch(F('triangle'), F('circle', { fill: 'half' }), F('square', { fill: 'half' }), F('triangle', { fill: 'half' })), answer: 3,
     explanation: 'Chaque ligne garde la même forme ; chaque colonne garde le même remplissage (plein, contour, semi-transparent). Il faut un triangle semi-transparent.',
   },
   {
@@ -74,7 +77,7 @@ export const reasoningBank = [
   {
     id: 'rea-09', family: 'reasoning', domain: 'logic', type: 'figure', level: 'Intermédiaire', category: 'Intrus',
     prompt: 'Quelle étoile est l’intrus ?',
-    choices: ch(F('star', { points: 5 }), F('star', { points: 5, fill: 'outline' }), F('star', { points: 6 }), F('star', { points: 5, fill: 'half' })), answer: 2,
+    choices: ch(F('star', { points: 5 }), F('star', { points: 5, fill: 'outline' }), F('star', { points: 5, fill: 'half' }), F('star', { points: 6 })), answer: 3,
     explanation: 'Trois étoiles ont 5 branches ; une seule en a 6.',
   },
   {
@@ -188,7 +191,7 @@ export const reasoningBank = [
   {
     id: 'rea-22', family: 'reasoning', domain: 'logic', type: 'figure', level: 'Expert', category: 'Intrus',
     prompt: 'Quel polygone est l’intrus ?',
-    choices: ch(F('triangle'), F('pentagon'), F('hexagon'), F('star', { points: 7 })), answer: 2,
+    choices: ch(F('triangle'), F('pentagon'), F('star', { points: 7 }), F('hexagon')), answer: 3,
     explanation: 'Triangle (3 côtés), pentagone (5) et étoile à 7 branches ont un nombre impair de côtés/branches ; l’hexagone en a 6, un nombre pair.',
   },
   {

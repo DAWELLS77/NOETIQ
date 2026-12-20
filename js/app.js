@@ -9,7 +9,11 @@ import {
   questionsForFamily, questionsForParcours, buildEvaluation,
   reserveDefinitions, performanceByDomain,
 } from './questions.js';
-import { loadProfile, loadHistory, loadQuestionUsage } from './storage.js';
+import {
+  loadProfile, loadHistory, loadQuestionUsage, migrateData, corruptedKeys,
+} from './storage.js';
+import { loadSettings, applySettings } from './settings.js';
+import { viewSettings, viewPrivacy, viewDataManagement } from './views-privacy.js';
 import { modeConfig, PARCOURS } from './config.js';
 import { viewCognitiveProfile } from './views-profile.js';
 import { viewTracking } from './views-tracking.js';
@@ -17,15 +21,16 @@ import { viewTraining } from './views-training.js';
 import { viewExaminer } from './views-examiner.js';
 import { sessionLaunchPlan, buildExaminerQuestions, markSessionDone } from './examiner.js';
 import { toast } from './ui.js';
+import './pwa.js'; // PWA : service worker + notification de mise à jour (étape 24)
 
 const container = document.getElementById('contenu');
 let activeEngine = null;
 
 export function applyPreferences() {
   const profile = loadProfile();
-  const sizes = { small: '14.5px', normal: '16px', large: '18.5px' };
-  document.documentElement.style.setProperty('--font-size', sizes[profile.textSize] || '16px');
-  document.body.classList.toggle('reduced-motion', Boolean(profile.reducedMotion));
+  // Étape 21 : thème (auto/clair/sombre), taille de texte, contraste,
+  // langage simple, animations (choix manuel OU système).
+  applySettings(loadSettings());
   document.body.classList.toggle('child-mode', profile.mode === 'child');
 }
 
@@ -218,6 +223,9 @@ function render() {
   else if (route === '#/entrainement') viewTraining(container, ctx);
   else if (route === '#/examinateur') viewExaminer(container, ctx);
   else if (route === '#/profil') viewProfile(container, ctx);
+  else if (route === '#/parametres') viewSettings(container, ctx);
+  else if (route === '#/confidentialite') viewPrivacy(container, ctx);
+  else if (route === '#/donnees') viewDataManagement(container, ctx);
   else if (route === '#/apropos') viewAbout(container);
   else {
     container.innerHTML = `<div class="card empty"><div class="icon">🧭</div>
@@ -225,7 +233,53 @@ function render() {
       <a class="btn" href="#/">Retour à l’accueil</a></div>`;
   }
   window.scrollTo({ top: 0 });
+  // Accessibilité SPA : à chaque changement de page, le focus clavier
+  // part du contenu (pas à chaque re-rendu de la même page, pour ne
+  // pas perdre sa place dans un formulaire).
+  if (route !== lastRoute) {
+    lastRoute = route;
+    container.focus({ preventScroll: true });
+  }
 }
 
+let lastRoute = null;
+
+// Lien « Aller au contenu » : sans interception, href="#contenu"
+// changerait le hash et le routeur afficherait « Page introuvable ».
+const skipLink = document.querySelector('.skip-link');
+if (skipLink) {
+  skipLink.addEventListener('click', (e) => {
+    e.preventDefault();
+    container.focus({ preventScroll: true });
+    container.scrollIntoView();
+  });
+}
+
+// Liens pied de page (étapes 21/23), injectés pour ne pas modifier
+// la coquille HTML au-delà du thème.
+const footer = document.querySelector('.footer');
+if (footer && !footer.querySelector('nav')) {
+  const nav = document.createElement('nav');
+  nav.setAttribute('aria-label', 'Paramètres et confidentialité');
+  nav.innerHTML = '<a href="#/parametres">Paramètres</a>' +
+    '<a href="#/confidentialite">Confidentialité</a>' +
+    '<a href="#/donnees">Gestion des données</a>';
+  footer.appendChild(nav);
+}
+
+// Thème automatique et animations système : suivi en direct.
+for (const query of ['(prefers-color-scheme: dark)', '(prefers-reduced-motion: reduce)']) {
+  try {
+    const mq = window.matchMedia(query);
+    const onChange = () => applyPreferences();
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  } catch { /* navigateur ancien : le réglage manuel reste disponible */ }
+}
+
+migrateData();
 window.addEventListener('hashchange', render);
 render();
+if (corruptedKeys().length) {
+  toast('Certaines données locales sont illisibles (non écrasées). Voir Confidentialité.');
+}

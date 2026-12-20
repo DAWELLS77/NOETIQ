@@ -324,7 +324,10 @@ export function sessionsToJSON(sessions, history = []) {
 }
 
 export function csvEscape(value) {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  // Étape 23 : anti-injection de formule tableur (pseudonyme,
+  // observations, réponses libres commençant par = + - @ ou tabulation).
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

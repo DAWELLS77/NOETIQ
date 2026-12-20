@@ -16,6 +16,7 @@ export const NAV_ITEMS = [
   { route: '#/entrainement', label: 'Entraînement', icon: 'play', match: (r) => r.startsWith('#/entrainement') },
   { route: '#/examinateur', label: 'Examinateur', icon: 'tests', match: (r) => r.startsWith('#/examinateur') },
   { route: '#/profil', label: 'Profil', icon: 'user', match: (r) => r === '#/profil' },
+  { route: '#/parametres', label: 'Paramètres', icon: 'info', match: (r) => r.startsWith('#/parametres') || r.startsWith('#/confidentialite') || r.startsWith('#/donnees') },
   { route: '#/apropos', label: 'À propos', icon: 'info', match: (r) => r.startsWith('#/apropos') },
 ];
 
@@ -36,11 +37,11 @@ export function renderNavigation(currentRoute) {
 
   if (top) {
     top.innerHTML = NAV_ITEMS.map((item) =>
-      `<a href="${item.route}" class="${item.match(currentRoute) ? 'active' : ''}">${item.label}</a>`).join('');
+      `<a href="${item.route}" class="${item.match(currentRoute) ? 'active' : ''}"${item.match(currentRoute) ? ' aria-current="page"' : ''}>${item.label}</a>`).join('');
   }
   if (panel) {
     panel.innerHTML = NAV_ITEMS.map((item) =>
-      `<a href="${item.route}" class="vertical-menu-item ${item.match(currentRoute) ? 'active' : ''}">${icon(item.icon, 22)}<span>${item.label}</span><span class="vertical-menu-arrow" aria-hidden="true">›</span></a>`).join('');
+      `<a href="${item.route}" class="vertical-menu-item ${item.match(currentRoute) ? 'active' : ''}"${item.match(currentRoute) ? ' aria-current="page"' : ''}>${icon(item.icon, 22)}<span>${item.label}</span><span class="vertical-menu-arrow" aria-hidden="true">›</span></a>`).join('');
     panel.querySelectorAll('a').forEach((a) => a.addEventListener('click', closeMenu));
     panel.hidden = !menuOpen;
   }
@@ -51,6 +52,14 @@ export function renderNavigation(currentRoute) {
       const p = document.getElementById('vertical-menu');
       if (p) p.hidden = !menuOpen;
       toggle.setAttribute('aria-expanded', String(menuOpen));
+      toggle.setAttribute('aria-label', menuOpen ? 'Fermer le menu' : 'Ouvrir le menu');
+    });
+    // Échap ferme le menu et rend le focus au bouton (clavier).
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && menuOpen) {
+        closeMenu();
+        toggle.focus();
+      }
     });
   }
   if (toggle) toggle.setAttribute('aria-expanded', String(menuOpen));

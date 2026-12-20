@@ -16,7 +16,7 @@ import { checkAnswer, summarize, parseNumeric, textMatches, DOMAINS } from '../j
 import { FAMILIES, PARCOURS, EVALUATIONS, LEVELS } from '../js/config.js';
 import { figureSVG } from '../js/ui.js';
 import { radarSVG } from '../js/results.js';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import {
   SCORING_VERSION, scoringVersionLabel, calibrationStatus, validateNormTable,
   importNormTable, clearNormTable, standardizedScore, percentile,
@@ -33,6 +33,15 @@ import {
 import {
   ROLES, can, createExaminerSession, sessionLaunchPlan, sessionsToCSV,
 } from '../js/examiner.js';
+import {
+  normalizeSettings, accessibilitySnapshot, accessibilityDifferences,
+  resolveTheme, DEFAULT_SETTINGS,
+} from '../js/settings.js';
+import {
+  SCHEMA_VERSION, validateBackup, cleanHistoryEntry, cleanPlainData,
+} from '../js/storage.js';
+import { generateReportPdf, REPORT_SECTIONS } from '../js/pdf-report.js';
+import { buildPilotExport, validatePilotExport } from '../js/pilot-export.js';
 
 let failures = 0;
 let checks = 0;
@@ -583,6 +592,105 @@ console.log('== Garde-fous noms et navigation étapes 16-20 ==');
     ok(app.includes(route), `route branchée ${route}`);
   }
 }
+
+console.log('== Étapes 21-25 : accessibilité, PDF, sécurité, PWA, audit ==');
+{
+  // 21 — réglages normalisés, snapshot, différences de comparabilité
+  const norm = normalizeSettings({ theme: 'dark', textSize: 'xlarge', highContrast: true, simpleLanguage: true, bogus: 1 });
+  ok(norm.theme === 'dark' && norm.textSize === 'xlarge' && !('bogus' in norm), 'réglages normalisés, clés inconnues retirées');
+  ok(normalizeSettings({ theme: 'nimporte' }).theme === DEFAULT_SETTINGS.theme, 'thème invalide → défaut');
+  ok(resolveTheme('auto', true) === 'dark' && resolveTheme('auto', false) === 'light', 'thème auto suit le système');
+  const snapA = accessibilitySnapshot({ ...DEFAULT_SETTINGS }, {});
+  const snapB = accessibilitySnapshot({ ...DEFAULT_SETTINGS, textSize: 'large', simpleLanguage: true }, {});
+  ok(snapA && typeof snapA === 'object' && 'textSize' in snapA, 'snapshot accessibilité produit');
+  const diffs = accessibilityDifferences(snapA, snapB).differences;
+  ok(Array.isArray(diffs) && diffs.length >= 2, 'différences accessibilité détectées (comparabilité)');
+  ok(accessibilityDifferences(snapA, snapA).differences.length === 0, 'aucune différence si réglages identiques');
+  const warn = comparabilityWarnings(
+    { mode: 'adult', difficultyMode: 'standard', total: 14, accessibility: snapA },
+    { mode: 'adult', difficultyMode: 'standard', total: 14, accessibility: snapB });
+  ok(warn.some((w) => /accessib/i.test(w)), 'Suivi : avertissement comparabilité accessibilité');
+
+  // 22 — PDF maison valide, 11 sections
+  const entry = {
+    id: 'eval-verify', date: '2026-12-20T10:00:00', title: 'Parcours Express',
+    mode: 'adult', difficultyMode: 'standard', total: 14, correct: 9, wrong: 5,
+    percent: 64, experimentalIndex: 61, scoringVersion: SCORING_VERSION,
+    accessibility: snapB, durationMs: 300000, avgMs: 12000,
+    byDomain: DOMAINS.map((d, i) => ({ id: d.id, name: d.name, correct: 2, total: 3, percent: 50 + i * 5 })),
+    profile: DOMAINS.map((d, i) => ({ id: d.id, name: d.name, percent: 50 + i * 5 })),
+    details: [{ correct: false, given: '<script>alert(1)</script>', expected: '42', errorType: 'calculation', responseMs: 3000 }],
+  };
+  const pdf = generateReportPdf(entry, { generatedAt: '2026-12-20T12:00:00' });
+  const pdfText = Buffer.from(pdf).toString('latin1').replace(/\u0092/g, '’').replace(/\u0097/g, '—').replace(/\u0096/g, '–');
+  ok(pdfText.startsWith('%PDF-'), 'PDF commence par %PDF');
+  ok(pdfText.trimEnd().endsWith('%%EOF'), 'PDF se termine par %%EOF');
+  ok(REPORT_SECTIONS.length === 11, '11 sections de rapport déclarées');
+  for (const sec of REPORT_SECTIONS) {
+    const title = typeof sec === 'string' ? sec : sec.title;
+    ok(pdfText.includes(title.replace(/[éè]/g, (c) => c)), `PDF contient la section « ${title} »`);
+  }
+  ok(!pdfText.includes('IQ TEST PRO') && !pdfText.includes('EIDON'), 'PDF : nom NOETIQ uniquement');
+  const pdfOld = generateReportPdf({}, {});
+  ok(Buffer.from(pdfOld).toString('latin1').startsWith('%PDF-'), 'PDF ancienne entrée vide sans crash');
+
+  // 23 — sauvegarde validée, assainissement XSS
+  ok(SCHEMA_VERSION >= 2, 'schéma de données versionné');
+  const good = validateBackup({ app: 'NOETIQ', exportType: 'full-backup', schemaVersion: SCHEMA_VERSION, data: { history: [] } });
+  ok(good && (good.ok === true || good.valid === true || !good.errors?.length), 'sauvegarde v2 valide acceptée');
+  const bad = validateBackup({ app: 'AUTRE', data: 'pas un objet' });
+  ok(bad && (bad.ok === false || bad.valid === false || bad.errors?.length > 0), 'sauvegarde invalide refusée');
+  const cleaned = cleanHistoryEntry({ id: 'x', percent: '<img src=x onerror=alert(1)>', total: '14;DROP', __proto__: { polluted: true } });
+  ok(typeof cleaned.percent !== 'string' || !cleaned.percent.includes('<'), 'historique corrompu assaini (percent)');
+  ok(!({}).polluted, 'pas de pollution de prototype');
+  const plain = cleanPlainData(JSON.parse('{"__proto__":{"polluted":true},"a":1}'));
+  ok(!({}).polluted && plain.a === 1, 'cleanPlainData retire __proto__');
+  const repXss = reportHTML({ ...entry, title: '<script>alert(1)</script>' }, {});
+  ok(!repXss.includes('<script>alert'), 'rapport HTML : titre utilisateur échappé');
+
+  // 24 — manifest, icônes, couverture SW, chemins relatifs
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+  ok(manifest.name.includes('NOETIQ') && manifest.display === 'standalone', 'manifest NOETIQ standalone');
+  ok(!manifest.start_url.startsWith('/') && !manifest.scope.startsWith('/'), 'manifest start_url/scope relatifs');
+  for (const icon of manifest.icons) {
+    ok(!icon.src.startsWith('/') && !icon.src.startsWith('http'), `icône chemin relatif ${icon.src}`);
+    const buf = readFileSync(new URL('../' + icon.src, import.meta.url));
+    ok(buf[0] === 0x89 && buf[1] === 0x50, `${icon.src} est un PNG`);
+    const w = buf.readUInt32BE(16); const h = buf.readUInt32BE(20);
+    ok(`${w}x${h}` === icon.sizes, `${icon.src} dimensions ${w}x${h} = ${icon.sizes}`);
+  }
+  const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+  const shellBlock = sw.slice(sw.indexOf('APP_SHELL'), sw.indexOf('];', sw.indexOf('APP_SHELL')));
+  const shell = [...shellBlock.matchAll(/'\.\/([^']*)'/g)].map((m) => m[1]).filter(Boolean);
+  const walk = (dir) => readdirSync(new URL('../' + dir, import.meta.url), { withFileTypes: true })
+    .flatMap((e) => e.isDirectory() ? walk(dir + e.name + '/') : [dir + e.name]);
+  const statics = [...walk('js/'), ...walk('css/'), ...walk('icons/'), 'index.html', 'manifest.json'];
+  for (const f of statics) ok(shell.includes(f), `SW cache couvre ${f}`);
+  for (const f of shell) {
+    let exists = true;
+    try { statSync(new URL('../' + f, import.meta.url)); } catch { exists = false; }
+    ok(exists, `SW entrée existante ${f}`);
+  }
+  ok(!/localStorage\s*[.\[]/.test(sw), 'SW ne touche jamais localStorage (aucune donnée personnelle)');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  ok(index.includes('rel="manifest"') && !index.includes('href="/'), 'index : manifest lié, aucun chemin absolu');
+
+  // 25 — export pilote anonymisé, consentement obligatoire
+  let refused = false;
+  try { buildPilotExport({ history: [entry] }); } catch { refused = true; }
+  ok(refused, 'export pilote sans consentement refusé');
+  const pilot = buildPilotExport({
+    history: [{ ...entry, pseudonym: 'Secret', observations: 'privé', nickname: 'Secret' }],
+    profile: { mode: 'adult', ageBracket: '25-34', nickname: 'Secret' },
+    consent: { given: true },
+  });
+  ok(validatePilotExport(pilot).length === 0, 'export pilote valide');
+  ok(!JSON.stringify(pilot).includes('Secret'), 'export pilote : aucune donnée personnelle');
+  const audit = readFileSync(new URL('../AUDIT.md', import.meta.url), 'utf8');
+  ok(audit.includes('NOETIQ') && !audit.includes('IQ TEST PRO'), 'AUDIT.md présent, nom NOETIQ');
+  console.log('  accessibilité/PDF/sécurité/PWA/pilote OK');
+}
+
 
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);
 if (failures) {

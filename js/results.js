@@ -4,6 +4,12 @@ import { DOMAINS } from './scoring.js';
 import { formatDuration } from './timer.js';
 import { familyById } from './config.js';
 import { calibrationStatus } from './psychometrics.js';
+import { accessibilitySummary, accessibilityDifferences } from './settings.js';
+
+// Nombres affichés : toujours coercés (une entrée d'historique
+// importée/corrompue ne doit jamais injecter de HTML via un champ
+// numérique interpolé sans échappement).
+const num = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
 
 export function radarSVG(profile, secondProfile = null, size = 320) {
   const cx = 200;
@@ -59,8 +65,8 @@ function indicatorRows(indicators, labelFn) {
   return `<div class="table-wrap"><table><thead><tr><th></th><th>Bonnes</th><th>Mauvaises</th><th>Réussite</th><th>Temps moyen</th></tr></thead>
   <tbody>${entries.map(([key, b]) => `<tr>
     <td><strong>${esc(labelFn(key))}</strong></td>
-    <td>${b.correct}/${b.total}</td><td>${b.wrong}</td>
-    <td>${b.percent} %</td><td>${b.avgMs !== null && b.avgMs !== undefined ? formatDuration(b.avgMs) : '—'}</td>
+    <td>${num(b.correct)}/${num(b.total)}</td><td>${num(b.wrong)}</td>
+    <td>${num(b.percent)} %</td><td>${b.avgMs !== null && b.avgMs !== undefined ? formatDuration(b.avgMs) : '—'}</td>
   </tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -70,12 +76,19 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
   const toWork = (entry.toWork || []).map((d) => d.name);
   let comparison = '';
   if (previous) {
-    const diff = entry.percent - previous.percent;
+    const diff = num(entry.percent) - num(previous.percent);
+    const a11y = accessibilityDifferences(previous.accessibility, entry.accessibility);
+    const a11yNote = !a11y.known
+      ? '<p class="muted">⚠ Réglages d’accessibilité inconnus pour une des deux sessions (ancienne entrée) : comparabilité incertaine.</p>'
+      : a11y.differences.length
+        ? `<p class="muted">⚠ Réglages d’accessibilité différents entre les deux sessions (${esc(a11y.differences.join(', '))}) : les conditions de passation n’étaient pas identiques.</p>`
+        : '';
     comparison = `<div class="card">
       <h3>Comparaison avec l’évaluation précédente</h3>
       <p>Précédente : <strong>${esc(previous.title)}</strong> du ${esc(new Date(previous.date).toLocaleDateString('fr-FR'))}
-      — ${previous.percent} % de réussite. Celle-ci : ${entry.percent} %
+      — ${num(previous.percent)} % de réussite. Celle-ci : ${num(entry.percent)} %
       (${diff >= 0 ? '+' : ''}${diff} points).</p>
+      ${a11yNote}
       <p class="muted">Attention : une évolution de score ne signifie pas une évolution certaine de l’intelligence.
       Les effets d’apprentissage (familiarité avec les exercices), la fatigue et le contexte du jour influencent les résultats.</p>
     </div>`;
@@ -83,7 +96,7 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
   const review = showReview && entry.details ? `
     <h2>Corrigé détaillé</h2>
     ${entry.details.map((d, i) => `<div class="review-item ${d.correct ? 'correct' : 'wrong'}">
-      <p><span class="badge ${d.correct ? 'ok' : 'bad'}">${d.correct ? 'Correct' : 'Incorrect'}</span>
+      <p><span class="badge ${d.correct ? 'ok' : 'bad'}">${d.correct ? '✓ Correct' : '✗ Incorrect'}</span>
       <span class="badge">${esc(d.level)}</span> <span class="badge">${esc(d.category)}</span>
       ${typeof d.responseMs === 'number' ? `<span class="muted">· ${formatDuration(d.responseMs)}</span>` : ''}</p>
       <p><strong>${i + 1}. ${esc(d.prompt)}</strong></p>
@@ -105,15 +118,19 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
     Score expérimental d’entraînement, non assimilable à un QI standardisé.</p>` : ''}
     ${entry.difficultyHistory && entry.difficultyHistory.length ? `<p class="muted">Historique de difficulté :
     ${entry.difficultyHistory.map((h) => `${esc(h.domain)} → ${esc(h.level)} (${esc(h.reason)})`).join(' · ')}</p>` : ''}
-    ${typeof entry.pointsPossible === 'number' ? `<p class="muted">Barème : ${entry.pointsEarned}/${entry.pointsPossible} points (pondérés par niveau).</p>` : ''}
+    ${typeof entry.pointsPossible === 'number' ? `<p class="muted">Barème : ${num(entry.pointsEarned)}/${num(entry.pointsPossible)} points (pondérés par niveau).</p>` : ''}
     <p class="muted">${esc(entry.scoringVersion ? `Notation ${entry.scoringVersion}` : 'Notation : ancienne version (avant versionnement)')}${entry.source === 'examiner' ? ` · passation préparée par un examinateur${entry.participantPseudonym ? ` · participant : ${esc(entry.participantPseudonym)}` : ''}` : ''}</p>
     ${calibrationStatus().calibrated ? '' : '<p class="muted">Score standardisé / percentile : <strong>indisponible faute de normes validées</strong> — aucun percentile ni âge mental n’est inventé.</p>'}
+    <p class="muted">Réglages d’accessibilité pendant la passation : ${entry.accessibility
+      ? esc(accessibilitySummary(entry.accessibility))
+      : 'inconnus (évaluation antérieure à l’enregistrement des réglages)'}.
+    Ils font partie des conditions de passation et sont pris en compte dans les avertissements de comparabilité du Suivi.</p>
 
     <div class="grid grid-4">
-      <div class="card"><div class="stat-num">${entry.correct}/${entry.total}</div><p class="muted">Bonnes réponses</p></div>
-      <div class="card"><div class="stat-num">${entry.wrong}</div><p class="muted">Mauvaises réponses</p></div>
-      <div class="card"><div class="stat-num">${entry.percent} %</div><p class="muted">Réussite</p></div>
-      <div class="card"><div class="stat-num">${entry.experimentalIndex}</div>
+      <div class="card"><div class="stat-num">${num(entry.correct)}/${num(entry.total)}</div><p class="muted">Bonnes réponses</p></div>
+      <div class="card"><div class="stat-num">${num(entry.wrong)}</div><p class="muted">Mauvaises réponses</p></div>
+      <div class="card"><div class="stat-num">${num(entry.percent)} %</div><p class="muted">Réussite</p></div>
+      <div class="card"><div class="stat-num">${num(entry.experimentalIndex)}</div>
         <p class="muted">Indice de performance <strong>expérimental</strong> (0-100, pondéré par difficulté).
         Ce n’est <strong>pas un QI</strong> : aucune norme calibrée n’est utilisée.</p></div>
     </div>
@@ -174,14 +191,20 @@ export function compareHTML(a, b) {
   }).join('');
   return `<h1>Comparer deux évaluations</h1>
   <div class="grid grid-2">
-    <div class="card"><h3><span style="color:#2563eb">●</span> ${esc(a.title)}</h3>
-      <p class="muted">${esc(new Date(a.date).toLocaleDateString('fr-FR'))} · ${a.percent} % · indice expérimental ${a.experimentalIndex}</p></div>
-    <div class="card"><h3><span style="color:#b45309">●</span> ${esc(b.title)}</h3>
-      <p class="muted">${esc(new Date(b.date).toLocaleDateString('fr-FR'))} · ${b.percent} % · indice expérimental ${b.experimentalIndex}</p></div>
+    <div class="card"><h3><span style="color:var(--blue)" aria-hidden="true">●</span> Première : ${esc(a.title)}</h3>
+      <p class="muted">${esc(new Date(a.date).toLocaleDateString('fr-FR'))} · ${num(a.percent)} % · indice expérimental ${num(a.experimentalIndex)}</p></div>
+    <div class="card"><h3><span style="color:var(--warn)" aria-hidden="true">▲</span> Seconde : ${esc(b.title)}</h3>
+      <p class="muted">${esc(new Date(b.date).toLocaleDateString('fr-FR'))} · ${num(b.percent)} % · indice expérimental ${num(b.experimentalIndex)}</p></div>
   </div>
   <div class="card" style="margin-top:16px;text-align:center">
     ${radarSVG(a.profile, b.profile, 380)}
-    <p class="muted">Bleu : première évaluation · Orange : seconde évaluation.</p>
+    <p class="muted">● Bleu : première évaluation · ▲ Orange : seconde évaluation (forme et libellé en plus de la couleur).</p>
+    ${(() => {
+      const a11y = accessibilityDifferences(a.accessibility, b.accessibility);
+      if (!a11y.known) return '<p class="muted">⚠ Réglages d’accessibilité inconnus pour une des deux sessions : comparabilité incertaine.</p>';
+      return a11y.differences.length
+        ? `<p class="muted">⚠ Réglages d’accessibilité différents (${esc(a11y.differences.join(', '))}) : conditions de passation différentes.</p>` : '';
+    })()}
   </div>
   <div class="card" style="margin-top:16px">
     <table><thead><tr><th>Domaine</th><th>Première</th><th>Seconde</th><th>Écart</th></tr></thead>
@@ -194,8 +217,8 @@ export function compareHTML(a, b) {
 export function dashboardStats(history) {
   if (!history.length) return null;
   const totalTests = history.length;
-  const avgPercent = Math.round(history.reduce((s, e) => s + e.percent, 0) / totalTests);
-  const best = history.reduce((m, e) => Math.max(m, e.percent), 0);
+  const avgPercent = Math.round(history.reduce((s, e) => s + num(e.percent), 0) / totalTests);
+  const best = history.reduce((m, e) => Math.max(m, num(e.percent)), 0);
   const last = history[0];
   // Progression par famille : dernière réussite connue par module.
   const familyProgress = {};

@@ -252,3 +252,126 @@ l'intervalle de confiance. Domaines connus uniquement : `logic`, `numeric`,
 Même avec des normes importées, le résultat s'appelle « score standard »
 (moyenne 100, écart-type 15), jamais « QI », et sa validité dépend
 entièrement de la table importée. Aucune table n'est fournie par défaut.
+
+## Étape 21 — Accessibilité et personnalisation
+
+Page **Paramètres** (`#/parametres`, entrée du menu vertical + liens de pied
+de page ; le Profil y renvoie). Réglages persistés dans la clé localStorage
+`iqtestpro.settings` (module `js/settings.js`), appliqués immédiatement :
+
+- **Thème** automatique (`prefers-color-scheme`, suivi en direct), clair ou
+  sombre forcé. Le thème couvre toute l'interface, y compris les graphiques
+  et figures SVG (couleurs en dur rattrapées par sélecteurs CSS sur les
+  attributs SVG) et le mode enfant ; l'impression reste toujours en clair.
+  Un script inline dans `index.html` pose le thème avant le premier rendu
+  (anti-flash).
+- **Taille du texte** : petite / normale / grande / très grande.
+- **Contraste élevé** (par-dessus clair et sombre) + respect de
+  `forced-colors` (mode contraste forcé du système).
+- **Consignes simplifiées** (langage simple) : accueil, page Tests,
+  consignes de chaque test, introduction et transitions des évaluations,
+  aides pendant les questions, pages Paramètres/Confidentialité.
+- **Animations désactivables**, en plus du respect automatique de
+  `prefers-reduced-motion`.
+- **Chronomètre affichable/masquable** pendant les tests.
+- **Clavier** : focus toujours visible, ordre de tabulation = ordre de
+  lecture, lien « Aller au contenu » fonctionnel, `Échap` ferme le menu,
+  raccourcis pendant un test (`1` à `9` = choisir une réponse,
+  `←`/`→` = naviguer si autorisé), documentés dans les Paramètres et les
+  consignes. Zones tactiles ≥ 44 px. Indicateurs jamais par la seule
+  couleur (✓/✗/⚠, coche sur la réponse choisie, écarts signés).
+
+**Comparabilité (critique)** : les réglages pouvant influencer une
+passation sont figés au début de chaque test et écrits dans l'entrée
+d'historique (et d'entraînement) sous le champ **`accessibility`** :
+`{ theme, resolvedTheme, textSize, highContrast, simpleLanguage,
+reducedMotion, systemReducedMotion, effectiveReducedMotion, showTimer,
+resumedWithDifferentSettings? }`. Le rapport les affiche ; la comparaison
+de deux rapports et les avertissements de comparabilité du Suivi
+(`comparabilityWarnings`) signalent toute différence effective (thème
+résolu, animations effectives…) et le cas « inconnu » pour les anciennes
+entrées antérieures à cette étape. Compatibilité ascendante : les anciens
+réglages du profil (`textSize`, `reducedMotion`, `showTimer`) sont repris
+automatiquement et resynchronisés.
+
+## Étape 23 — Sécurité et confidentialité
+
+Pages **Confidentialité** (`#/confidentialite`) et **Gestion des données**
+(`#/donnees`), liens de pied de page + renvois depuis Profil/Paramètres.
+
+- **Inventaire honnête** : tout vit en clair dans `localStorage`
+  (clés `iqtestpro.*` listées une à une sur la page Confidentialité),
+  **sans chiffrement** — NOETIQ ne prétend pas le contraire. Aucun compte,
+  aucun serveur, **aucune dépendance externe** (aucune police/script/image
+  chargés depuis internet ; la police « Inter » nommée dans le CSS n'est pas
+  téléchargée, repli système), aucun traceur. Limites dites : quota
+  navigateur (~5 Mio), effacement par le navigateur/navigation privée,
+  accès par toute personne ayant l'appareil déverrouillé.
+- **Enfants** : surnom et tranche d'âge optionnels (peuvent rester vides),
+  aucun nom réel/date de naissance/coordonnée demandés ; pseudonyme en mode
+  examinateur.
+- **Schéma de données versionné** (`iqtestpro.schemaVersion`, actuellement
+  v2 ; les données antérieures sans version = v1, migration non
+  destructive au démarrage).
+- **Sauvegarde complète** : export JSON versionné
+  `{ app, exportType:'full-backup', schemaVersion, exportedAt, data:{…} }`
+  incluant profil, paramètres, historique, **session en cours**,
+  entraînement, sessions examinateur et normes importées (l'ancien export
+  ne les incluait pas tous). **Restauration validée** : fichier borné
+  (10 Mio), validation complète sans écriture (application, version de
+  schéma, types, bornes), aperçu + confirmation, remplacement exact,
+  retour arrière si une écriture échoue, anciennes sauvegardes v1 à plat
+  acceptées, table de normes revalidée avant activation.
+- **Suppression complète** : confirmation explicite (case + double clic),
+  effacement de toutes les clés connues et du cache mémoire des normes.
+- **Durcissement** (audit réel, failles corrigées) :
+  - toute donnée relue ou importée est **assainie** à la lecture
+    (`js/storage.js` : types coercés, chaînes/nombres bornés, clés
+    `__proto__`/`constructor` retirées) — un historique corrompu ou une
+    sauvegarde piégée ne peut plus injecter de HTML via les champs
+    numériques ou les figures ;
+  - couleurs et valeurs numériques des figures SVG validées avant
+    interpolation dans les attributs (`js/ui.js`) ;
+  - export CSV examinateur protégé contre l'injection de formules
+    tableur (`=`, `+`, `-`, `@` en tête de cellule) ;
+  - imports de fichiers bornés en taille (normes 1 Mio, sauvegarde 10 Mio)
+    avant lecture ;
+  - JSON corrompu détecté et signalé **sans écraser** la valeur d'origine ;
+  - échec d'écriture (stockage plein/bloqué) signalé à l'utilisateur
+    (session non sauvegardée, résultat non enregistré) au lieu d'une perte
+    silencieuse ;
+  - les champs utilisateur (surnom, pseudonyme, observations, réponses
+    texte, version/source des normes) étaient déjà échappés à l'affichage
+    (`esc()`) : vérifié un à un, aucun trou trouvé sur ces chemins.
+
+## Étape 22 — Rapport PDF professionnel
+
+`js/pdf-report.js` : générateur PDF maison, 100 % local, sans backend ni
+CDN ni bibliothèque tierce (choix justifié : hors ligne garanti, aucune
+licence, besoin borné texte/tableaux/radar vectoriel). Bouton « Rapport
+PDF » sur chaque rapport de session et sur le rapport examinateur.
+Document A4 paginé : couverture, identification, présentation, résumé,
+radar vectoriel, domaines, erreurs, temps de réponse, observations,
+limites, conclusion descriptive ; en-têtes/pieds de page, date de
+génération, identifiant de rapport, version de notation. Aucun
+diagnostic, aucun QI clinique. Encodage WinAnsi (accents français
+natifs ; caractères hors WinAnsi translittérés, documenté dans le module).
+
+## Étape 24 — PWA hors ligne
+
+`manifest.json` + `service-worker.js` + `icons/` : installation Android/
+ordinateur, fonctionnement hors ligne après premier chargement complet.
+Chemins 100 % relatifs (compatible sous-répertoire GitHub Pages
+`/NOETIQ/`). Le service worker ne met en cache que l'app shell statique
+(HTML, CSS, JS, manifest, icônes) — jamais de données personnelles,
+jamais `localStorage`. Mise à jour par bannière, rechargement uniquement
+sur action de l'utilisateur, jamais pendant un test.
+
+## Étape 25 — Audit scientifique et qualité
+
+`AUDIT.md` : rapport d'audit technique et psychométrique (chiffres réels,
+terminé / expérimental / nécessite une validation scientifique, protocole
+de validation future). `tools/audit.mjs` : audit automatisé réutilisable
+(`node tools/audit.mjs`, `--json`). `js/pilot-export.js` : export
+anonymisé pour étude pilote, consentement explicite obligatoire, aucune
+donnée personnelle ; branché dans Gestion des données.

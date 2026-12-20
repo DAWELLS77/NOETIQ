@@ -460,6 +460,7 @@ export function recordTrainingSession(summary) {
     avgMs: summary.avgMs ?? null,
     totalMs: summary.totalMs ?? null,
     pointsEarned: pointsForDetails(summary.details || []),
+    accessibility: summary.accessibility || null, // étape 21 : conditions de passation
     details: summary.details || [],
     // Aucun experimentalIndex, aucun profil psychométrique : volontaire.
   };

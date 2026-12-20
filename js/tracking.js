@@ -16,7 +16,10 @@
 // bySubcategory, details, source ni scoringVersion : chaque fonction
 // dégrade proprement (champ absent = inconnu, jamais inventé ; en
 // particulier un scoringVersion absent vaut « ancienne version » dans
-// comparabilityWarnings).
+// comparabilityWarnings). Depuis l'étape 21, chaque entrée porte
+// aussi `accessibility` (réglages pendant la passation, voir
+// js/settings.js) : des réglages différents — ou inconnus pour une
+// ancienne entrée — déclenchent un avertissement de comparabilité.
 //
 // RÈGLES NON NÉGOCIABLES : indice expérimental 0-100 uniquement, jamais
 // de QI/percentile/âge mental/score clinique ; une hausse de score
@@ -34,6 +37,7 @@
 //     l'appel si l'entraînement doit être écarté (filterHistory).
 
 import { DOMAINS } from './scoring.js';
+import { accessibilityDifferences } from './settings.js';
 
 export const TRACKING_DISCLAIMER =
   "Suivi d'entraînement : les variations de score entre sessions " +
@@ -401,6 +405,19 @@ export function comparabilityWarnings(a, b) {
       warnings.push(`Nombres de questions très différents (${totalA} vs ${totalB}) : ` +
         'le pourcentage de la session la plus courte est beaucoup moins stable.');
     }
+  }
+
+  // Étape 21 : réglages d'accessibilité (thème, taille de texte,
+  // contraste, consignes simplifiées, animations, chronomètre).
+  const a11y = accessibilityDifferences(a.accessibility, b.accessibility);
+  if (!a11y.known) {
+    warnings.push('Réglages d’accessibilité inconnus pour une des deux sessions ' +
+      '(entrée antérieure à leur enregistrement) : on ne sait pas si les conditions ' +
+      'd’affichage et de consignes étaient les mêmes.');
+  } else if (a11y.differences.length) {
+    warnings.push(`Réglages d’accessibilité différents (${a11y.differences.join(', ')}) : ` +
+      'les conditions de passation n’étaient pas identiques, une partie de l’écart ' +
+      'peut venir de là plutôt que d’une évolution réelle.');
   }
 
   const bracketA = a.ageBracket ?? null;

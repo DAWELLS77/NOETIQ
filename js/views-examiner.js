@@ -16,6 +16,7 @@
 //    dans cette vue, nettoyé si l'utilisateur quitte la page.
 
 import { esc, icon, toast } from './ui.js';
+import { downloadReportPdf } from './pdf-report.js';
 import { FAMILIES, PARCOURS, EVALUATIONS, DIFFICULTY_MODES, difficultyModeConfig } from './config.js';
 import { DOMAINS } from './scoring.js';
 import { loadHistory, loadQuestionUsage } from './storage.js';
@@ -382,13 +383,20 @@ export function viewExaminer(container, ctx = {}) {
       container.innerHTML = `
         <p class="no-print" style="display:flex;gap:10px;flex-wrap:wrap">
           <button type="button" class="btn secondary small" id="btn-back-examiner">← Sessions examinateur</button>
-          <button type="button" class="btn small" id="btn-print-examiner">🖨 Imprimer / PDF</button>
+          <button type="button" class="btn small" id="btn-pdf-examiner">📄 Rapport PDF</button>
+          <button type="button" class="btn secondary small" id="btn-print-examiner">🖨 Imprimer</button>
         </p>
         ${examinerReportHTML(session, entry)}`;
       container.querySelector('#btn-back-examiner')
         .addEventListener('click', () => viewExaminer(container, ctx));
       container.querySelector('#btn-print-examiner')
         .addEventListener('click', () => window.print());
+      container.querySelector('#btn-pdf-examiner')
+        .addEventListener('click', () => {
+          if (!entry) { toast('Aucun résultat à exporter pour cette session.'); return; }
+          try { downloadReportPdf(entry, { session }); toast('Rapport PDF téléchargé (généré localement).'); }
+          catch { toast('Échec de génération du PDF sur cet appareil.'); }
+        });
       window.scrollTo({ top: 0 });
     });
   });

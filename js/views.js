@@ -9,8 +9,9 @@ import { bankSize, familyTestCount, totalBankSize } from './questions.js';
 import { analyzeHistory, ANALYSIS_DISCLAIMER } from './analysis.js';
 import {
   loadProfile, saveProfile, loadHistory, deleteHistoryEntry,
-  loadSession, clearSession, exportAllData, eraseAllData, storageAvailable,
+  loadSession, clearSession, exportAllData, storageAvailable,
 } from './storage.js';
+import { loadSettings } from './settings.js';
 import { reportHTML, compareHTML, dashboardStats, radarSVG } from './results.js';
 import { formatDuration } from './timer.js';
 import {
@@ -130,6 +131,7 @@ function parcoursCard(p, mode) {
 
 export function viewHome(container, { navigate }) {
   const profile = loadProfile();
+  const simple = loadSettings().simpleLanguage;
   const history = loadHistory();
   const stats = dashboardStats(history);
   const demoCells = [
@@ -141,9 +143,9 @@ export function viewHome(container, { navigate }) {
   <section class="hero">
     <div>
       <h1>Entraîne ton cerveau, mesure tes progrès.</h1>
-      <p class="lead">Raisonnement logique et visuel, numérique, verbal, mémoire de travail
-      et vitesse de traitement : des exercices originaux, un profil cognitif en 6 domaines
-      et un historique pour suivre ton évolution.</p>
+      <p class="lead">${simple
+        ? 'Des exercices pour entraîner ta réflexion, ta mémoire et ta rapidité. Tu peux voir tes résultats et tes progrès.'
+        : 'Raisonnement logique et visuel, numérique, verbal, mémoire de travail et vitesse de traitement : des exercices originaux, un profil cognitif en 6 domaines et un historique pour suivre ton évolution.'}</p>
       <p style="display:flex;gap:12px;flex-wrap:wrap">
         <a class="btn" href="#/tests">${icon('play', 18)} Commencer un test</a>
         <a class="btn secondary" href="#/apropos">Comment ça marche ?</a>
@@ -178,7 +180,7 @@ export function viewHome(container, { navigate }) {
         const v = stats.familyProgress[f.id];
         return `<p style="margin:10px 0 4px"><strong>${esc(f.short)}</strong>
           <span class="muted">${v === undefined ? 'pas encore testé' : v + ' %'}</span></p>
-          <div class="progress"><div style="width:${v || 0}%"></div></div>`;
+          <div class="progress" role="progressbar" aria-label="${esc(f.short)}" aria-valuenow="${Math.max(0, Math.min(100, Number(v) || 0))}" aria-valuemin="0" aria-valuemax="100"><div style="width:${Math.max(0, Math.min(100, Number(v) || 0))}%"></div></div>`;
       }).join('')}
     </div>
     <div class="card"><h3>Dernier profil cognitif</h3>
@@ -216,9 +218,9 @@ export function viewTests(container, { navigate, startTest }) {
   const session = loadSession();
   container.innerHTML = `
   <h1>Tests et parcours</h1>
-  <p class="lead">Choisis un parcours complet ou un test par famille.
-  Mode actuel : <strong>${profile.mode === 'child' ? 'Enfant' : 'Adulte'}</strong>
-  (modifiable sur l’accueil ou dans le profil).</p>
+  <p class="lead">${loadSettings().simpleLanguage
+    ? `Choisis un test. Parcours actuel : <strong>${profile.mode === 'child' ? 'Enfant' : 'Adulte'}</strong>.`
+    : `Choisis un parcours complet ou un test par famille. Mode actuel : <strong>${profile.mode === 'child' ? 'Enfant' : 'Adulte'}</strong> (modifiable sur l’accueil ou dans le profil).`}</p>
   ${session ? `<div class="card" style="border-color:var(--blue)">
     <h3>Session en cours : ${esc(session.title)}</h3>
     <p class="muted">Question ${(session.index || 0) + 1} sur ${session.questions.length} ·
@@ -307,17 +309,25 @@ export function viewTestDetail(container, { id, navigate, startTest }) {
     <p class="lead">${esc(description)}</p>
     <div class="meta-row">${meta.map((m) => `<span class="badge">${esc(m)}</span>`).join('')}
       <span class="badge warn">Mode ${profile.mode === 'child' ? 'Enfant' : 'Adulte'}</span></div>
-    <h3>Consignes standardisées</h3>
-    <ul>
+    <h3>${loadSettings().simpleLanguage ? 'Comment ça se passe' : 'Consignes standardisées'}</h3>
+    ${loadSettings().simpleLanguage ? `<ul>
+      <li>Tu réponds à un exercice à la fois.</li>
+      <li>Tes réponses sont gardées toutes seules. Tu peux arrêter et continuer plus tard.</li>
+      <li>Installe-toi dans un endroit calme. Ne demande pas d’aide.</li>
+      <li>Si un exercice est trop dur, passe au suivant si le bouton le permet.</li>
+      <li>Au clavier : les touches 1 à 9 choisissent une réponse.</li>
+      <li>À la fin, tu verras tes résultats et les bonnes réponses.</li>
+    </ul>` : `<ul>
       <li>Une question à la fois ; ta session est sauvegardée automatiquement après chaque réponse.</li>
       <li>Le chronomètre se met en pause si tu changes d’onglet.</li>
       <li>Installe-toi au calme, sans aide extérieure ni calculatrice, sauf consigne contraire.</li>
       <li>Si une question te bloque, passe à la suivante quand le retour est autorisé plutôt que de rester dessus.</li>
+      <li>Clavier : touches 1 à 9 pour choisir une réponse, ← / → pour naviguer si autorisé.</li>
       ${profile.mode === 'child'
         ? '<li>Prends ton temps, lis bien chaque question. Il n’y a pas de mauvaise note : c’est un entraînement !</li>'
         : '<li>Réponds sans aide extérieure pour un résultat représentatif de ton niveau du moment.</li>'}
       <li>À la fin : rapport complet, profil cognitif en 6 domaines et corrigé détaillé.</li>
-    </ul>
+    </ul>`}
     <div class="notice">Évaluation expérimentale d’entraînement, présentée de façon formelle
     mais <strong>sans usurpation</strong> : ce n’est ni une administration officielle WAIS/WISC,
     ni un examen psychologique professionnel, et elle ne produit pas de QI officiel.</div>
@@ -365,7 +375,7 @@ export function viewResults(container, { navigate }) {
       const v = stats.familyProgress[f.id];
       return `<p style="margin:10px 0 4px"><strong>${esc(f.short)}</strong>
         <span class="muted">${v === undefined ? 'pas encore testé' : v + ' %'}</span></p>
-        <div class="progress"><div style="width:${v || 0}%"></div></div>`;
+        <div class="progress" role="progressbar" aria-label="${esc(f.short)}" aria-valuenow="${Math.max(0, Math.min(100, Number(v) || 0))}" aria-valuemin="0" aria-valuemax="100"><div style="width:${Math.max(0, Math.min(100, Number(v) || 0))}%"></div></div>`;
     }).join('')}
   </div>
   <h2>Historique des évaluations</h2>
@@ -373,13 +383,13 @@ export function viewResults(container, { navigate }) {
   <div id="history-list">
   ${history.map((e) => `<div class="card" style="margin-bottom:12px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between">
     <label style="display:flex;gap:10px;align-items:flex-start;flex:1;min-width:240px">
-      <input type="checkbox" class="compare-check" value="${esc(e.id)}" style="width:20px;height:20px;margin-top:4px">
+      <input type="checkbox" class="compare-check" value="${esc(e.id)}" style="width:26px;height:26px;margin-top:4px;flex:none" aria-label="Choisir ${esc(e.title)} pour la comparaison">
       <span><strong>${esc(e.title)}</strong><br>
       <span class="muted">${esc(new Date(e.date).toLocaleString('fr-FR'))} · mode ${e.mode === 'child' ? 'Enfant' : 'Adulte'}
       · durée ${formatDuration(e.durationMs)}</span></span>
     </label>
     <div class="meta-row">
-      <span class="badge ${e.percent >= 70 ? 'ok' : e.percent >= 40 ? 'warn' : 'bad'}">${e.correct}/${e.total} · ${e.percent} %</span>
+      <span class="badge ${e.percent >= 70 ? 'ok' : e.percent >= 40 ? 'warn' : 'bad'}">${e.percent >= 70 ? '✓' : e.percent >= 40 ? '●' : '▲'} ${e.correct}/${e.total} · ${e.percent} %</span>
       <a class="btn small secondary" href="#/rapport/${esc(e.id)}">Ouvrir le rapport</a>
       <button type="button" class="btn small danger" data-delete="${esc(e.id)}">Supprimer</button>
     </div>
@@ -431,10 +441,15 @@ export function viewReport(container, { id }) {
   container.innerHTML = `
     <p class="no-print" style="display:flex;gap:10px;flex-wrap:wrap">
       <a class="btn secondary small" href="#/resultats">← Historique</a>
-      <button type="button" class="btn small" id="btn-print">🖨 Imprimer / PDF</button>
+      <button type="button" class="btn small" id="btn-pdf">📄 Rapport PDF</button>
+      <button type="button" class="btn secondary small" id="btn-print">🖨 Imprimer</button>
     </p>
     ${reportHTML(entry, { previous })}`;
   container.querySelector('#btn-print').addEventListener('click', () => window.print());
+  container.querySelector('#btn-pdf').addEventListener('click', () => {
+    try { downloadReportPdf(entry); toast('Rapport PDF téléchargé (généré localement, sans serveur).'); }
+    catch { toast('Échec de génération du PDF sur cet appareil.'); }
+  });
 }
 
 export function viewCompare(container, { idA, idB }) {
@@ -465,7 +480,10 @@ export function viewAnalysis(container, { navigate }) {
     <div class="notice" style="margin-top:16px">${esc(ANALYSIS_DISCLAIMER)}</div>`;
     return;
   }
-  const bar = (percent) => `<div class="progress"><div style="width:${percent || 0}%"></div></div>`;
+  const bar = (percent) => {
+    const v = Math.max(0, Math.min(100, Number(percent) || 0));
+    return `<div class="progress" role="progressbar" aria-valuenow="${v}" aria-valuemin="0" aria-valuemax="100"><div style="width:${v}%"></div></div>`;
+  };
   container.innerHTML = `
   <h1>Analyse cognitive</h1>
   <p class="lead">Analyse de tes erreurs sur ${analysis.totalEvaluations} évaluation(s) :
@@ -566,18 +584,22 @@ export function viewProfile(container, { navigate, applyPreferences }) {
         <option value="">Non renseignée</option>
         ${cfg.ageBrackets.map((b) => `<option value="${esc(b)}" ${profile.ageBracket === b ? 'selected' : ''}>${esc(b)}</option>`).join('')}
       </select></label>
-    <label class="field"><span>Taille du texte</span>
-      <select id="f-textsize">
-        <option value="small" ${profile.textSize === 'small' ? 'selected' : ''}>Petite</option>
-        <option value="normal" ${profile.textSize === 'normal' ? 'selected' : ''}>Normale</option>
-        <option value="large" ${profile.textSize === 'large' ? 'selected' : ''}>Grande</option>
-      </select></label>
-    <div class="switch-row"><span>Afficher le chronomètre pendant les tests</span>
-      <input type="checkbox" id="f-timer" ${profile.showTimer ? 'checked' : ''} style="width:22px;height:22px"></div>
-    <div class="switch-row"><span>Réduire les animations</span>
-      <input type="checkbox" id="f-motion" ${profile.reducedMotion ? 'checked' : ''} style="width:22px;height:22px"></div>
+    <p class="muted">${profile.mode === 'child'
+      ? 'Minimisation (enfant) : surnom et tranche d’âge sont facultatifs et peuvent rester vides. Aucun nom réel, aucune date de naissance, aucune coordonnée ne sont demandés ni nécessaires.'
+      : 'Surnom et tranche d’âge sont facultatifs : laisse-les vides si tu préfères ne rien renseigner.'}</p>
     <p style="margin-top:18px"><button type="submit" class="btn">Enregistrer</button></p>
   </form>
+  <div class="card" style="margin-top:16px">
+    <h3>Paramètres d’affichage et d’accessibilité</h3>
+    <p class="muted">Thème clair/sombre/automatique, taille du texte, contraste élevé,
+    consignes simplifiées, animations et chronomètre sont regroupés dans les Paramètres.
+    Ils sont enregistrés dans chaque évaluation pour la comparabilité.</p>
+    <p style="display:flex;gap:10px;flex-wrap:wrap">
+      <a class="btn secondary" href="#/parametres">Paramètres</a>
+      <a class="btn secondary" href="#/confidentialite">Confidentialité</a>
+      <a class="btn secondary" href="#/donnees">Gestion des données</a>
+    </p>
+  </div>
   <div class="card" style="margin-top:16px">
     <h3>Rôle d’utilisation</h3>
     <p class="muted">Participant : tu passes les évaluations. Examinateur : tu prépares des
@@ -606,10 +628,13 @@ export function viewProfile(container, { navigate, applyPreferences }) {
   </div>
   <div class="card" style="margin-top:16px">
     <h3>Tes données</h3>
-    <p class="muted">Exporte ton profil et ton historique en JSON, ou efface tout définitivement.</p>
+    <p class="muted">Sauvegarde complète, restauration validée et suppression définitive
+    sont regroupées dans la Gestion des données. Les données restent en clair sur cet
+    appareil, sans chiffrement (voir Confidentialité).</p>
     <p style="display:flex;gap:10px;flex-wrap:wrap">
-      <button type="button" class="btn secondary" id="btn-export">Exporter en JSON</button>
-      <button type="button" class="btn danger" id="btn-erase">Tout effacer</button>
+      <button type="button" class="btn secondary" id="btn-export">Exporter la sauvegarde JSON</button>
+      <a class="btn secondary" href="#/donnees">Gestion des données</a>
+      <a class="btn secondary" href="#/confidentialite">Confidentialité</a>
     </p>
   </div>`;
   bindModeSelector(container, () => viewProfile(container, { navigate, applyPreferences }));
@@ -628,6 +653,10 @@ export function viewProfile(container, { navigate, applyPreferences }) {
     const status = container.querySelector('#norms-status');
     const file = normsInput.files && normsInput.files[0];
     if (!file) return;
+    if (file.size > 1024 * 1024) {
+      if (status) status.textContent = 'Import refusé : fichier trop volumineux (1 Mio max pour une table de normes).';
+      return;
+    }
     try {
       const table = JSON.parse(await file.text());
       const res = importNormTable(table);
@@ -650,11 +679,8 @@ export function viewProfile(container, { navigate, applyPreferences }) {
   container.querySelector('#profile-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const p = loadProfile();
-    p.nickname = container.querySelector('#f-nickname').value.trim();
+    p.nickname = container.querySelector('#f-nickname').value.trim().slice(0, 40);
     p.ageBracket = container.querySelector('#f-age').value;
-    p.textSize = container.querySelector('#f-textsize').value;
-    p.showTimer = container.querySelector('#f-timer').checked;
-    p.reducedMotion = container.querySelector('#f-motion').checked;
     saveProfile(p);
     applyPreferences();
     toast('Profil enregistré.');
@@ -664,30 +690,16 @@ export function viewProfile(container, { navigate, applyPreferences }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'noetiq-export.json';
+    a.download = `noetiq-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    toast('Export JSON téléchargé.');
-  });
-  const eraseBtn = container.querySelector('#btn-erase');
-  let armed = false;
-  eraseBtn.addEventListener('click', () => {
-    if (!armed) {
-      armed = true;
-      eraseBtn.textContent = 'Confirmer : tout effacer définitivement ?';
-      setTimeout(() => { armed = false; eraseBtn.textContent = 'Tout effacer'; }, 4000);
-      return;
-    }
-    eraseAllData();
-    applyPreferences();
-    toast('Toutes les données locales ont été effacées.');
-    navigate('#/');
+    toast('Sauvegarde JSON téléchargée (données en clair : à conserver en lieu sûr).');
   });
 }
 
 export function viewAbout(container) {
   container.innerHTML = `
-  <h1>À propos d’NOETIQ</h1>
+  <h1>À propos de NOETIQ</h1>
   <div class="card">
     <h3>Ce que c’est</h3>
     <p>Une plateforme d’entraînement cognitif : raisonnement logique et visuel, raisonnement
@@ -710,8 +722,12 @@ export function viewAbout(container) {
     norme calibrée n’est intégrée, aucun score standard ni QI n’est produit.</p>
     <h3>Tes données</h3>
     <p>Profil, préférences et historique sont stockés uniquement dans ton navigateur
-    (localStorage). Aucun compte, aucun serveur, aucune collecte. Export JSON et suppression
-    totale sont disponibles dans le profil.</p>
+    (localStorage), en clair et sans chiffrement. Aucun compte, aucun serveur, aucune
+    collecte, aucune dépendance externe. Détail dans la page
+    <a href="#/confidentialite">Confidentialité</a> ; sauvegarde, restauration et
+    suppression totale dans la <a href="#/donnees">Gestion des données</a> ;
+    thème, contraste et consignes simplifiées dans les
+    <a href="#/parametres">Paramètres</a>.</p>
     <h3>Banque intelligente, adaptatif, analyse</h3>
     <p>La banque compte désormais la banque de base plus 15 catégories supplémentaires
     (analogies visuelles, rotation 3D, déductif, inductif, mémoire visuelle et auditive
@@ -732,6 +748,16 @@ export function viewAbout(container) {
     est strictement séparé des évaluations : historique distinct, correction immédiate, aucun score
     psychométrique n’en est issu. Le mode <strong>Examinateur</strong> prépare des passations sous
     pseudonyme, avec observations et exports ; outil expérimental local, pas une certification.</p>
+    <h3>Audit qualité et validation (étape 25)</h3>
+    <p>Un audit technique et psychométrique est tenu dans le fichier <code>AUDIT.md</code>
+    du projet, avec un script d’audit automatisé (<code>tools/audit.mjs</code>) : 262 exercices
+    vérifiés, générateurs échantillonnés sans instance invalide, biais de position des bonnes
+    réponses et de longueur des options détectés puis corrigés. <strong>Terminé</strong> :
+    entraînement, évaluations expérimentales, suivi, accessibilité, hors ligne.
+    <strong>Expérimental</strong> : indice 0-100, adaptatif, analyse d’erreurs, examinateur.
+    <strong>Nécessite une validation scientifique</strong> : toute norme, percentile ou score
+    standardisé — étude pilote, analyse d’items, fidélité, validité et étalonnage représentatif
+    sont documentés mais pas encore réalisés. Aucun résultat NOETIQ n’est un QI.</p>
     <h3>Interpréter ses progrès</h3>
     <p>Les scores s’améliorent aussi par familiarité avec les exercices (effets d’apprentissage).
     Compare tes évaluations avec prudence : une hausse de score ne prouve pas une hausse
