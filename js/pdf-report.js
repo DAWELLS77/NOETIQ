@@ -1271,7 +1271,11 @@ export function downloadReportPdf(entry, options = {}) {
   a.href = url;
   a.download = filename;
   document.body.appendChild(a);
-  a.click();
+  try { a.click(); } catch {
+    // Repli : ouvrir le PDF dans un onglet (téléchargement bloqué).
+    if (typeof window !== 'undefined' && typeof window.open === 'function') window.open(url, '_blank');
+    else throw new Error('Téléchargement du PDF bloqué par le navigateur.');
+  }
   a.remove();
   if (typeof setTimeout === 'function') setTimeout(() => URL.revokeObjectURL(url), 4000);
   else URL.revokeObjectURL(url);

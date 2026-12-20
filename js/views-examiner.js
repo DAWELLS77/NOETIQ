@@ -395,7 +395,7 @@ export function viewExaminer(container, ctx = {}) {
         .addEventListener('click', () => {
           if (!entry) { toast('Aucun résultat à exporter pour cette session.'); return; }
           try { downloadReportPdf(entry, { session }); toast('Rapport PDF téléchargé (généré localement).'); }
-          catch { toast('Échec de génération du PDF sur cet appareil.'); }
+          catch (err) { toast(`Échec de génération du PDF : ${err && err.message ? err.message : 'erreur inconnue'}`); }
         });
       window.scrollTo({ top: 0 });
     });

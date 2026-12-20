@@ -448,7 +448,7 @@ export function viewReport(container, { id }) {
   container.querySelector('#btn-print').addEventListener('click', () => window.print());
   container.querySelector('#btn-pdf').addEventListener('click', () => {
     try { downloadReportPdf(entry); toast('Rapport PDF téléchargé (généré localement, sans serveur).'); }
-    catch { toast('Échec de génération du PDF sur cet appareil.'); }
+    catch (err) { toast(`Échec de génération du PDF : ${err && err.message ? err.message : 'erreur inconnue'}`); }
   });
 }
 
