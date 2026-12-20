@@ -12,6 +12,7 @@ import {
   loadSession, clearSession, exportAllData, storageAvailable,
 } from './storage.js';
 import { loadSettings } from './settings.js';
+import { downloadReportPdf } from './pdf-report.js';
 import { reportHTML, compareHTML, dashboardStats, radarSVG } from './results.js';
 import { formatDuration } from './timer.js';
 import {
