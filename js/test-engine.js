@@ -353,9 +353,12 @@ export class TestEngine {
       }
       this.setAnswer(i);
       if (q.family === 'speed') {
-        // Passage rapide : on avance automatiquement.
+        // Passage rapide : on avance automatiquement, sauf si
+        // l'utilisateur a déjà avancé manuellement (évite de sauter
+        // une question en cliquant choix puis « Suivant »).
+        const answeredIndex = this.index;
         setTimeout(() => {
-          if (this.finished) return;
+          if (this.finished || this.index !== answeredIndex) return;
           if (this.index < this.questions.length - 1) this.goTo(this.index + 1);
           else this.finish(false);
         }, 220);

@@ -55,12 +55,12 @@ export function radarSVG(profile, secondProfile = null, size = 320) {
 function indicatorRows(indicators, labelFn) {
   const entries = Object.entries(indicators || {});
   if (!entries.length) return '<p class="muted">Aucune donnée.</p>';
-  return `<table><thead><tr><th></th><th>Bonnes</th><th>Mauvaises</th><th>Réussite</th><th>Temps moyen</th></tr></thead>
+  return `<div class="table-wrap"><table><thead><tr><th></th><th>Bonnes</th><th>Mauvaises</th><th>Réussite</th><th>Temps moyen</th></tr></thead>
   <tbody>${entries.map(([key, b]) => `<tr>
     <td><strong>${esc(labelFn(key))}</strong></td>
     <td>${b.correct}/${b.total}</td><td>${b.wrong}</td>
     <td>${b.percent} %</td><td>${b.avgMs !== null && b.avgMs !== undefined ? formatDuration(b.avgMs) : '—'}</td>
-  </tr>`).join('')}</tbody></table>`;
+  </tr>`).join('')}</tbody></table></div>`;
 }
 
 export function reportHTML(entry, { previous = null, showReview = true } = {}) {
