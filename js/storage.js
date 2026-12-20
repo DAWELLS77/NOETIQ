@@ -126,7 +126,7 @@ export function recordQuestionUsage(details) {
 
 export function exportAllData() {
   return {
-    app: 'IQ TEST PRO',
+    app: 'EIDON',
     exportedAt: new Date().toISOString(),
     profile: loadProfile(),
     history: loadHistory(),
