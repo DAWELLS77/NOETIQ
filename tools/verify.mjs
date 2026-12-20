@@ -1380,25 +1380,24 @@ console.log('== Compte Google / Supabase (optionnel) ==');
   const jsFiles = walkJs('js/');
 
   // 1) Configuration livrée vide : app 100 % locale et fonctionnelle.
-  ok(SUPABASE_URL === '' && SUPABASE_ANON_KEY === '',
-    'compte : SUPABASE_URL et SUPABASE_ANON_KEY livrées vides (aucune vraie clé)');
-  ok(isSupabaseConfigured() === false && authConfigured() === false,
-    'compte : isSupabaseConfigured() = false (config + réexport auth)');
+  ok(SUPABASE_URL.startsWith('https://') && SUPABASE_URL.endsWith('.supabase.co')
+    && SUPABASE_ANON_KEY.startsWith('sb_publishable_'),
+    'compte : SUPABASE_URL + clé publishable branchées (jamais de secret)');
+  ok(isSupabaseConfigured() === true && authConfigured() === true,
+    'compte : isSupabaseConfigured() = true (config + réexport auth)');
   ok(getSession() === null, 'compte : aucune session locale par défaut');
   ok(await getCurrentUser() === null, 'compte : getCurrentUser() = null sans config');
   ok(hasSyncConsent() === false, 'compte : consentement absent par défaut');
   const state0 = getSyncState();
-  ok(state0.status === 'non-configure' && state0.consent === false
+  ok(state0.status !== 'non-configure' && state0.consent === false
     && state0.lastSyncAt === null,
-    'compte : état initial non-configure, sans consentement');
+    'compte : état initial configuré déconnecté, sans consentement');
   const profileBefore = loadProfile();
   saveProfile({ ...profileBefore, mode: 'adult' });
   const boxNotConfigured = { innerHTML: '' };
   await viewAccount(boxNotConfigured, {});
-  ok(boxNotConfigured.innerHTML.includes('Non configuré')
-    && boxNotConfigured.innerHTML.includes('Tout fonctionne en local')
-    && !boxNotConfigured.innerHTML.includes('btn-google-signin'),
-    'compte : page Compte non configurée affichée, aucun bouton Google');
+  ok(boxNotConfigured.innerHTML.includes('btn-google-signin'),
+    'compte : page Compte configurée, bouton Google affiché');
   // Rien ne part / ne se connecte sans configuration.
   for (const [label, fn] of [
     ['signInWithGoogle', () => signInWithGoogle()],
@@ -1410,8 +1409,8 @@ console.log('== Compte Google / Supabase (optionnel) ==');
     try { await fn(); } catch { rejected = true; }
     ok(rejected, `compte : ${label} refusé sans configuration`);
   }
-  ok((await syncAfterEvaluation()).status === 'non-configure',
-    'compte : syncAfterEvaluation no-op silencieux sans config');
+  ok((await syncAfterEvaluation()).status !== 'synchronise',
+    'compte : syncAfterEvaluation no-op silencieux sans session/consentement');
   const payload = buildSyncPayload();
   ok(payload.app === 'NOETIQ' && payload.data.session === null
     && Array.isArray(payload.data.history)

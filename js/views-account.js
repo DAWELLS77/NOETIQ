@@ -216,6 +216,7 @@ function viewSignedOut(container, ctx, generation) {
     <p class="muted">Coche la case de consentement pour activer le bouton.</p>
   </section>`;
 
+  if (typeof container.querySelector !== 'function') return;
   const consentBox = container.querySelector('#account-consent');
   const signInBtn = container.querySelector('#btn-google-signin');
   const status = container.querySelector('#account-status');
@@ -577,7 +578,7 @@ export async function viewAccount(container, ctx = {}) {
       } catch { /* pas de session locale */ }
     }
   } catch (err) {
-    if (generation !== renderGeneration || location.hash !== '#/compte') return;
+    if (generation !== renderGeneration || typeof location !== 'undefined' && location.hash !== '#/compte') return;
     container.innerHTML = `
     <h1>Compte</h1>
     <section class="card settings-group">
@@ -596,7 +597,7 @@ export async function viewAccount(container, ctx = {}) {
     return;
   }
 
-  if (generation !== renderGeneration || location.hash !== '#/compte') return;
+  if (generation !== renderGeneration || typeof location !== 'undefined' && location.hash !== '#/compte') return;
   if (user) viewSignedIn(container, ctx, generation, user);
   else viewSignedOut(container, ctx, generation);
 }

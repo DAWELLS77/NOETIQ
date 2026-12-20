@@ -18,8 +18,8 @@
 // Tant que ces deux valeurs sont vides, NOETIQ fonctionne exactement
 // comme avant : 100 % local, aucune connexion, aucun envoi de données.
 
-export const SUPABASE_URL = '';
-export const SUPABASE_ANON_KEY = '';
+export const SUPABASE_URL = 'https://xwhwxzeixsspevfgtqhs.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_H33yxq8CVZy0_sMl5MJjdQ_DNzRNUkb';
 
 /**
  * Vrai si l'URL du projet et la clé publique ont été renseignées.
