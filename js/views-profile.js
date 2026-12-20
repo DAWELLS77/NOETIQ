@@ -633,7 +633,7 @@ export function viewCognitiveProfile(container, { navigate } = {}) {
       <thead><tr><th>Domaine</th><th>Bonnes</th><th>Mauvaises</th><th>Réussite</th>
       <th>Temps moyen</th><th>Score standardisé</th></tr></thead>
       <tbody>${domains.map((d) => `<tr>
-        <td><strong>${esc(d.name)}</strong></td>
+        <td><strong>${esc(d.name || 'Sous-catégorie')}</strong></td>
         <td>${d.total ? `${d.correct ?? '—'}/${d.total}` : 'non testé'}</td>
         <td>${d.wrong === null || d.wrong === undefined ? '—' : d.wrong}</td>
         <td>${d.percent === null ? '—' : `${Math.round(d.percent)} %`}</td>

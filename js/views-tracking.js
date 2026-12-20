@@ -523,7 +523,7 @@ export function viewTracking(container, { navigate } = {}) {
 
   if (!evaluations.length) {
     container.innerHTML = `
-    <h1>${child ? 'Mon suivi' : 'Suivi'}</h1>
+    <h1>${child ? 'Mon suivi' : 'Suivi & comparaison'}</h1>
     <div class="card empty">
       <div class="icon">${icon('chart', 40)}</div>
       <p><strong>${child
@@ -592,7 +592,7 @@ export function viewTracking(container, { navigate } = {}) {
     <a class="btn secondary small" href="#/resultats">${icon('chart', 16)} Historique</a>
     <button type="button" class="btn small" id="btn-print-tracking">🖨 Imprimer / PDF</button>
   </p>
-  <h1>${child ? 'Mon suivi' : 'Suivi'}</h1>
+  <h1>${child ? 'Mon suivi' : 'Suivi & comparaison'}</h1>
   <p class="lead">${child
     ? 'Retrouve toutes tes évaluations, de la plus ancienne à la plus récente. Coche 2 parties pour les comparer, et regarde comment tes domaines évoluent. Tout te compare seulement à toi-même.'
     : 'Historique longitudinal de tes évaluations : filtre tes sessions, compare-en deux avec les avertissements de comparabilité, et suis l’évolution par domaine, en précision et en vitesse. Comparaisons relatives à toi-même uniquement.'}</p>
