@@ -7,13 +7,15 @@ import { instantiateExtended } from './generators-extended.js';
 import { FAMILIES, LEVELS, modeConfig, servedLevels } from './config.js';
 import { matrixDefinitions, instantiateMatrix } from './matrix-generator.js';
 import { loadCustomQuestions, customToDefinition } from './custom-questions.js';
+import { memoryAdvancedBank, buildDeferredPlan, instantiateMemoryAdvanced } from './data/memory-advanced.js';
+import { attentionBank, instantiateAttention } from './data/attention.js';
 
 // Version de la banque d'items. Incrémentée lors de l'adaptation
 // culturelle haïtienne du 2026-12-20 (gourdes, prénoms, contextes ;
 // ids stables, montants/réponses des items d'argent ajustés — voir
 // AUDIT.md §7). Enregistrée dans chaque entrée d'historique pour la
 // comparabilité ; les anciennes entrées sans ce champ restent valides.
-export const ITEM_BANK_VERSION = '2026-12-20-ht';
+export const ITEM_BANK_VERSION = '2026-12-20-ht-mematt'; // étapes 34-35 : mémoire avancée + attention
 
 export function validateBank(familyId, bank) {
   const errors = [];
@@ -54,7 +56,11 @@ export function loadBanks() {
     const bank = [...(BANKS[fam.id] || []),
       ...extendedBank.filter((q) => q.family === fam.id),
       // Étape 27 : matrices générées algorithmiquement (unicité validée).
-      ...(fam.id === 'reasoning' ? matrixDefinitions() : [])];
+      ...(fam.id === 'reasoning' ? matrixDefinitions() : []),
+      // Étape 34 : mémoire avancée hors groupes différés (jamais servis seuls).
+      ...(fam.id === 'memory' ? memoryAdvancedBank.filter((q) => !q.deferredGroup) : []),
+      // Étape 35 : attention/flexibilité (famille vitesse, domaines speed/logic).
+      ...(fam.id === 'speed' ? attentionBank : [])];
     const errors = validateBank(fam.id, bank);
     if (errors.length) {
       // Une banque invalide est ignorée plutôt que de bloquer l'app.
@@ -328,7 +334,11 @@ export function instantiate(question) {
   // autre séquence que celle affichée à l'utilisateur.
   if (question.instantiated) return JSON.parse(JSON.stringify(question));
   let instance;
-  if (question.generator === 'matrix' || question.type === 'matrix-gen') {
+  if (question.generator === 'memory-advanced') {
+    instance = instantiateMemoryAdvanced(question);
+  } else if (question.generator === 'attention') {
+    instance = instantiateAttention(question);
+  } else if (question.generator === 'matrix' || question.type === 'matrix-gen') {
     instance = instantiateMatrix(question);
   } else if (question.generator === 'extended' || question.type === 'extended') {
     instance = instantiateExtended(question);
@@ -579,4 +589,56 @@ export function adaptiveStep(state, correct, levels) {
     next.levelIdx -= 1; next.streakWrong = 0; reason = 'erreurs répétées';
   }
   return { state: next, reason };
+}
+
+/* ---------- Étapes 34-35 : batterie Mémoire & attention ----------
+   Séquence : présentation différée -> interférences (autres types de
+   mémoire + attention) -> rappel libre -> reconnaissance -> reste.
+   L'attention soutenue est dépliée essai par essai pour mesurer
+   omissions et fausses détections. Radar 6 axes inchangé : mémoire ->
+   domaine memory, sélective/soutenue -> speed, flexibilité -> logic. */
+export function expandSustainedBlock(def) {
+  const trials = (def.params && def.params.trials) || [];
+  return trials.map((t, i) => ({
+    id: `${def.id}-t${i + 1}`, family: 'speed', domain: 'speed',
+    category: def.category, subcategory: def.subcategory,
+    level: def.level, type: 'mcq',
+    prompt: `${def.params.trialPrompt || 'Cible ou pas ?'}\n${t.stimulus}`,
+    choices: ['Cible', 'Pas cible'], answer: t.isTarget ? 0 : 1,
+    explanation: def.explanation, attentionModule: 'sustained',
+    isTarget: t.isTarget === true, recommendedSec: 5, points: 1,
+    generator: 'attention', instantiated: true,
+  }));
+}
+
+export function buildMemoryAttentionBattery(mode = 'adult') {
+  const levels = modeConfig(mode).levels;
+  const mem = memoryAdvancedBank.filter((q) => !q.deferredGroup && levels.includes(q.level));
+  const att = attentionBank.filter((q) => levels.includes(q.level));
+  const byType = new Map();
+  for (const q of mem) {
+    const key = q.memoryType || q.subcategory;
+    if (!byType.has(key)) byType.set(key, q);
+  }
+  const memPicked = [...byType.values()];
+  const selective = att.filter((q) => q.attentionModule === 'selective').slice(0, 4);
+  const flexibility = att.filter((q) => q.attentionModule === 'flexibility').slice(0, 4);
+  const sustainedDef = att.find((q) => q.attentionModule === 'sustained');
+  const sustained = sustainedDef ? expandSustainedBlock(sustainedDef).slice(0, mode === 'child' ? 12 : 20) : [];
+  const groupId = mode === 'child' ? 'memadv-def-a' : 'memadv-def-b';
+  const interference = [...memPicked.slice(0, 4), ...selective.slice(0, 2)];
+  const plan = buildDeferredPlan(groupId, { interferencePool: interference });
+  const steps = plan.steps || plan;
+  const deferred = steps.map((step) => {
+    const def = step.definition || step.question || step;
+    return instantiate(def);
+  });
+  const rest = [...memPicked.slice(4), ...selective.slice(2), ...flexibility, ...sustained]
+    .map((q) => (q.instantiated ? q : instantiate(q)));
+  const seen = new Set();
+  const questions = [...deferred, ...rest].filter((q) => {
+    if (!q || !q.id || seen.has(q.id)) return false;
+    seen.add(q.id); return true;
+  });
+  return { questions, deferredGroup: groupId };
 }

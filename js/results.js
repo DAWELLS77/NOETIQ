@@ -3,7 +3,7 @@ import { esc, figureSVG } from './ui.js';
 import { DOMAINS } from './scoring.js';
 import { formatDuration } from './timer.js';
 import { familyById } from './config.js';
-import { calibrationStatus } from './psychometrics.js';
+import { calibrationStatus, describeNormStatus } from './psychometrics.js';
 import { accessibilitySummary, accessibilityDifferences } from './settings.js';
 
 // Nombres affichés : toujours coercés (une entrée d'historique
@@ -120,7 +120,8 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
     ${entry.difficultyHistory.map((h) => `${esc(h.domain)} → ${esc(h.level)} (${esc(h.reason)})`).join(' · ')}</p>` : ''}
     ${typeof entry.pointsPossible === 'number' ? `<p class="muted">Barème : ${num(entry.pointsEarned)}/${num(entry.pointsPossible)} points (pondérés par niveau).</p>` : ''}
     <p class="muted">${esc(entry.scoringVersion ? `Notation ${entry.scoringVersion}` : 'Notation : ancienne version (avant versionnement)')}${entry.source === 'examiner' ? ` · passation préparée par un examinateur${entry.participantPseudonym ? ` · participant : ${esc(entry.participantPseudonym)}` : ''}` : ''}</p>
-    ${calibrationStatus().calibrated ? '' : '<p class="muted">Score standardisé / percentile : <strong>indisponible faute de normes validées</strong> — aucun percentile ni âge mental n’est inventé.</p>'}
+    ${entry.formId ? `<p class="muted">Forme parallèle : <strong>forme ${esc(entry.formId)}</strong> (${esc(entry.formVersion || 'version non précisée')}) — équivalence avec les autres formes non démontrée empiriquement.</p>` : ''}
+    ${(() => { const d = describeNormStatus(); return `<p class="muted"><strong>${esc(d.title || 'Normes')}</strong> — ${esc(d.description || '')} ${esc(d.observedVsValidated || '')}</p>`; })()}
     <p class="muted">Réglages d’accessibilité pendant la passation : ${entry.accessibility
       ? esc(accessibilitySummary(entry.accessibility))
       : 'inconnus (évaluation antérieure à l’enregistrement des réglages)'}.

@@ -233,3 +233,34 @@ Fait / expérimental / à valider : voir AUDIT.md §0 et la page
 Limite structurelle assumée : sans backend, pas de normes
 vérifiables, pas de comptes réels, pas de licence opposable.
 L'architecture prépare ces évolutions sans les simuler.
+
+## Étapes 31-35 (2026-12-20)
+
+- **Cadre psychométrique (31)** : `psychometrics.js` formalise bruts,
+  sous-épreuves, composites expérimentaux, standardisés, percentiles,
+  intervalles de confiance, SEM, fidélité, validité, versions. Chaque
+  norme porte id, version, population, tranche d'âge, date de validation,
+  provenance, méthode et statut (Expérimental / En cours de validation /
+  Validé selon un protocole documenté). Seul le statut Validé autorise
+  standardisés/percentiles ; anciennes tables reclassées Expérimental.
+  Observé ≠ validé, affiché dans les rapports.
+- **Calibration (32)** : `item-stats.js` ajoute distracteurs, difficulté
+  observée vs déclarée, comparaison d'âge (n≥20/groupe), DIF ajusté +
+  Mantel-Haenszel (n≥30/groupe), sinon non calculé avec raison.
+  Structures TCT/IRT prêtes, paramètres a/b/c null tant que non calibrés.
+  Un taux de réussite satisfaisant ne valide jamais un exercice.
+- **Formes parallèles (33)** : `parallel-forms.js`, formes A-D
+  déterministes et reproductibles pour les 3 évaluations, plan équilibré
+  domaines/niveaux, définitions fixes jamais partagées entre formes
+  (mesuré), forme enregistrée dans l'historique, rotation suggérée,
+  protocole et analyse test-retest descriptifs. Équivalence NON démontrée.
+- **Mémoire avancée (34)** : 42 définitions, 10 types, rappel différé
+  réel (présentation → interférences → rappel → reconnaissance, délai
+  réel enregistré, reprise conservée). Banque totale 342 adulte / 186
+  enfant, version `2026-12-20-ht-mematt`.
+- **Attention/flexibilité (35)** : 32 définitions, sélective/soutenue
+  (dépliée essai par essai : omissions, fausses détections, variabilité)/
+  flexibilité (persévération, coût de changement). Rattachement :
+  mémoire→memory, sélective/soutenue→speed, flexibilité→logic ;
+  radar 6 axes et comparabilité des anciens rapports préservés.
+  Pas des mesures cliniques de fonctions exécutives.

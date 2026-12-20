@@ -23,6 +23,11 @@ import { viewEditor } from './views-editor.js';
 import { viewMatrixWorkshop } from './views-matrix.js';
 import { viewItemStats } from './views-stats.js';
 import { viewPremium } from './views-premium.js';
+import { viewParallelForms } from './views-forms.js';
+import { viewMemoryAttention } from './views-memory-attention.js';
+import { buildParallelForm, formHistoryMetadata } from './parallel-forms.js';
+import { buildMemoryAttentionBattery } from './questions.js';
+import { evaluationById } from './config.js';
 import { loadCustomStore } from './custom-questions.js';
 import { banks } from './questions.js';
 import { sessionLaunchPlan, buildExaminerQuestions, markSessionDone } from './examiner.js';
@@ -211,6 +216,58 @@ function startExaminerSession(session) {
   window.scrollTo({ top: 0 });
 }
 
+/* Étape 33 : forme parallèle A-D (difficulté standard forcée, banque
+   officielle uniquement, forme enregistrée dans l'historique). */
+function startParallelForm({ formId, evaluationId, mode }) {
+  stopEngine();
+  const evaluation = evaluationById(evaluationId);
+  if (!evaluation) { toast('Évaluation introuvable pour cette forme.'); return; }
+  let built;
+  try { built = buildParallelForm({ formId, evaluationId, mode }); }
+  catch (err) { toast(err && err.message ? err.message : 'Forme indisponible.'); return; }
+  const engine = new TestEngine({
+    container, testId: evaluationId,
+    title: `${evaluation.name} — forme ${formId}`,
+    kind: 'evaluation', mode, questions: built.questions,
+    timeLimitMin: evaluation.timeLimitMin * modeConfig(mode).timeFactor,
+    allowBack: evaluation.allowBack, difficultyMode: 'standard', reserve: [],
+    sectionStarts: built.sectionStarts, practiceCount: built.practiceCount,
+    evaluation: { id: evaluation.id, name: evaluation.name, estimatedMin: evaluation.estimatedMin },
+    entryMeta: formHistoryMetadata(built),
+    onFinish: (entry) => { activeEngine = null; navigate(`#/rapport/${entry.id}`); },
+    onExit: () => { activeEngine = null; navigate('#/formes'); },
+  });
+  activeEngine = engine;
+  renderNavigation('#/formes');
+  engine.start();
+  container.focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
+}
+
+/* Étapes 34-35 : batterie Mémoire & attention (rappel différé inclus). */
+function startMemoryAttention() {
+  stopEngine();
+  const profile = loadProfile();
+  const mode = profile.mode;
+  const built = buildMemoryAttentionBattery(mode);
+  if (!built.questions.length) { toast('Batterie indisponible.'); return; }
+  const engine = new TestEngine({
+    container, testId: 'memoire-attention',
+    title: 'Batterie Mémoire & attention',
+    kind: 'battery', mode, questions: built.questions,
+    timeLimitMin: mode === 'child' ? 30 : 25,
+    allowBack: false, difficultyMode: 'standard', reserve: [],
+    entryMeta: { deferredGroup: built.deferredGroup },
+    onFinish: (entry) => { activeEngine = null; navigate(`#/rapport/${entry.id}`); },
+    onExit: () => { activeEngine = null; navigate('#/memoire-attention'); },
+  });
+  activeEngine = engine;
+  renderNavigation('#/memoire-attention');
+  engine.start();
+  container.focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
+}
+
 function render() {
   stopEngine();
   applyPreferences();
@@ -218,6 +275,7 @@ function render() {
   renderNavigation(route);
   const ctx = {
     navigate, startTest, applyPreferences, startExaminerSession,
+    startParallelForm, startMemoryAttention,
     officialIds: new Set(Object.values(banks).flat().map((q) => q.id)),
   };
 
@@ -238,6 +296,11 @@ function render() {
   else if (route === '#/matrices') viewMatrixWorkshop(container, ctx);
   else if (route === '#/statistiques') viewItemStats(container, ctx);
   else if (route === '#/premium') viewPremium(container, ctx);
+  else if (route === '#/formes') viewParallelForms(container, {
+    history: loadHistory(), mode: loadProfile().mode,
+    onStartForm: startParallelForm,
+  });
+  else if (route === '#/memoire-attention') viewMemoryAttention(container, ctx);
   else if (route === '#/profil') viewProfile(container, ctx);
   else if (route === '#/parametres') viewSettings(container, ctx);
   else if (route === '#/confidentialite') viewPrivacy(container, ctx);

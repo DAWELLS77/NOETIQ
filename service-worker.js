@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v4'; // étapes 26-30 : éditeur, matrices, stats, plateforme
+const CACHE_VERSION = 'v5'; // étapes 31-35 : psychométrie, formes, mémoire/attention
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
@@ -79,6 +79,10 @@ const APP_SHELL = [
   './js/views-profile.js',
   './js/views-tracking.js',
   './js/views-training.js',
+  './js/parallel-forms.js',
+  './js/views-forms.js',
+  './js/memory-attention.js',
+  './js/views-memory-attention.js',
   './js/data/index.js',
   './js/data/extended.js',
   './js/data/memory.js',
@@ -86,6 +90,8 @@ const APP_SHELL = [
   './js/data/reasoning.js',
   './js/data/speed.js',
   './js/data/verbal.js',
+  './js/data/memory-advanced.js',
+  './js/data/attention.js',
 ];
 
 /* URL absolues (résolues par rapport au scope du SW) des fichiers du

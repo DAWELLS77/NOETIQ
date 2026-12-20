@@ -210,6 +210,20 @@ function cleanDetail(d) {
     ...(typeof d.errorType === 'string' ? { errorType: d.errorType.slice(0, 50) } : {}),
     ...(d.practice === true ? { practice: true } : {}),
     ...(d.custom === true ? { custom: true } : {}),
+    // Étapes 32/34/35 : champs fins (calibration, mémoire, attention).
+    ...(typeof d.memoryType === 'string' ? { memoryType: d.memoryType.slice(0, 50) } : {}),
+    ...(typeof d.attentionModule === 'string' ? { attentionModule: d.attentionModule.slice(0, 50) } : {}),
+    ...(typeof d.trialType === 'string' ? { trialType: d.trialType.slice(0, 50) } : {}),
+    ...(typeof d.deferredPhase === 'string' ? { deferredPhase: d.deferredPhase.slice(0, 50) } : {}),
+    ...(typeof d.deferredGroup === 'string' ? { deferredGroup: d.deferredGroup.slice(0, 100) } : {}),
+    ...(typeof d.questionVersion === 'string' ? { questionVersion: d.questionVersion.slice(0, 50) } : {}),
+    ...(['number','string'].includes(typeof d.previousRuleAnswer)
+      ? { previousRuleAnswer: typeof d.previousRuleAnswer === 'string' ? d.previousRuleAnswer.slice(0, 200) : d.previousRuleAnswer } : {}),
+    ...(typeof d.isTarget === 'boolean' ? { isTarget: d.isTarget } : {}),
+    ...(['target','non-target'].includes(d.response) ? { response: d.response } : {}),
+    ...(cleanNumber(d.delayActualSec, { min: 0 }) !== null ? { delayActualSec: cleanNumber(d.delayActualSec, { min: 0 }) } : {}),
+    ...(cleanNumber(d.declaredDifficulty, { min: 0, max: 1 }) !== null ? { declaredDifficulty: cleanNumber(d.declaredDifficulty, { min: 0, max: 1 }) } : {}),
+    ...(Array.isArray(d.options) ? { options: d.options.slice(0, 12).map((o) => cleanString(o, 500)) } : {}),
   };
 }
 
@@ -305,6 +319,15 @@ export function cleanHistoryEntry(entry) {
     out.accessibility = cleanPlainData(entry.accessibility);
   }
   // Étape 26 : questions personnalisées incluses dans la passation.
+  // Étape 33 : forme parallèle utilisée (retrouvable par rapport).
+  if (['A','B','C','D'].includes(entry.formId)) out.formId = entry.formId;
+  for (const k of ['formVersion','formSeed','parallelFormsVersion','formBlueprintId']) {
+    if (typeof entry[k] === 'string') out[k] = entry[k].slice(0, 200);
+  }
+  if (typeof entry.evaluationId === 'string') out.evaluationId = entry.evaluationId.slice(0, 100);
+  for (const k of ['formQuestionIds','formPracticeQuestionIds']) {
+    if (Array.isArray(entry[k])) out[k] = entry[k].slice(0, 200).map((x) => cleanString(x, 100)).filter(Boolean);
+  }
   const customCount = cleanInt(entry.customQuestionCount, { min: 0, max: 500 });
   if (customCount !== null && customCount > 0) out.customQuestionCount = customCount;
   if (out.pointsEarned === null) delete out.pointsEarned;
@@ -427,6 +450,8 @@ export function cleanSession(raw) {
     entryMeta: isPlainObject(raw.entryMeta) ? cleanPlainData(raw.entryMeta) : null,
     accessibility: isPlainObject(raw.accessibility)
       ? cleanPlainData(raw.accessibility) : null,
+    deferredTimes: isPlainObject(raw.deferredTimes)
+      ? cleanPlainData(raw.deferredTimes) : {},
   };
 }
 

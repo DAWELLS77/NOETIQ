@@ -55,7 +55,14 @@ import {
   MIN_N_DISCRIMINATION,
 } from '../js/item-stats.js';
 import { FEATURES, TIERS, isFeatureAvailable, createPlatform } from '../js/platform.js';
-import { customDefinitions } from '../js/questions.js';
+import { customDefinitions, buildMemoryAttentionBattery } from '../js/questions.js';
+import {
+  NORM_STATUSES, describeNormStatus, normativeAvailability, psychometricProfile,
+} from '../js/psychometrics.js';
+import { validateParallelForms, buildParallelForm, suggestNextForm } from '../js/parallel-forms.js';
+import { memoryAdvancedBank } from '../js/data/memory-advanced.js';
+import { attentionBank } from '../js/data/attention.js';
+import { sustainedMetrics, flexibilityMetrics } from '../js/memory-attention.js';
 
 let failures = 0;
 let checks = 0;
@@ -538,7 +545,20 @@ console.log('== Étapes 16-18 : profil, normes, suivi ==');
   ok(validateNormTable(bad).ok === false, 'table non validée refusée');
   ok(importNormTable(bad, store).ok === false, 'import invalide refusé');
   ok(standardizedScore(50, 'logic', '18-24 ans') === null, 'toujours null après import refusé');
-  const table = { version: 'test-verify', source: 'table synthétique de vérification (non réelle)',
+  const legacy = { version: 'ancien', source: 'ancienne table', validated: true,
+    issuedAt: '2026-01-01',
+    ageBrackets: { '18-24 ans': { domains: { logic: { mean: 50, sd: 10, reliability: 0.9 } } } } };
+  ok(importNormTable(legacy, store).ok === true, 'ancienne table acceptée (migration)');
+  ok(standardizedScore(50, 'logic', '18-24 ans') === null,
+    'ancienne table reclassée Expérimental : standardisé null');
+  ok(normativeAvailability().available === false, 'disponibilité normative : non (expérimental)');
+  const table = { id: 'normes-verify', version: 'test-verify',
+    status: 'Validé selon un protocole documenté',
+    referencePopulation: 'Population synthétique de vérification (non réelle)',
+    ageRange: '18-24 ans', validationDate: '2026-01-01',
+    provenance: 'Table synthétique de vérification, aucune donnée réelle',
+    calculationMethod: 'Score standardisé moyenne 100 écart-type 15',
+    source: 'table synthétique de vérification (non réelle)',
     validated: true, issuedAt: '2026-01-01',
     ageBrackets: { '18-24 ans': { domains: { logic: { mean: 50, sd: 10, reliability: 0.9 } } } } };
   ok(importNormTable(table, store).ok === true, 'import valide accepté');
@@ -554,7 +574,7 @@ console.log('== Étapes 16-18 : profil, normes, suivi ==');
   ok(validityNotes().every((v) => v.established === false), 'validité jamais prétendue établie');
   const rep = reportHTML({ ...hist[0], strengths: [], toWork: [], byLevel: {}, byFamily: {} });
   ok(rep.includes(SCORING_VERSION), 'rapport affiche la version de notation');
-  ok(rep.includes('indisponible faute de normes'), 'rapport : standardisé indisponible sans normes');
+  ok(/Aucune norme importée|Aucun score standardisé/.test(rep), 'rapport : standardisé indisponible sans normes validées');
   console.log('  profil/régularité/normes null+import/comparabilité/filtres OK');
 }
 
@@ -708,7 +728,7 @@ console.log('== Étapes 21-25 : accessibilité, PDF, sécurité, PWA, audit ==')
     'banque : aucun euro/centime dans les exercices (gourdes uniquement)');
   ok(/gourdes/.test(bankSources), 'banque : monnaie en gourdes présente');
   const questionsSrc = readFileSync(new URL('../js/questions.js', import.meta.url), 'utf8');
-  ok(questionsSrc.includes("ITEM_BANK_VERSION = '2026-12-20-ht'"),
+  ok(questionsSrc.includes("ITEM_BANK_VERSION = '2026-12-20-ht-mematt'"),
     'version de banque adaptation haïtienne déclarée');
   const audit = readFileSync(new URL('../AUDIT.md', import.meta.url), 'utf8');
   ok(audit.includes('NOETIQ') && !audit.includes('IQ TEST PRO'), 'AUDIT.md présent, nom NOETIQ');
@@ -838,6 +858,88 @@ console.log('== Étapes 26-30 : éditeur, matrices, statistiques, plateforme, ar
   console.log('  éditeur/matrices/statistiques/plateforme/architecture OK');
 }
 
+
+console.log('== Étapes 31-35 : psychométrie, calibration, formes, mémoire/attention ==');
+{
+  ok(NORM_STATUSES.length === 3 && NORM_STATUSES.includes('Validé selon un protocole documenté'),
+    '31 : trois statuts de normes exacts');
+  clearNormTable(new Map());
+  const desc = describeNormStatus();
+  ok(/Observé n'est pas validé/.test(desc.observedVsValidated), '31 : observé ≠ validé explicite');
+  const prof = psychometricProfile({ percent: 80, experimentalIndex: 75, profile: [] }, { history: [] });
+  ok(prof && prof.rawScores && prof.experimentalComposites
+    && prof.standardizedScores && prof.scoringVersions, '31 : profil psychométrique 10 objets');
+
+  const calHist = Array.from({ length: 6 }, (_, i) => ({
+    id: `cal-${i}`, date: '2026-12-20T10:00:00', mode: 'adult', percent: 50,
+    details: [{ questionId: 'cal-q1', family: 'numeric', domain: 'numeric',
+      level: 'Facile', category: 'Test', subcategory: 'Test',
+      correct: i < 2, given: i < 2 ? 'Bonne' : 'Distracteur attractif',
+      expected: 'Bonne', responseMs: 2000,
+      options: ['Bonne', 'Distracteur attractif', 'Jamais choisi'] }],
+  }));
+  const calStats = computeItemStats(calHist);
+  const calQ = calStats.find((x) => x.id === 'cal-q1');
+  ok(calQ && calQ.distractors, '32 : analyse des distracteurs présente');
+  ok(calQ.dif && calQ.dif.available === false, '32 : DIF non calculé si effectif insuffisant');
+  ok(calQ.ageComparison && calQ.ageComparison.status === 'insuffisant',
+    '32 : comparaison âge insuffisante affichée');
+  ok(calQ.itemParameters && calQ.itemParameters.irt.a === null && calQ.itemParameters.irt.b === null,
+    '32 : paramètres IRT null, jamais inventés');
+
+  for (const ev of EVALUATIONS) {
+    for (const mode of ['adult', 'child']) {
+      const v = validateParallelForms(ev.id, mode);
+      ok(!v.errors || v.errors.length === 0, `33 : formes valides ${mode}/${ev.id}`);
+    }
+  }
+  const formA1 = buildParallelForm({ formId: 'A', evaluationId: 'eval-standard', mode: 'adult' });
+  const formA2 = buildParallelForm({ formId: 'A', evaluationId: 'eval-standard', mode: 'adult' });
+  const formB = buildParallelForm({ formId: 'B', evaluationId: 'eval-standard', mode: 'adult' });
+  ok(JSON.stringify(formA1.questions.map((q) => q.id)) === JSON.stringify(formA2.questions.map((q) => q.id)),
+    '33 : forme A reproductible à l’identique');
+  const fixedA = new Set(formA1.scoredQuestionIds);
+  ok(formB.scoredQuestionIds.filter((id) => fixedA.has(id)).length <= 2,
+    '33 : formes A/B quasi disjointes');
+  const suggestion = suggestNextForm([], { evaluationId: 'eval-standard', mode: 'adult' });
+  ok((suggestion.formId || suggestion) === 'A', '33 : rotation suggérée sans historique = A');
+  const cleanedForm = cleanHistoryEntry({ id: 'f1', date: '2026-12-20T10:00:00',
+    formId: 'B', formVersion: 'forme-B-v1', formQuestionIds: ['x'] });
+  ok(cleanedForm.formId === 'B' && cleanedForm.formVersion === 'forme-B-v1',
+    '33 : forme conservée dans l’historique assaini');
+  ok(comparabilityWarnings({ formId: 'A' }, { formId: 'B' })
+    .some((w) => /Formes parallèles différentes/.test(w)),
+    '33 : avertissement comparabilité entre formes');
+
+  ok(memoryAdvancedBank.length === 42, '34 : 42 définitions mémoire avancée');
+  ok(attentionBank.length === 32, '35 : 32 définitions attention/flexibilité');
+  ok(totalBankSize('adult') === 342 && totalBankSize('child') === 186,
+    `34-35 : banque totale 342 adulte / 186 enfant (${totalBankSize('adult')}/${totalBankSize('child')})`);
+  const battery = buildMemoryAttentionBattery('adult');
+  const phases = battery.questions.map((q) => q.deferredPhase).filter(Boolean);
+  ok(phases[0] === 'presentation' && phases.includes('recall') && phases.includes('recognition'),
+    '34 : rappel différé présentation -> rappel -> reconnaissance');
+  const presIdx = battery.questions.findIndex((q) => q.deferredPhase === 'presentation');
+  const recallIdx = battery.questions.findIndex((q) => q.deferredPhase === 'recall');
+  ok(recallIdx - presIdx >= 5, '34 : exercices intermédiaires avant le rappel');
+  ok(new Set(battery.questions.map((q) => q.id)).size === battery.questions.length,
+    '34-35 : batterie sans doublon');
+  const sustained = sustainedMetrics([
+    { attentionModule: 'sustained', isTarget: true, response: 'target', correct: true, responseMs: 500 },
+    { attentionModule: 'sustained', isTarget: true, response: null, correct: false, responseMs: null },
+    { attentionModule: 'sustained', isTarget: false, response: 'target', correct: false, responseMs: 700 },
+    { attentionModule: 'sustained', isTarget: false, response: 'non-target', correct: true, responseMs: 600 },
+  ]);
+  ok(sustained.omissions === 1 && (sustained.falseAlarms ?? sustained.falseDetections) === 1,
+    '35 : omissions et fausses détections exactes');
+  const flex = flexibilityMetrics([
+    { attentionModule: 'flexibility', trialType: 'switch', correct: false, given: 'ancienne', givenIndex: 1, answerIndex: 0, previousRuleAnswer: 1, responseMs: 900 },
+    { attentionModule: 'flexibility', trialType: 'switch', correct: true, given: 'nouvelle', givenIndex: 0, answerIndex: 0, previousRuleAnswer: 1, responseMs: 800 },
+    { attentionModule: 'flexibility', trialType: 'repeat', correct: true, given: 'x', responseMs: 600 },
+  ]);
+  ok(flex.perseverationRate === 0.5, '35 : taux de persévération exact (1/2)');
+  console.log('  psychométrie/calibration/formes/mémoire-attention OK');
+}
 
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);
 if (failures) {

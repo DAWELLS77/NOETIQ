@@ -16,7 +16,7 @@ import { DOMAINS } from './scoring.js';
 import {
   computeItemStats, summarizeItemStats, buildAnonymizedStatsExport,
   statsToCSV, FLAG_DEFINITIONS, ITEM_STATS_DISCLAIMER,
-  MIN_PRESENTATIONS, MIN_N_DISCRIMINATION,
+  MIN_PRESENTATIONS, MIN_N_DISCRIMINATION, MIN_N_AGE_GROUP, MIN_N_DIF_GROUP,
 } from './item-stats.js';
 
 const DOMAIN_NAMES = Object.fromEntries(DOMAINS.map((d) => [d.id, d.name]));
@@ -55,6 +55,54 @@ function flagBadges(stat) {
   ).join(' ');
 }
 
+function signed(rate) {
+  if (rate === null || rate === undefined) return '—';
+  const v = rate.toFixed(2).replace('.', ',');
+  return rate > 0 ? `+${v}` : v;
+}
+
+function distractorsHTML(stat) {
+  const d = stat.distractors;
+  if (!d || !d.available) {
+    return `<p class="muted"><strong>Distracteurs :</strong> ${esc(d?.reason || 'non analysables.')}</p>`;
+  }
+  const rows = d.options.map((o) => `<tr>
+      <td>${esc(o.label)}${o.isExpected ? ' <span class="badge ok">bonne réponse</span>' : ''}
+        ${o.neverChosen ? ' <span class="badge warn">jamais choisi</span>' : ''}
+        ${o.tooAttractive ? ' <span class="badge warn">trop attractif</span>' : ''}</td>
+      <td>${o.count}</td><td>${pct(o.rate)}</td>
+    </tr>`).join('');
+  return `<p><strong>Distracteurs</strong> <span class="muted">(n=${stat.presented} présentations ;
+    trop attractif = choisi plus souvent que la bonne réponse ou par ≥ 40 % des passations)</span></p>
+    ${d.reason ? `<p class="muted">${esc(d.reason)}</p>` : ''}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Choix</th><th>Effectif</th><th>Part</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>`;
+}
+
+function ageDifHTML(stat) {
+  const age = stat.ageComparison;
+  const dif = stat.dif;
+  const ageText = age.available
+    ? `enfant ${pct(age.groups.child.successRate)} (n=${age.groups.child.n}) ·
+       adulte ${pct(age.groups.adult.successRate)} (n=${age.groups.adult.n}) ·
+       écart adulte − enfant : ${signed(age.difference)}`
+    : `${esc(age.reason)} (enfant n=${age.groups.child.n}, adulte n=${age.groups.adult.n})`;
+  const difText = dif.available
+    ? `écart ajusté enfant − adulte : ${signed(dif.adjustedDifference)} ·
+       odds ratio commun (Mantel-Haenszel) : ${dif.commonOddsRatio === null ? '—'
+         : dif.commonOddsRatio.toFixed(2).replace('.', ',')} ·
+       ${dif.signal ? '<span class="badge warn">écart notable à relire</span>'
+         : 'pas d’écart notable au seuil documenté'}<br>
+       <span class="muted">${esc(dif.interpretation)}</span>`
+    : esc(dif.reason);
+  return `<p><strong>Comparaison enfant / adulte</strong>
+      <span class="muted">(seuil : ${MIN_N_AGE_GROUP} par groupe)</span> : ${ageText}</p>
+    <p><strong>DIF (fonctionnement différentiel)</strong>
+      <span class="muted">(seuil : ${MIN_N_DIF_GROUP} par groupe ; ajusté par niveau global)</span> :
+      ${difText}</p>`;
+}
+
 function distributionHTML(stat) {
   if (!stat.distribution.length) {
     return '<p class="muted">Distribution inconnue (exercice connu des seuls compteurs d’utilisation).</p>';
@@ -77,14 +125,36 @@ function detailRow(stat) {
     DOMAIN_NAMES[stat.domain] || stat.domain,
     stat.family, stat.level, stat.category, stat.subcategory,
   ].filter(Boolean).join(' · ');
-  return `<tr class="item-stats-detail"><td colspan="7">
+  const irt = stat.itemParameters?.irt;
+  return `<tr class="item-stats-detail"><td colspan="8">
     ${stat.prompt ? `<p><strong>Énoncé (dernier connu) :</strong> ${esc(stat.prompt)}</p>` : ''}
     ${meta ? `<p class="muted">${esc(meta)}</p>` : ''}
-    <p class="muted">Répondues : ${stat.answered ?? '—'} / ${stat.presented} ·
-      temps moyen : ${seconds(stat.meanMs)} ·
-      abandon : ${pct(stat.abandonRate)}${stat.usageSeen !== null
+    <p class="muted">Échantillon local : ${stat.presented} présentations ·
+      ${stat.sessions ?? '—'} passation(s) ·
+      participants locaux : ${stat.participantsLocal ?? 'inconnu (pseudonyme absent)'} ·
+      répondues : ${stat.answered ?? '—'} · erreurs : ${pct(stat.errorRate)} ·
+      temps moyen : ${seconds(stat.meanMs)} · abandon : ${pct(stat.abandonRate)}${stat.usageSeen !== null
         ? ` · compteurs d’utilisation : ${stat.usageSeen} présentations, ${stat.usageCorrect} réussites` : ''}</p>
+    <p class="muted">Population étudiée : ${esc(stat.population?.description || 'inconnue')}
+      ${stat.questionVersion ? `· version question : ${esc(stat.questionVersion)}` : ''}
+      ${stat.bankVersions?.length ? `· version(s) banque : ${esc(stat.bankVersions.join(', '))}` : ''}</p>
+    <p>Difficulté observée : <strong>${stat.observedDifficulty === null ? '—'
+        : stat.observedDifficulty.toFixed(2).replace('.', ',')}</strong>
+      (1 − réussite, n=${stat.presented}) ·
+      déclarée : ${stat.declaredDifficulty === null
+        ? `non documentée${stat.declaredLevel ? ` (niveau : ${esc(stat.declaredLevel)})` : ''}`
+        : stat.declaredDifficulty.toFixed(2).replace('.', ',')} ·
+      écart : ${signed(stat.difficultyGap)}
+      ${stat.difficultyGapReason ? `<span class="muted">${esc(stat.difficultyGapReason)}</span>` : ''}</p>
+    ${distractorsHTML(stat)}
+    ${ageDifHTML(stat)}
+    <p class="muted">Paramètres d’item — TCT : p = ${pct(stat.itemParameters?.tct.p)},
+      discrimination ${stat.discrimination === null ? 'non calculable' : signed(stat.discrimination)}
+      (n=${stat.discriminationN}) · IRT : a=${irt?.a ?? 'null'}, b=${irt?.b ?? 'null'},
+      c=${irt?.c ?? 'null'} (${esc(irt?.status || 'non calibré')} ; jamais inventés).</p>
     ${distributionHTML(stat)}
+    <p class="muted">Limite : observé n’est pas validé — ces indicateurs décrivent
+      les passations de cet appareil, ils ne valident ni l’exercice ni son niveau.</p>
   </td></tr>`;
 }
 
@@ -115,6 +185,7 @@ function applyFilters(stats) {
     successAsc: (a, b) => (a.successRate ?? 2) - (b.successRate ?? 2),
     successDesc: (a, b) => (b.successRate ?? -1) - (a.successRate ?? -1),
     discriminationAsc: (a, b) => (a.discrimination ?? 2) - (b.discrimination ?? 2),
+    gapDesc: (a, b) => Math.abs(b.difficultyGap ?? -1) - Math.abs(a.difficultyGap ?? -1),
     medianDesc: (a, b) => (b.medianMs ?? -1) - (a.medianMs ?? -1),
   }[state.sort] || (() => 0);
   return [...filtered].sort(by);
@@ -149,6 +220,11 @@ export function viewItemStats(container, ctx = {}) {
         <td>${stat.presented}</td>
         <td>${pct(stat.successRate)}<div class="muted">${stat.correct}/${stat.presented}</div></td>
         <td>${seconds(stat.medianMs)}</td>
+        <td>${stat.observedDifficulty === null ? '—'
+          : stat.observedDifficulty.toFixed(2).replace('.', ',')}
+          <div class="muted">décl. ${stat.declaredDifficulty === null ? '—'
+            : stat.declaredDifficulty.toFixed(2).replace('.', ',')}
+            · écart ${signed(stat.difficultyGap)}</div></td>
         <td>${pct(stat.abandonRate)}</td>
         <td>${discriminationCell(stat)}</td>
         <td>${flagBadges(stat)}</td>
@@ -165,7 +241,11 @@ export function viewItemStats(container, ctx = {}) {
           <strong>À lire avant d’interpréter.</strong> ${esc(ITEM_STATS_DISCLAIMER)}
           Un signalement n’apparaît qu’à partir de ${MIN_PRESENTATIONS} présentations ;
           la discrimination exige au moins ${MIN_N_DISCRIMINATION} passations exploitables,
-          sinon « effectif insuffisant » est affiché.
+          sinon « effectif insuffisant » est affiché. La comparaison enfant/adulte
+          exige ${MIN_N_AGE_GROUP} passations par groupe et le DIF ${MIN_N_DIF_GROUP} par
+          groupe ; en dessous, ils sont affichés « insuffisant / non calculé » avec
+          leurs effectifs. Observé n’est pas validé : aucun exercice n’est
+          « validé » parce qu’il est réussi localement.
         </div>
         <p class="muted">Source : <strong>${state.includeTraining
           ? 'évaluations + entraînement'
@@ -186,6 +266,16 @@ export function viewItemStats(container, ctx = {}) {
           <p class="muted">présentations · réussite globale ${pct(summary.overallSuccessRate)}</p></div>
         <div class="card"><div class="stat-num">${summary.flaggedItems}</div>
           <p class="muted">exercice(s) signalé(s) · ${summary.insufficientItems} en effectif insuffisant</p></div>
+      </section>
+      <section class="card">
+        <p class="muted">Couverture des analyses (étape 32) : distracteurs analysables
+          pour ${summary.distractorAnalysisItems} exercice(s) ·
+          ${summary.neverChosenItems} avec distracteur jamais choisi ·
+          ${summary.tooAttractiveItems} avec distracteur trop attractif ·
+          comparaison d’âge calculée pour ${summary.ageComparisonItems} ·
+          DIF calculé pour ${summary.difComputedItems} (${summary.difSignalItems} écart(s)
+          notable(s) à relire). Tous ces chiffres portent sur l’échantillon local
+          ci-dessus, non représentatif.</p>
       </section>
 
       <section class="card filter-card no-print">
@@ -208,6 +298,7 @@ export function viewItemStats(container, ctx = {}) {
               <option value="successDesc"${state.sort === 'successDesc' ? ' selected' : ''}>Réussite (décroissante)</option>
               <option value="discriminationAsc"${state.sort === 'discriminationAsc' ? ' selected' : ''}>Discrimination (croissante)</option>
               <option value="medianDesc"${state.sort === 'medianDesc' ? ' selected' : ''}>Temps médian (décroissant)</option>
+              <option value="gapDesc"${state.sort === 'gapDesc' ? ' selected' : ''}>Écart difficulté déclarée (décroissant)</option>
             </select></label>
         </div>
         <div class="meta-row" style="margin-top:1rem;display:flex;gap:.6rem;flex-wrap:wrap">
@@ -232,7 +323,7 @@ export function viewItemStats(container, ctx = {}) {
             : `<div class="table-wrap"><table>
                 <thead><tr>
                   <th>Exercice</th><th>Présentations</th><th>Réussite</th>
-                  <th>Temps médian</th><th>Abandon</th><th>Discrimination</th>
+                  <th>Temps médian</th><th>Difficulté obs./décl.</th><th>Abandon</th><th>Discrimination</th>
                   <th>Signalements</th>
                 </tr></thead>
                 <tbody>${rows}</tbody>

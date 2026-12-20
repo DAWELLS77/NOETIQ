@@ -377,6 +377,18 @@ export function comparabilityWarnings(a, b) {
       'comme celle de la banque officielle, la comparaison est indicative.');
   }
 
+  // Étape 33 : formes parallèles différentes ou inconnues.
+  const formA = a.formId ?? null;
+  const formB = b.formId ?? null;
+  if (formA && formB && formA !== formB) {
+    warnings.push(`Formes parallèles différentes (forme ${formA} vs forme ${formB}) : ` +
+      'leur équivalence n’est pas démontrée empiriquement, une partie de l’écart ' +
+      'peut venir de la forme plutôt que d’une évolution réelle.');
+  } else if ((formA === null) !== (formB === null)) {
+    warnings.push('Une session est une forme parallèle identifiée, l’autre est ' +
+      '« forme non enregistrée / tirage libre » : comparabilité réduite.');
+  }
+
   const sourceA = a.source ?? null;
   const sourceB = b.source ?? null;
   if (sourceA !== sourceB) {

@@ -424,3 +424,15 @@ d'historique pour la comparabilité. Un garde-fou de
   paiement, aucun verrou, GitHub Pages conservé.
 - PWA : cache `noetiq-shell-v4`, couverture complète des nouveaux
   fichiers vérifiée par `tools/verify.mjs`.
+
+## Étapes 31-35
+
+Cadre psychométrique à statuts de normes (seul « Validé selon un protocole
+documenté » autorise standardisés/percentiles ; anciennes tables
+reclassées « Expérimental »), calibration des items (distracteurs, DIF et
+comparaison d'âge seulement si effectifs suffisants, paramètres IRT null
+tant que non calibrés), formes parallèles A-D reproductibles (équivalence
+non démontrée), batterie Mémoire & attention (10 types de mémoire dont
+rappel différé réel ; attention sélective, soutenue, flexibilité —
+indicateurs d'entraînement, pas des mesures cliniques). Banque :
+342 définitions adulte / 186 enfant.

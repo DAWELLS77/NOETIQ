@@ -617,8 +617,12 @@ export function viewProfile(container, { navigate, applyPreferences }) {
     <p class="muted">${esc(scoringVersionLabel())}. ${esc(calibrationStatus().message)}</p>
     <p class="muted">Aucune norme n’est inventée : sans table normative validée importée,
     aucun score standardisé, percentile ou âge mental n’est produit. L’import n’accepte que
-    des tables au format documenté (voir README), déclarées validées, avec version et source ;
-    les tables invalides ou incomplètes sont refusées. L’app ne peut pas vérifier la provenance
+    des tables au format documenté (voir README) : identifiant, version, population de
+    référence, tranche d’âge, date de validation, provenance, méthode de calcul et statut
+    (Expérimental / En cours de validation / Validé selon un protocole documenté). Seul le
+    statut « Validé selon un protocole documenté » autorise scores standardisés et percentiles ;
+    les anciennes tables sont reclassées « Expérimental » par prudence. Les tables invalides
+    ou incomplètes sont refusées. L’app ne peut pas vérifier la provenance
     scientifique d’une table : n’importe que des normes obtenues légalement.</p>
     <label class="field"><span>Importer une table normative (JSON)</span>
       <input type="file" id="f-norms" accept="application/json,.json"></label>
@@ -777,6 +781,19 @@ export function viewAbout(container) {
     matrices, statistiques locales ; <strong>expérimental</strong> — indice 0-100,
     adaptatif, analyse d’erreurs, examinateur ; <strong>à valider
     scientifiquement</strong> — normes, percentiles, fidélité, validité.</p>
+    <h3>Cadre scientifique, formes parallèles, mémoire &amp; attention (étapes 31-35)</h3>
+    <p>NOETIQ distingue rigoureusement <strong>performances observées</strong> et
+    <strong>mesures psychométriques validées</strong> : chaque norme porte un statut
+    (Expérimental / En cours de validation / Validé selon un protocole documenté) et seule
+    une norme validée autorise scores standardisés et percentiles. La calibration des
+    exercices (distracteurs, difficulté observée, DIF quand les effectifs le permettent)
+    ne valide jamais un exercice à elle seule. Les <strong>formes parallèles A-D</strong>
+    limitent la mémorisation, sans équivalence démontrée. La batterie
+    <strong>Mémoire &amp; attention</strong> couvre 10 types de mémoire dont le rappel
+    différé, et l’attention sélective, soutenue et la flexibilité — des indicateurs
+    d’entraînement, pas des mesures cliniques. Accès direct :
+    <a href="#/matrices">Atelier matrices</a> · <a href="#/premium">Gratuit &amp; Premium</a> ·
+    <a href="#/formes">Formes parallèles</a> · <a href="#/memoire-attention">Mémoire &amp; attention</a>.</p>
     <h3>Interpréter ses progrès</h3>
     <p>Les scores s’améliorent aussi par familiarité avec les exercices (effets d’apprentissage).
     Compare tes évaluations avec prudence : une hausse de score ne prouve pas une hausse

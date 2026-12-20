@@ -63,6 +63,9 @@ export class TestEngine {
     this.evaluatedIndices = new Set(session ? (session.evaluatedIndices || []) : []);
     this.difficultyHistory = session ? (session.difficultyHistory || []) : [];
     this.adaptiveState = session ? (session.adaptiveState || {}) : {};
+    // Étape 34 : horodatages du rappel différé (présentation/rappel),
+    // persistés pour survivre à une interruption/reprise.
+    this.deferredTimes = session ? (session.deferredTimes || {}) : {};
 
     // Instances figées pour toute la session : copie profonde gelée,
     // la séquence affichée et la réponse attendue ne peuvent pas diverger
@@ -94,7 +97,7 @@ export class TestEngine {
     this.perQuestionTimer = null;
     this.finished = false;
     this.advancing = false;
-    this.autoAdvancedAt = 0;
+    this.autoAdvancedAt = -10000;
 
     this.timer = new Countdown(
       this.remainingSec,
@@ -254,6 +257,7 @@ export class TestEngine {
       evaluatedIndices: [...this.evaluatedIndices],
       entryMeta: this.entryMeta,
       accessibility: this.accessibility,
+      deferredTimes: this.deferredTimes,
     });
     if (lastStorageError() && !this.persistWarned) {
       this.persistWarned = true;
@@ -382,6 +386,9 @@ export class TestEngine {
 
   render() {
     const q = this.current();
+    if (q && q.deferredPhase && !this.deferredTimes[q.deferredPhase]) {
+      this.deferredTimes[q.deferredPhase] = Date.now();
+    }
     const total = this.questions.length;
     const answered = this.answers.filter((a) => a !== null && a !== '' &&
       !(Array.isArray(a) && a.length === 0)).length;
@@ -748,6 +755,22 @@ export class TestEngine {
         figure: d.question.figure || null,
       };
       if (d.question.custom) detail.custom = true;
+      // Étapes 32/34/35 : métadonnées fines pour calibration et rapports.
+      for (const k of ['memoryType','attentionModule','trialType','deferredPhase','deferredGroup','questionVersion']) {
+        if (typeof d.question[k] === 'string') detail[k] = d.question[k];
+      }
+      if (typeof d.question.previousRuleAnswer === 'number' || typeof d.question.previousRuleAnswer === 'string') {
+        detail.previousRuleAnswer = d.question.previousRuleAnswer;
+      }
+      if (typeof d.question.isTarget === 'boolean') {
+        detail.isTarget = d.question.isTarget;
+        detail.response = d.answer === 0 ? 'target' : d.answer === 1 ? 'non-target' : null;
+      }
+      if (Array.isArray(d.question.choices)) detail.options = d.question.choices.map(String);
+      if (d.question.deferredPhase === 'recall' && this.deferredTimes.presentation) {
+        const recallAt = this.deferredTimes.recall || Date.now();
+        detail.delayActualSec = Math.max(0, Math.round((recallAt - this.deferredTimes.presentation) / 1000));
+      }
       if (!this.training && !d.correct) detail.errorType = classifyError(detail);
       return detail;
     });

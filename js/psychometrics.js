@@ -55,6 +55,34 @@
 // Entrées d'historique acceptées : format actuel et ancien (champs
 // difficultyMode/bySubcategory/details/source/scoringVersion optionnels),
 // voir l'en-tête de js/tracking.js pour le détail du format.
+//
+// ÉTAPE 31 — formalisation. Dix objets distincts, jamais confondus
+// (PSYCHOMETRIC_OBJECTS + psychometricProfile()) : 1 scores bruts,
+// 2 sous-épreuves (domaines), 3 composites expérimentaux,
+// 4 scores standardisés, 5 percentiles, 6 intervalles de confiance,
+// 7 erreur-type de mesure (SEM), 8 fidélité, 9 validité des exercices,
+// 10 versions de notation. Observé ≠ validé : une réussite observée
+// localement ne « valide » ni un exercice ni une norme.
+//
+// STATUT DES NORMES (exactement trois valeurs, NORM_STATUSES) :
+// 'Expérimental', 'En cours de validation',
+// 'Validé selon un protocole documenté'. SEUL le dernier autorise un
+// score standardisé / percentile / IC présenté comme tel ; les autres
+// donnent null + raison explicite (normativeAvailability()).
+//
+// FORMAT ACTUEL d'une table (tous les champs exigés) : id, version,
+// status (ci-dessus), referencePopulation, ageRange (chaîne ou
+// {min, max, label?}), validationDate (ISO ; null toléré seulement si
+// le statut n'est pas « Validé… »), provenance (documentée),
+// calculationMethod, source, issuedAt, ageBrackets. `validated`, s'il
+// est présent, doit être cohérent avec status (true ⇔ Validé) ; il est
+// sinon dérivé du statut. MIGRATION EN MÉMOIRE des anciennes tables
+// (format ci-dessus, validated:true, sans les nouveaux champs) :
+// acceptées mais reclassées prudemment 'Expérimental', champs absents
+// marqués « Non documenté » (undocumentedFields) — donc standardisé /
+// percentile / IC = null tant qu'une table complète et validée selon
+// un protocole documenté n'est pas importée. La table persistée
+// d'origine n'est pas réécrite par la migration (lecture seule).
 
 import { DOMAINS } from './scoring.js';
 import { load, save, remove } from './storage.js';
@@ -69,6 +97,48 @@ export const PSYCHOMETRICS_DISCLAIMER =
   "L'indice expérimental (0-100) n'est ni un QI, ni un percentile, ni un " +
   "score clinique, et une variation de score entre sessions ne signifie " +
   "pas une variation d'intelligence.";
+
+/* Statuts de normes — exactement trois valeurs (étape 31). */
+export const NORM_STATUS_EXPERIMENTAL = 'Expérimental';
+export const NORM_STATUS_IN_VALIDATION = 'En cours de validation';
+export const NORM_STATUS_VALIDATED = 'Validé selon un protocole documenté';
+export const NORM_STATUSES = Object.freeze([
+  NORM_STATUS_EXPERIMENTAL, NORM_STATUS_IN_VALIDATION, NORM_STATUS_VALIDATED,
+]);
+export const NORM_STATUS = Object.freeze({
+  EXPERIMENTAL: NORM_STATUS_EXPERIMENTAL,
+  IN_VALIDATION: NORM_STATUS_IN_VALIDATION,
+  VALIDATED: NORM_STATUS_VALIDATED,
+});
+/** Marqueur des champs absents d'une ancienne table migrée. */
+export const UNDOCUMENTED = 'Non documenté';
+
+/** Codes de raison quand une conversion normative est indisponible. */
+export const NORM_UNAVAILABLE = Object.freeze({
+  NO_TABLE: 'aucune-norme',
+  STATUS_NOT_VALIDATED: 'statut-non-valide',
+  BRACKET_MISSING: 'tranche-absente',
+  DOMAIN_MISSING: 'domaine-absent',
+  RAW_INVALID: 'score-brut-invalide',
+  RELIABILITY_MISSING: 'fiabilite-absente',
+});
+
+/**
+ * Les dix objets psychométriques formalisés (étape 31). `availability`
+ * dit la condition d'existence ; rien n'est produit hors de ces règles.
+ */
+export const PSYCHOMETRIC_OBJECTS = Object.freeze([
+  { id: 'rawScores', label: 'Scores bruts', availability: 'Toujours (comptages observés).' },
+  { id: 'subtests', label: 'Sous-épreuves (domaines)', availability: 'Toujours, par domaine présenté ; ce ne sont pas des sous-tests étalonnés.' },
+  { id: 'experimentalComposites', label: 'Composites expérimentaux', availability: 'Indice expérimental 0-100 stocké et moyennes observées, étiquetés expérimentaux.' },
+  { id: 'standardizedScores', label: 'Scores standardisés', availability: `Uniquement avec des normes au statut « ${NORM_STATUS_VALIDATED} » ; sinon null + raison.` },
+  { id: 'percentiles', label: 'Percentiles', availability: `Uniquement avec une population de référence au statut « ${NORM_STATUS_VALIDATED} » ; sinon null + raison.` },
+  { id: 'confidenceIntervals', label: 'Intervalles de confiance', availability: 'Normes validées + fidélité documentée dans la table ; sinon null + raison.' },
+  { id: 'sem', label: 'Erreur-type de mesure (SEM)', availability: 'Normes validées + fidélité documentée ; jamais estimée sans ces deux éléments.' },
+  { id: 'reliability', label: 'Fidélité', availability: 'Valeur déclarée dans une table validée, ou estimation locale descriptive séparée (jamais une fidélité validée).' },
+  { id: 'exerciseValidity', label: 'Validité des exercices', availability: 'Non établie : une réussite observée ne valide aucun exercice.' },
+  { id: 'scoringVersions', label: 'Versions de notation', availability: 'Version NOETIQ, version de la session et version/statut des normes éventuelles.' },
+]);
 
 const DOMAIN_IDS = new Set(DOMAINS.map((d) => d.id));
 const DOMAIN_NAME = Object.fromEntries(DOMAINS.map((d) => [d.id, d.name]));
@@ -151,13 +221,23 @@ function normalQuantile(p) {
 
 export function scoringVersionLabel() {
   const norms = activeNorms();
+  if (norms && norms.status === NORM_STATUS_VALIDATED) {
+    return `Notation ${SCORING_VERSION} — normes « ${norms.status} » importées ` +
+      `(${norms.version}, provenance : ${norms.provenance}) ; score standard, pas un QI`;
+  }
   if (norms) {
-    return `Notation ${SCORING_VERSION} — normes validées importées ` +
-      `(${norms.version}, source : ${norms.source}) ; score standard, pas un QI`;
+    return `Notation ${SCORING_VERSION} — expérimental ; normes importées au statut ` +
+      `« ${norms.status} » (${norms.version}) : aucun score standardisé ni percentile`;
   }
   return `Notation ${SCORING_VERSION} — expérimental, sans normes validées`;
 }
 
+/**
+ * Statut de calibration. `calibrated` n'est vrai qu'avec des normes au
+ * statut « Validé selon un protocole documenté ». Une table importée
+ * expérimentale ou en cours de validation reste affichable (statut,
+ * provenance) mais n'autorise aucune conversion normative.
+ */
 export function calibrationStatus() {
   const norms = activeNorms();
   if (!norms) {
@@ -165,25 +245,57 @@ export function calibrationStatus() {
       calibrated: false,
       normsImported: false,
       normsVersion: null,
+      normsId: null,
+      status: null,
+      standardizedAvailable: false,
+      reason: NORM_UNAVAILABLE.NO_TABLE,
       message:
-        "Non calibré : aucune norme validée n'est importée. Seuls les " +
+        "Non calibré : aucune norme n'est importée. Seuls les " +
         "scores bruts et l'indice expérimental (0-100) sont disponibles ; " +
         "aucun score standard, percentile ou intervalle de confiance " +
         "n'est calculé.",
     };
   }
-  return {
-    calibrated: true,
+  const validated = norms.status === NORM_STATUS_VALIDATED;
+  const base = {
+    calibrated: validated,
     normsImported: true,
     normsVersion: norms.version,
+    normsId: norms.id ?? null,
+    status: norms.status,
     source: norms.source,
     issuedAt: norms.issuedAt,
+    referencePopulation: norms.referencePopulation,
+    ageRange: norms.ageRange,
+    validationDate: norms.validationDate,
+    provenance: norms.provenance,
+    calculationMethod: norms.calculationMethod,
+    migratedFromLegacy: norms.migratedFromLegacy === true,
+    undocumentedFields: norms.undocumentedFields || [],
+    standardizedAvailable: validated,
+    reason: validated ? null : NORM_UNAVAILABLE.STATUS_NOT_VALIDATED,
+  };
+  if (!validated) {
+    return {
+      ...base,
+      message:
+        `Normes importées au statut « ${norms.status} » (${norms.version}, ` +
+        `provenance : ${norms.provenance}). Observé n'est pas validé : ` +
+        "aucun score standardisé, percentile ou intervalle de confiance " +
+        "n'est présenté tant que le statut n'est pas « " +
+        `${NORM_STATUS_VALIDATED} ». Seuls les scores bruts et l'indice ` +
+        "expérimental (0-100) sont disponibles.",
+    };
+  }
+  return {
+    ...base,
     message:
-      `Normes importées déclarées validées (${norms.version}, source : ` +
-      `${norms.source}). NOETIQ ne peut vérifier ni leur provenance ni ` +
-      "leur applicabilité à la personne évaluée : la calibration dépend " +
-      "entièrement de la source importée, et le score standard obtenu " +
-      "n'est pas un QI.",
+      `Normes importées au statut « ${norms.status} » (${norms.version}, ` +
+      `population de référence : ${norms.referencePopulation}, ` +
+      `provenance : ${norms.provenance}). NOETIQ ne peut vérifier ni ` +
+      "leur provenance ni leur applicabilité à la personne évaluée : " +
+      "la calibration dépend entièrement du protocole importé, et le " +
+      "score standard obtenu n'est pas un QI.",
   };
 }
 
@@ -282,39 +394,133 @@ export function rawScores(entry) {
 /* Validation et persistance des normes importées                      */
 /* ------------------------------------------------------------------ */
 
-const TOP_KEYS = new Set(['version', 'source', 'validated', 'issuedAt', 'ageBrackets']);
+const LEGACY_TOP_KEYS = new Set(['version', 'source', 'validated', 'issuedAt', 'ageBrackets']);
+const CURRENT_TOP_KEYS = new Set([
+  ...LEGACY_TOP_KEYS, 'id', 'status', 'referencePopulation', 'ageRange',
+  'validationDate', 'provenance', 'calculationMethod',
+  'migratedFromLegacy', 'undocumentedFields',
+]);
+// Champs qui signalent le format actuel (étape 31).
+const CURRENT_MARKERS = ['id', 'status', 'referencePopulation', 'ageRange',
+  'validationDate', 'provenance', 'calculationMethod',
+  'migratedFromLegacy', 'undocumentedFields'];
 const BRACKET_KEYS = new Set(['domains']);
 const DOMAIN_NORM_KEYS = new Set(['mean', 'sd', 'reliability']);
 
+function nonEmptyString(v) {
+  return typeof v === 'string' && v.trim() !== '';
+}
+
+function validAgeRange(v) {
+  if (nonEmptyString(v)) return true;
+  if (!isPlainObject(v)) return false;
+  const keys = Object.keys(v);
+  if (!keys.every((k) => ['min', 'max', 'label'].includes(k))) return false;
+  if (!isFiniteNumber(v.min) || !isFiniteNumber(v.max)) return false;
+  if (v.min < 0 || v.max < v.min || v.max > 130) return false;
+  return v.label === undefined || nonEmptyString(v.label);
+}
+
 /**
- * Valide une table de normes selon le schéma strict documenté en
- * en-tête. Renvoie { ok, errors } : toutes les erreurs trouvées sont
- * listées (chemin + raison, en français), rien n'est corrigé en silence.
+ * Valide une table de normes. Deux formats acceptés :
+ * - actuel (étape 31) : id, version, status (NORM_STATUSES),
+ *   referencePopulation, ageRange, validationDate, provenance,
+ *   calculationMethod, source, issuedAt, ageBrackets — tous exigés ;
+ *   validationDate ne peut être null que si le statut n'est pas
+ *   « Validé selon un protocole documenté » ;
+ * - ancien : version, source, validated:true, issuedAt, ageBrackets —
+ *   accepté mais migré en mémoire au statut 'Expérimental'
+ *   (voir normalizeNormTable), donc sans conversion normative.
+ * Renvoie { ok, errors, format, status, missingFields, warnings } :
+ * toutes les erreurs sont listées, rien n'est corrigé en silence.
+ * `ok`/`errors` restent le contrat historique.
  */
 export function validateNormTable(table) {
   const errors = [];
+  const warnings = [];
   if (!isPlainObject(table)) {
-    return { ok: false, errors: ['La table de normes doit être un objet JSON.'] };
+    return { ok: false, errors: ['La table de normes doit être un objet JSON.'],
+      format: null, status: null, missingFields: [], warnings };
   }
+  const isCurrent = CURRENT_MARKERS.some((k) => k in table);
+  const format = isCurrent ? 'current' : 'legacy';
+  const topKeys = isCurrent ? CURRENT_TOP_KEYS : LEGACY_TOP_KEYS;
   for (const key of Object.keys(table)) {
-    if (!TOP_KEYS.has(key)) errors.push(`Clé inconnue au niveau racine : « ${key} ».`);
+    if (!topKeys.has(key)) errors.push(`Clé inconnue au niveau racine : « ${key} ».`);
   }
-  if (typeof table.version !== 'string' || !table.version.trim()) {
-    errors.push('« version » absent ou vide : identifiant de la table requis.');
+  if (!nonEmptyString(table.version)) {
+    errors.push('« version » absent ou vide : identifiant de version de la table requis.');
   }
-  if (typeof table.source !== 'string' || !table.source.trim()) {
+  if (!nonEmptyString(table.source)) {
     errors.push('« source » absente ou vide : provenance des normes requise.');
-  }
-  if (table.validated !== true) {
-    errors.push('« validated » doit valoir true : seules des normes validées peuvent être importées.');
   }
   if (typeof table.issuedAt !== 'string' ||
       !Number.isFinite(Date.parse(table.issuedAt))) {
     errors.push('« issuedAt » absent ou illisible : date d’émission (ISO) requise.');
   }
+
+  let status = NORM_STATUS_EXPERIMENTAL;
+  const missingFields = [];
+  if (!isCurrent) {
+    // Ancien format : même exigence qu'avant (validated:true), mais le
+    // reclassement prudent en 'Expérimental' s'applique à la migration.
+    if (table.validated !== true) {
+      errors.push('« validated » doit valoir true : seules des normes déclarées validées peuvent être importées (ancien format).');
+    }
+    missingFields.push('id', 'status', 'referencePopulation', 'ageRange',
+      'validationDate', 'provenance', 'calculationMethod');
+    warnings.push(
+      "Ancienne table sans documentation complète : importée au statut " +
+      `« ${NORM_STATUS_EXPERIMENTAL} », champs manquants marqués « ${UNDOCUMENTED} ». ` +
+      "Aucun score standardisé ni percentile ne sera présenté.");
+  } else {
+    status = NORM_STATUSES.includes(table.status) ? table.status : null;
+    if (!nonEmptyString(table.id)) {
+      errors.push('« id » absent ou vide : identifiant stable de la table requis.');
+    }
+    if (status === null) {
+      errors.push(`« status » doit valoir exactement l'un de : ${NORM_STATUSES.join(' / ')}.`);
+    }
+    if (!nonEmptyString(table.referencePopulation)) {
+      errors.push('« referencePopulation » absente ou vide : population de référence requise.');
+    }
+    if (!validAgeRange(table.ageRange)) {
+      errors.push('« ageRange » absent ou invalide : tranche d’âge requise (chaîne, ou {min, max, label?}).');
+    }
+    if (!('validationDate' in table)) {
+      errors.push('« validationDate » absente : date de validation requise (null seulement hors statut Validé).');
+    } else if (table.validationDate === null) {
+      if (status === NORM_STATUS_VALIDATED) {
+        errors.push('« validationDate » ne peut pas être null pour des normes validées selon un protocole documenté.');
+      }
+    } else if (typeof table.validationDate !== 'string' ||
+        !Number.isFinite(Date.parse(table.validationDate))) {
+      errors.push('« validationDate » illisible : date ISO requise.');
+    }
+    if (!nonEmptyString(table.provenance)) {
+      errors.push('« provenance » absente ou vide : provenance documentée requise.');
+    }
+    if (!nonEmptyString(table.calculationMethod)) {
+      errors.push('« calculationMethod » absente ou vide : méthode de calcul requise.');
+    }
+    if ('validated' in table && status !== null &&
+        table.validated !== (status === NORM_STATUS_VALIDATED)) {
+      errors.push('« validated » incohérent avec « status » : true uniquement pour « ' +
+        `${NORM_STATUS_VALIDATED} ».`);
+    }
+    if ('migratedFromLegacy' in table && typeof table.migratedFromLegacy !== 'boolean') {
+      errors.push('« migratedFromLegacy » doit être un booléen.');
+    }
+    if ('undocumentedFields' in table &&
+        (!Array.isArray(table.undocumentedFields) ||
+          !table.undocumentedFields.every((f) => typeof f === 'string'))) {
+      errors.push('« undocumentedFields » doit être un tableau de chaînes.');
+    }
+  }
+
   if (!isPlainObject(table.ageBrackets) || !Object.keys(table.ageBrackets).length) {
     errors.push('« ageBrackets » absent ou vide : au moins une tranche d’âge requise.');
-    return { ok: false, errors };
+    return { ok: false, errors, format, status, missingFields, warnings };
   }
   for (const [bracket, bracketValue] of Object.entries(table.ageBrackets)) {
     const path = `ageBrackets["${bracket}"]`;
@@ -360,8 +566,126 @@ export function validateNormTable(table) {
       }
     }
   }
-  return { ok: errors.length === 0, errors };
+  return { ok: errors.length === 0, errors, format, status, missingFields, warnings };
 }
+
+/**
+ * Forme normalisée d'une table valide, ou null si invalide.
+ * MIGRATION EN MÉMOIRE (documentée) : une ancienne table est recopiée
+ * avec status 'Expérimental', validated:false, id de repli
+ * `legacy-<version>`, referencePopulation/ageRange/calculationMethod
+ * = « Non documenté », validationDate null, provenance explicitement
+ * non documentée, migratedFromLegacy:true et undocumentedFields
+ * listant les champs absents. La forme normalisée revalide telle
+ * quelle au format actuel ; la table d'origine n'est pas modifiée.
+ * Une table au format actuel est recopiée avec `validated` dérivé du
+ * statut.
+ */
+export function normalizeNormTable(table) {
+  const check = validateNormTable(table);
+  if (!check.ok) return null;
+  const copy = clone(table);
+  if (check.format === 'legacy') {
+    return {
+      id: `legacy-${copy.version}`,
+      version: copy.version,
+      status: NORM_STATUS_EXPERIMENTAL,
+      validated: false,
+      source: copy.source,
+      issuedAt: copy.issuedAt,
+      referencePopulation: UNDOCUMENTED,
+      ageRange: UNDOCUMENTED,
+      validationDate: null,
+      provenance: `${UNDOCUMENTED} (source déclarée : ${copy.source})`,
+      calculationMethod: UNDOCUMENTED,
+      migratedFromLegacy: true,
+      undocumentedFields: [...check.missingFields],
+      ageBrackets: copy.ageBrackets,
+    };
+  }
+  return {
+    ...copy,
+    validated: copy.status === NORM_STATUS_VALIDATED,
+    migratedFromLegacy: copy.migratedFromLegacy === true,
+    undocumentedFields: Array.isArray(copy.undocumentedFields)
+      ? [...copy.undocumentedFields] : [],
+  };
+}
+
+/** Alias explicite de la migration en mémoire. */
+export const migrateNormTable = normalizeNormTable;
+
+/**
+ * Description du statut/provenance pour l'UI (français, observé vs
+ * validé). Accepte une table (normalisée ou non), une chaîne de
+ * statut, null/undefined (table active), ou rien.
+ * Renvoie { status, validated, standardizedAllowed, title,
+ * description, provenanceText, observedVsValidated }.
+ */
+export function describeNormStatus(tableOrStatus) {
+  let table = null;
+  let status = null;
+  if (typeof tableOrStatus === 'string') {
+    status = NORM_STATUSES.includes(tableOrStatus) ? tableOrStatus : null;
+  } else if (isPlainObject(tableOrStatus)) {
+    table = normalizeNormTable(tableOrStatus);
+    status = table ? table.status : null;
+  } else {
+    table = activeNorms();
+    status = table ? table.status : null;
+  }
+  const observedVsValidated =
+    "Observé n'est pas validé : des résultats observés sur cet appareil " +
+    "ne valident ni les exercices ni une norme. Seul un protocole de " +
+    "validation documenté (population de référence, méthode, date) " +
+    "autorise un score standardisé ou un percentile.";
+  if (!status) {
+    return {
+      status: null, validated: false, standardizedAllowed: false,
+      title: 'Aucune norme importée',
+      description:
+        "Aucune norme n'est importée : seuls les scores bruts et " +
+        "l'indice expérimental (0-100) existent. Aucun score " +
+        "standardisé, percentile ou intervalle de confiance n'est calculé.",
+      provenanceText: `Provenance : ${UNDOCUMENTED.toLowerCase()} (aucune table).`,
+      observedVsValidated,
+    };
+  }
+  const validated = status === NORM_STATUS_VALIDATED;
+  const provenanceText = table
+    ? `Provenance : ${table.provenance} · population de référence : ` +
+      `${table.referencePopulation} · tranche d’âge : ` +
+      `${typeof table.ageRange === 'string' ? table.ageRange
+        : (table.ageRange.label || `${table.ageRange.min}-${table.ageRange.max} ans`)} · ` +
+      `date de validation : ${table.validationDate || UNDOCUMENTED.toLowerCase()} · ` +
+      `méthode de calcul : ${table.calculationMethod}.`
+    : `Provenance : ${UNDOCUMENTED.toLowerCase()}.`;
+  const descriptions = {
+    [NORM_STATUS_EXPERIMENTAL]:
+      "Normes expérimentales : elles peuvent être consultées, mais " +
+      "aucun score standardisé ni percentile n'est présenté. Les " +
+      "scores bruts et l'indice expérimental restent la référence.",
+    [NORM_STATUS_IN_VALIDATION]:
+      "Normes en cours de validation : le protocole n'est pas abouti, " +
+      "donc aucun score standardisé ni percentile n'est présenté. " +
+      "Les scores bruts et l'indice expérimental restent la référence.",
+    [NORM_STATUS_VALIDATED]:
+      "Normes validées selon un protocole documenté : un score " +
+      "standard (moyenne 100, écart-type 15, pas un QI) et un " +
+      "percentile peuvent être calculés pour les tranches et " +
+      "domaines couverts. NOETIQ ne vérifie pas le protocole importé.",
+  };
+  return {
+    status, validated, standardizedAllowed: validated,
+    title: `Normes : ${status}`,
+    description: descriptions[status],
+    provenanceText,
+    observedVsValidated,
+  };
+}
+
+/** Alias : description de provenance pour l'UI. */
+export const normProvenanceDescription = describeNormStatus;
 
 // Adapte un stockage injecté vers { load, save, remove }, ou null si
 // incompatible. Sans argument : js/storage.js.
@@ -410,13 +734,16 @@ let currentStorage = null; // dernier stockage injecté (null = storage.js)
  * Renvoie { ok, errors, version? }.
  */
 export function importNormTable(table, storage) {
-  const { ok, errors } = validateNormTable(table);
-  if (!ok) return { ok: false, errors };
+  const check = validateNormTable(table);
+  const { ok, errors } = check;
+  if (!ok) return { ok: false, errors, format: check.format, status: check.status };
   const adapter = storageAdapter(storage ?? currentStorage);
   if (!adapter) {
     return { ok: false, errors: ['Stockage injecté incompatible (attendu : {load, save, remove}, {getItem, setItem, removeItem} ou Map).'] };
   }
-  const stored = clone(table);
+  // Forme normalisée persistée (migration en mémoire des anciennes
+  // tables : statut Expérimental, champs manquants non documentés).
+  const stored = normalizeNormTable(table);
   let saved;
   try {
     saved = adapter.save(NORM_TABLE_KEY, stored);
@@ -429,7 +756,13 @@ export function importNormTable(table, storage) {
   if (storage !== undefined && storage !== null) currentStorage = storage;
   activeTable = stored;
   normsLoaded = true;
-  return { ok: true, errors: [], version: stored.version };
+  return {
+    ok: true, errors: [], version: stored.version, id: stored.id,
+    status: stored.status, format: check.format,
+    migratedFromLegacy: stored.migratedFromLegacy === true,
+    undocumentedFields: stored.undocumentedFields || [],
+    warnings: check.warnings || [],
+  };
 }
 
 /**
@@ -451,7 +784,9 @@ export function loadNormTable(storage) {
   } catch {
     stored = null;
   }
-  activeTable = stored && validateNormTable(stored).ok ? clone(stored) : null;
+  // Migration en mémoire à la lecture : une ancienne table persistée
+  // est relue au statut Expérimental sans être réécrite.
+  activeTable = stored ? normalizeNormTable(stored) : null;
   return clone(activeTable);
 }
 
@@ -478,11 +813,13 @@ export function normsVersion() {
   return norms ? norms.version : null;
 }
 
-// Norme applicable à un domaine/tranche, ou null (pas de normes, tranche
-// ou domaine absent de la table, entrées invalides).
+// Norme applicable à un domaine/tranche, ou null. Verrou étape 31 :
+// seul le statut « Validé selon un protocole documenté » rend une
+// norme applicable à une conversion présentée comme standardisée.
 function applicableNorm(domainId, ageBracket) {
   const norms = activeNorms();
-  if (!norms || !DOMAIN_IDS.has(domainId) || typeof ageBracket !== 'string') return null;
+  if (!norms || norms.status !== NORM_STATUS_VALIDATED) return null;
+  if (!DOMAIN_IDS.has(domainId) || typeof ageBracket !== 'string') return null;
   const bracket = norms.ageBrackets[ageBracket];
   const norm = bracket && bracket.domains ? bracket.domains[domainId] : null;
   if (!norm || !isFiniteNumber(norm.mean) || !isFiniteNumber(norm.sd) || norm.sd <= 0) {
@@ -493,6 +830,123 @@ function applicableNorm(domainId, ageBracket) {
 
 function validRaw(rawPercent) {
   return isFiniteNumber(rawPercent) && rawPercent >= 0 && rawPercent <= 100;
+}
+
+/**
+ * Pourquoi une conversion normative est (in)disponible : la raison
+ * explicite qui accompagne les null de standardizedScore(),
+ * percentile() et confidenceInterval(). Renvoie { available, code,
+ * reason, status, normsVersion, normsId } ; code ∈ NORM_UNAVAILABLE
+ * (null si disponible).
+ */
+export function normativeAvailability(rawPercent, domainId, ageBracket) {
+  const norms = activeNorms();
+  const base = {
+    status: norms ? norms.status : null,
+    normsVersion: norms ? norms.version : null,
+    normsId: norms ? (norms.id ?? null) : null,
+    domainId: domainId ?? null,
+    ageBracket: ageBracket ?? null,
+  };
+  const no = (code, reason) => ({ ...base, available: false, code, reason });
+  if (rawPercent !== undefined && !validRaw(rawPercent)) {
+    return no(NORM_UNAVAILABLE.RAW_INVALID,
+      'Score brut invalide : un pourcentage de réussite entre 0 et 100 est requis.');
+  }
+  if (!norms) {
+    return no(NORM_UNAVAILABLE.NO_TABLE,
+      "Aucune norme n'est importée : aucun score standardisé ni percentile n'est inventé.");
+  }
+  if (norms.status !== NORM_STATUS_VALIDATED) {
+    return no(NORM_UNAVAILABLE.STATUS_NOT_VALIDATED,
+      `Normes au statut « ${norms.status} » : seul le statut ` +
+      `« ${NORM_STATUS_VALIDATED} » autorise un score standardisé ou un ` +
+      "percentile. Observé n'est pas validé.");
+  }
+  if (typeof ageBracket !== 'string' || !norms.ageBrackets[ageBracket]) {
+    return no(NORM_UNAVAILABLE.BRACKET_MISSING,
+      `Tranche d’âge « ${ageBracket} » absente de la table de normes validée.`);
+  }
+  if (!DOMAIN_IDS.has(domainId) || !norms.ageBrackets[ageBracket].domains[domainId]) {
+    return no(NORM_UNAVAILABLE.DOMAIN_MISSING,
+      `Domaine « ${domainId} » absent de la table pour cette tranche d’âge.`);
+  }
+  return { ...base, available: true, code: null,
+    reason: 'Normes validées selon un protocole documenté applicables à ce domaine et cette tranche.' };
+}
+
+/**
+ * Les trois conversions normatives d'un coup, avec raison explicite :
+ * { standardized, percentile, confidenceInterval, available, code,
+ * reason, status }. Hors statut Validé : trois null + raison.
+ */
+export function normativeScores(rawPercent, domainId, ageBracket, level = 0.95) {
+  const availability = normativeAvailability(rawPercent, domainId, ageBracket);
+  if (!availability.available) {
+    return {
+      standardized: null, percentile: null, confidenceInterval: null,
+      available: false, code: availability.code, reason: availability.reason,
+      status: availability.status, normsVersion: availability.normsVersion,
+    };
+  }
+  const ci = confidenceInterval(rawPercent, domainId, ageBracket, level);
+  return {
+    standardized: standardizedScore(rawPercent, domainId, ageBracket),
+    percentile: percentile(rawPercent, domainId, ageBracket),
+    confidenceInterval: ci,
+    available: true, code: null,
+    reason: ci ? availability.reason
+      : `${availability.reason} Intervalle de confiance indisponible : ` +
+        'aucune fidélité (reliability) documentée dans la norme du domaine.',
+    confidenceIntervalCode: ci ? null : NORM_UNAVAILABLE.RELIABILITY_MISSING,
+    status: availability.status, normsVersion: availability.normsVersion,
+  };
+}
+
+/**
+ * Erreur-type de mesure (SEM) du domaine/tranche : { semRaw,
+ * semStandard, reliability, … } ou null. Exige des normes validées ET
+ * une fidélité documentée dans la table ; jamais estimée sinon
+ * (raison via normativeAvailability + code fiabilite-absente).
+ */
+export function standardErrorOfMeasurement(domainId, ageBracket) {
+  const found = applicableNorm(domainId, ageBracket);
+  if (!found) return null;
+  const { norms, norm } = found;
+  if (!isFiniteNumber(norm.reliability) || norm.reliability <= 0 || norm.reliability > 1) {
+    return null;
+  }
+  return {
+    semRaw: round4(norm.sd * Math.sqrt(1 - norm.reliability)),
+    semStandard: round4(15 * Math.sqrt(1 - norm.reliability)),
+    reliability: norm.reliability,
+    sd: norm.sd,
+    domainId,
+    ageBracket,
+    normsVersion: norms.version,
+    normsId: norms.id ?? null,
+    status: norms.status,
+    label: 'Erreur-type de mesure selon la fidélité documentée dans les normes importées.',
+  };
+}
+
+/**
+ * Fidélité déclarée pour un domaine/tranche, ou null. Une valeur
+ * présente dans une table non validée n'est pas présentée comme une
+ * fidélité établie : null + raison via normativeAvailability().
+ */
+export function normReliability(domainId, ageBracket) {
+  const found = applicableNorm(domainId, ageBracket);
+  if (!found || !isFiniteNumber(found.norm.reliability)) return null;
+  return {
+    reliability: found.norm.reliability,
+    domainId,
+    ageBracket,
+    normsVersion: found.norms.version,
+    status: found.norms.status,
+    established: false,
+    label: 'Fidélité déclarée dans le protocole importé, non vérifiée par NOETIQ.',
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -522,9 +976,11 @@ export function standardizedScore(rawPercent, domainId, ageBracket) {
     mean: norm.mean,
     sd: norm.sd,
     normsVersion: norms.version,
+    normsId: norms.id ?? null,
+    normsStatus: norms.status,
     normsSource: norms.source,
     experimental: false,
-    label: 'Score standard selon les normes importées — pas un QI.',
+    label: 'Score standard selon les normes validées importées — pas un QI.',
   };
 }
 
@@ -578,6 +1034,8 @@ export function confidenceInterval(rawPercent, domainId, ageBracket, level = 0.9
     domainId,
     ageBracket,
     normsVersion: norms.version,
+    normsId: norms.id ?? null,
+    normsStatus: norms.status,
     normsSource: norms.source,
     experimental: false,
     label: 'Intervalle de confiance du score standard — pas un QI.',
@@ -831,11 +1289,12 @@ export function validityNotes() {
       title: 'Normes et étalonnage',
       established: false,
       note: norms
-        ? `Des normes déclarées validées sont importées (${norms.version}, ` +
-          `source : ${norms.source}), mais NOETIQ ne peut vérifier ni leur ` +
-          "provenance, ni leur échantillon, ni leur applicabilité à la " +
-          "personne évaluée. Sans import, aucun percentile ni score " +
-          "standard n'existe."
+        ? `Des normes importées sont présentes (${norms.version}, statut : ` +
+          `${norms.status}, provenance : ${norms.provenance}), mais NOETIQ ` +
+          "ne peut vérifier ni leur provenance, ni leur échantillon, ni " +
+          "leur applicabilité à la personne évaluée. Hors statut « " +
+          `${NORM_STATUS_VALIDATED} », aucun percentile ni score ` +
+          "standard n'est présenté."
         : "Aucune norme validée n'est intégrée ni importée : pas de groupe " +
           "de référence, donc pas de percentile, pas de score standard, " +
           "pas d'âge mental. L'indice expérimental 0-100 ne compare la " +
@@ -884,4 +1343,155 @@ export function validityNotes() {
         "l'entraînement et la familiarité, jamais une hausse de QI.",
     },
   ];
+}
+
+/* ------------------------------------------------------------------ */
+/* Étape 31 : les dix objets formalisés                                */
+/* ------------------------------------------------------------------ */
+
+/** Objet 2 — sous-épreuves : scores bruts par domaine (observés). */
+export function subtestScores(entry) {
+  const raw = rawScores(entry);
+  return {
+    available: raw.domains.some((d) => d.total > 0),
+    domains: raw.domains,
+    byDomain: raw.byDomain,
+    label: 'Sous-épreuves (domaines) en scores bruts observés — pas des sous-tests étalonnés.',
+  };
+}
+
+/**
+ * Objet 3 — composites expérimentaux : indice expérimental stocké
+ * (jamais recalculé) + moyenne simple des pourcentages des domaines
+ * présentés. Étiquetés expérimentaux, sans population de référence.
+ */
+export function experimentalComposites(entry) {
+  const raw = rawScores(entry);
+  const presented = raw.domains.filter((d) => d.total > 0 && d.percent !== null);
+  return {
+    available: raw.experimentalIndex !== null || presented.length > 0,
+    experimentalIndex: raw.experimentalIndex,
+    domainMeanPercent: presented.length
+      ? round1(presented.reduce((sum, d) => sum + d.percent, 0) / presented.length)
+      : null,
+    domainsIncluded: presented.map((d) => d.id),
+    overallPercent: raw.global.percent,
+    experimental: true,
+    label: "Composites expérimentaux (0-100) : ni QI, ni percentile, ni score clinique.",
+  };
+}
+
+/** Objet 9 — validité des exercices : non établie, réussite ≠ validité. */
+export function exerciseValidity() {
+  return {
+    available: false,
+    established: false,
+    status: 'Non établie',
+    notes: validityNotes(),
+    label:
+      "Validité des exercices non établie : aucun exercice n'est " +
+      "« validé » parce qu'il est réussi ou raté localement, et aucun " +
+      "n'est un item officiel WAIS/WISC/Raven (exercices originaux).",
+  };
+}
+
+/** Objet 10 — versions de notation (session, module, normes). */
+export function scoringVersions(entry) {
+  const norms = activeNorms();
+  return {
+    current: SCORING_VERSION,
+    entry: isPlainObject(entry) && typeof entry.scoringVersion === 'string'
+      ? entry.scoringVersion : null,
+    normsVersion: norms ? norms.version : null,
+    normsId: norms ? (norms.id ?? null) : null,
+    normsStatus: norms ? norms.status : null,
+    label: scoringVersionLabel(),
+  };
+}
+
+/**
+ * Profil psychométrique complet d'une entrée : les dix objets de
+ * PSYCHOMETRIC_OBJECTS, chacun { available, … } avec null + raison
+ * quand la condition d'existence n'est pas remplie. Options :
+ * { ageBracket, history } — ageBracket retombe sur entry.ageBracket ;
+ * history (optionnel) nourrit l'estimation locale descriptive de
+ * fidélité, séparée de la fidélité déclarée des normes.
+ */
+export function psychometricProfile(entry, options = {}) {
+  const e = isPlainObject(entry) ? entry : {};
+  const ageBracket = typeof options.ageBracket === 'string'
+    ? options.ageBracket
+    : (typeof e.ageBracket === 'string' ? e.ageBracket : null);
+  const raw = rawScores(e);
+  const perDomain = (fn) => Object.fromEntries(DOMAINS.map((d) => {
+    const percent = raw.byDomain[d.id].percent;
+    const availability = normativeAvailability(percent, d.id, ageBracket);
+    const value = availability.available ? fn(percent, d.id) : null;
+    return [d.id, {
+      value,
+      available: value !== null,
+      code: value !== null ? null
+        : (availability.code || NORM_UNAVAILABLE.RELIABILITY_MISSING),
+      reason: value !== null ? null
+        : (availability.available
+          ? 'Aucune fidélité (reliability) documentée dans la norme du domaine.'
+          : availability.reason),
+    }];
+  }));
+  const standardized = perDomain((pct, id) => standardizedScore(pct, id, ageBracket));
+  const percentiles = perDomain((pct, id) => percentile(pct, id, ageBracket));
+  const intervals = perDomain((pct, id) => confidenceInterval(pct, id, ageBracket));
+  const sems = Object.fromEntries(DOMAINS.map((d) => {
+    const value = standardErrorOfMeasurement(d.id, ageBracket);
+    const availability = normativeAvailability(undefined, d.id, ageBracket);
+    return [d.id, {
+      value, available: value !== null,
+      code: value !== null ? null
+        : (availability.code || NORM_UNAVAILABLE.RELIABILITY_MISSING),
+      reason: value !== null ? null
+        : (availability.available
+          ? 'SEM indisponible : aucune fidélité documentée dans la norme du domaine.'
+          : availability.reason),
+    }];
+  }));
+  const anyAvailable = (map) => Object.values(map).some((v) => v.available);
+  return {
+    ageBracket,
+    objects: PSYCHOMETRIC_OBJECTS,
+    // 1 — scores bruts
+    rawScores: { available: true, ...raw },
+    // 2 — sous-épreuves
+    subtests: subtestScores(e),
+    // 3 — composites expérimentaux
+    experimentalComposites: experimentalComposites(e),
+    // 4 — scores standardisés (null + raison hors normes validées)
+    standardizedScores: {
+      available: anyAvailable(standardized), byDomain: standardized,
+      scale: STANDARD_SCALE_LABEL,
+    },
+    // 5 — percentiles (null + raison sans référence validée)
+    percentiles: { available: anyAvailable(percentiles), byDomain: percentiles },
+    // 6 — intervalles de confiance (null + raison si non justifiés)
+    confidenceIntervals: { available: anyAvailable(intervals), byDomain: intervals },
+    // 7 — erreur-type de mesure
+    sem: { available: anyAvailable(sems), byDomain: sems },
+    // 8 — fidélité : déclarée (normes validées) vs locale descriptive
+    reliability: {
+      available: DOMAINS.some((d) => normReliability(d.id, ageBracket) !== null),
+      declaredByDomain: Object.fromEntries(
+        DOMAINS.map((d) => [d.id, normReliability(d.id, ageBracket)])),
+      localDescriptiveEstimate: Array.isArray(options.history)
+        ? reliabilityEstimate(options.history) : null,
+      established: false,
+      label:
+        "Fidélité non établie par NOETIQ : valeur déclarée du protocole " +
+        "importé le cas échéant, estimation locale seulement descriptive.",
+    },
+    // 9 — validité des exercices
+    exerciseValidity: exerciseValidity(),
+    // 10 — versions de notation
+    scoringVersions: scoringVersions(e),
+    normStatus: describeNormStatus(),
+    disclaimer: PSYCHOMETRICS_DISCLAIMER,
+  };
 }
