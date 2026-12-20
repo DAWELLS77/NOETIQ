@@ -1,0 +1,196 @@
+// Rapports, graphique radar des 6 domaines, tableau de bord et comparaisons (étapes 7-8).
+import { esc, figureSVG } from './ui.js';
+import { DOMAINS } from './scoring.js';
+import { formatDuration } from './timer.js';
+import { familyById } from './config.js';
+
+export function radarSVG(profile, secondProfile = null, size = 320) {
+  const cx = 200;
+  const cy = 190;
+  const R = 120;
+  const point = (i, value) => {
+    const angle = (-90 + i * 60) * (Math.PI / 180);
+    const r = (Math.max(0, Math.min(100, value)) / 100) * R;
+    return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+  };
+  let grid = '';
+  for (const level of [25, 50, 75, 100]) {
+    const pts = DOMAINS.map((_, i) => point(i, level).join(',')).join(' ');
+    grid += `<polygon points="${pts}" fill="none" stroke="#dde4ef" stroke-width="1.5"/>`;
+  }
+  let axes = '';
+  let labels = '';
+  DOMAINS.forEach((d, i) => {
+    const [x, y] = point(i, 100);
+    axes += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#dde4ef" stroke-width="1.5"/>`;
+    const [lx, ly] = point(i, 128);
+    const anchor = Math.abs(lx - cx) < 20 ? 'middle' : lx > cx ? 'start' : 'end';
+    const entry = (profile || []).find((p) => p.id === d.id);
+    const value = entry && entry.total > 0 ? `${entry.percent} %` : 'non testé';
+    const words = d.name.split(' ');
+    const mid = Math.ceil(words.length / 2);
+    labels += `<text x="${lx}" y="${ly - 6}" text-anchor="${anchor}" font-size="13" font-weight="700" fill="#10243e">${esc(words.slice(0, mid).join(' '))}</text>`;
+    labels += `<text x="${lx}" y="${ly + 10}" text-anchor="${anchor}" font-size="12" fill="#5b6b85">${esc(words.slice(mid).join(' '))} · ${esc(value)}</text>`;
+  });
+  const polygon = (prof, fill, stroke) => {
+    const pts = DOMAINS.map((d, i) => {
+      const entry = (prof || []).find((p) => p.id === d.id);
+      const v = entry && entry.total > 0 ? entry.percent : 0;
+      return point(i, v).join(',');
+    }).join(' ');
+    return `<polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  };
+  return `<svg viewBox="0 0 400 380" width="${size}" style="max-width:100%;height:auto" role="img" aria-label="Graphique radar du profil cognitif en 6 domaines">
+    ${grid}${axes}
+    ${secondProfile ? polygon(secondProfile, 'rgba(180,83,9,.18)', '#b45309') : ''}
+    ${polygon(profile, 'rgba(37,99,235,.25)', '#2563eb')}
+    ${labels}
+  </svg>`;
+}
+
+function indicatorRows(indicators, labelFn) {
+  const entries = Object.entries(indicators || {});
+  if (!entries.length) return '<p class="muted">Aucune donnée.</p>';
+  return `<table><thead><tr><th></th><th>Bonnes</th><th>Mauvaises</th><th>Réussite</th><th>Temps moyen</th></tr></thead>
+  <tbody>${entries.map(([key, b]) => `<tr>
+    <td><strong>${esc(labelFn(key))}</strong></td>
+    <td>${b.correct}/${b.total}</td><td>${b.wrong}</td>
+    <td>${b.percent} %</td><td>${b.avgMs !== null && b.avgMs !== undefined ? formatDuration(b.avgMs) : '—'}</td>
+  </tr>`).join('')}</tbody></table>`;
+}
+
+export function reportHTML(entry, { previous = null, showReview = true } = {}) {
+  const date = new Date(entry.date);
+  const strengths = (entry.strengths || []).map((d) => d.name);
+  const toWork = (entry.toWork || []).map((d) => d.name);
+  let comparison = '';
+  if (previous) {
+    const diff = entry.percent - previous.percent;
+    comparison = `<div class="card">
+      <h3>Comparaison avec l’évaluation précédente</h3>
+      <p>Précédente : <strong>${esc(previous.title)}</strong> du ${esc(new Date(previous.date).toLocaleDateString('fr-FR'))}
+      — ${previous.percent} % de réussite. Celle-ci : ${entry.percent} %
+      (${diff >= 0 ? '+' : ''}${diff} points).</p>
+      <p class="muted">Attention : une évolution de score ne signifie pas une évolution certaine de l’intelligence.
+      Les effets d’apprentissage (familiarité avec les exercices), la fatigue et le contexte du jour influencent les résultats.</p>
+    </div>`;
+  }
+  const review = showReview && entry.details ? `
+    <h2>Corrigé détaillé</h2>
+    ${entry.details.map((d, i) => `<div class="review-item ${d.correct ? 'correct' : 'wrong'}">
+      <p><span class="badge ${d.correct ? 'ok' : 'bad'}">${d.correct ? 'Correct' : 'Incorrect'}</span>
+      <span class="badge">${esc(d.level)}</span> <span class="badge">${esc(d.category)}</span>
+      ${typeof d.responseMs === 'number' ? `<span class="muted">· ${formatDuration(d.responseMs)}</span>` : ''}</p>
+      <p><strong>${i + 1}. ${esc(d.prompt)}</strong></p>
+      ${d.figure ? `<div class="stimulus">${figureSVG(d.figure, 200)}</div>` : ''}
+      <p>Ta réponse : <strong>${esc(d.given)}</strong><br>
+      Bonne réponse : <strong>${esc(d.expected)}</strong></p>
+      <p class="muted">${esc(d.explanation)}</p>
+    </div>`).join('')}` : '';
+
+  return `
+  <article class="report">
+    <h1>${esc(entry.title)}</h1>
+    <p class="muted">Évaluation du ${esc(date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}
+    à ${esc(date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}
+    · mode ${entry.mode === 'child' ? 'Enfant' : 'Adulte'}
+    · durée totale ${formatDuration(entry.durationMs)}</p>
+
+    <div class="grid grid-4">
+      <div class="card"><div class="stat-num">${entry.correct}/${entry.total}</div><p class="muted">Bonnes réponses</p></div>
+      <div class="card"><div class="stat-num">${entry.wrong}</div><p class="muted">Mauvaises réponses</p></div>
+      <div class="card"><div class="stat-num">${entry.percent} %</div><p class="muted">Réussite</p></div>
+      <div class="card"><div class="stat-num">${entry.experimentalIndex}</div>
+        <p class="muted">Indice de performance <strong>expérimental</strong> (0-100, pondéré par difficulté).
+        Ce n’est <strong>pas un QI</strong> : aucune norme calibrée n’est utilisée.</p></div>
+    </div>
+
+    <div class="grid grid-2" style="margin-top:16px">
+      <div class="card">
+        <h3>Profil cognitif — 6 domaines</h3>
+        ${radarSVG(entry.profile)}
+        <p class="muted">Pourcentages de réussite par domaine dans cette évaluation.
+        Un domaine « non testé » n’a pas été couvert par ce parcours.</p>
+      </div>
+      <div class="card">
+        <h3>Temps de réponse</h3>
+        <p>Temps moyen par question : <strong>${entry.avgMs !== null && entry.avgMs !== undefined ? formatDuration(entry.avgMs) : '—'}</strong></p>
+        ${entry.speed ? `<p>Précision sur les questions chronométrées : <strong>${entry.speed.accuracy !== null ? Math.round(entry.speed.accuracy * 100) + ' %' : '—'}</strong><br>
+        Temps moyen des bonnes réponses : <strong>${entry.speed.avgCorrectMs !== null && entry.speed.avgCorrectMs !== undefined ? formatDuration(entry.speed.avgCorrectMs) : '—'}</strong></p>
+        <p class="muted">Vitesse et précision sont rapportées séparément : aller vite ne vaut que si les réponses restent justes.</p>` : ''}
+        <h3>Points forts observés</h3>
+        <p>${strengths.length ? strengths.map(esc).join(', ') : 'Aucun domaine au-dessus de 70 % cette fois — c’est un point de départ, pas un verdict.'}</p>
+        <h3>Domaines à travailler</h3>
+        <p>${toWork.length ? toWork.map(esc).join(', ') : 'Aucun domaine faible détecté dans cette évaluation.'}</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>Résultats par domaine</h3>
+      ${indicatorRows(entry.byDomain, (id) => (DOMAINS.find((d) => d.id === id) || {}).name || id)}
+      <h3>Performance par niveau de difficulté</h3>
+      ${indicatorRows(entry.byLevel, (id) => id)}
+      <h3>Résultats par module</h3>
+      ${indicatorRows(entry.byFamily, (id) => (familyById(id) || {}).name || id)}
+    </div>
+
+    ${comparison}
+    <div class="notice" style="margin-top:16px">
+      <strong>Lecture honnête de ce rapport :</strong> évaluation expérimentale d’entraînement.
+      Elle ne remplace pas un examen psychologique professionnel et ne produit pas de QI clinique.
+      L’architecture prévoit l’intégration future de normes validées, de scores standardisés et
+      d’intervalles de confiance ; en attendant, seuls des indicateurs de performance sont affichés.
+    </div>
+    ${review}
+  </article>`;
+}
+
+export function compareHTML(a, b) {
+  const rows = DOMAINS.map((d) => {
+    const pa = (a.profile || []).find((p) => p.id === d.id);
+    const pb = (b.profile || []).find((p) => p.id === d.id);
+    const va = pa && pa.total > 0 ? pa.percent : null;
+    const vb = pb && pb.total > 0 ? pb.percent : null;
+    const diff = va !== null && vb !== null ? vb - va : null;
+    return `<tr><td><strong>${esc(d.name)}</strong></td>
+      <td>${va === null ? 'non testé' : va + ' %'}</td>
+      <td>${vb === null ? 'non testé' : vb + ' %'}</td>
+      <td>${diff === null ? '—' : (diff >= 0 ? '+' : '') + diff + ' pts'}</td></tr>`;
+  }).join('');
+  return `<h1>Comparer deux évaluations</h1>
+  <div class="grid grid-2">
+    <div class="card"><h3><span style="color:#2563eb">●</span> ${esc(a.title)}</h3>
+      <p class="muted">${esc(new Date(a.date).toLocaleDateString('fr-FR'))} · ${a.percent} % · indice expérimental ${a.experimentalIndex}</p></div>
+    <div class="card"><h3><span style="color:#b45309">●</span> ${esc(b.title)}</h3>
+      <p class="muted">${esc(new Date(b.date).toLocaleDateString('fr-FR'))} · ${b.percent} % · indice expérimental ${b.experimentalIndex}</p></div>
+  </div>
+  <div class="card" style="margin-top:16px;text-align:center">
+    ${radarSVG(a.profile, b.profile, 380)}
+    <p class="muted">Bleu : première évaluation · Orange : seconde évaluation.</p>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <table><thead><tr><th>Domaine</th><th>Première</th><th>Seconde</th><th>Écart</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+    <p class="muted">Une évolution de score ne prouve pas une évolution de l’intelligence :
+    effets d’apprentissage, familiarité avec les exercices, fatigue et contexte jouent un rôle important.</p>
+  </div>`;
+}
+
+export function dashboardStats(history) {
+  if (!history.length) return null;
+  const totalTests = history.length;
+  const avgPercent = Math.round(history.reduce((s, e) => s + e.percent, 0) / totalTests);
+  const best = history.reduce((m, e) => Math.max(m, e.percent), 0);
+  const last = history[0];
+  // Progression par famille : dernière réussite connue par module.
+  const familyProgress = {};
+  for (const entry of [...history].reverse()) {
+    for (const [fam, ind] of Object.entries(entry.byFamily || {})) {
+      familyProgress[fam] = ind.percent;
+    }
+  }
+  // Domaine le plus faible du dernier profil complet, pour suggérer la suite.
+  const tested = (last.profile || []).filter((d) => d.total > 0);
+  const weakest = tested.length ? [...tested].sort((x, y) => x.percent - y.percent)[0] : null;
+  return { totalTests, avgPercent, best, last, familyProgress, weakest };
+}

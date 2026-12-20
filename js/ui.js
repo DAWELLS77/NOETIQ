@@ -1,0 +1,189 @@
+// Utilitaires d'interface : échappement, icônes SVG, rendu de figures SVG depuis JSON.
+
+export function esc(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const ICON_PATHS = {
+  home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/>',
+  tests: '<rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="m8 9 1.6 1.6L13 7.2"/><path d="M15.5 9H17"/><path d="m8 15 1.6 1.6L13 13.2"/><path d="M15.5 15H17"/>',
+  chart: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M21 20H3"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.6 4.2-5 7.5-5s6.1 1.4 7.5 5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M16.5 13.8a1.9 1.9 0 1 1 1.2 2.6c-.6.3-1.2.7-1.2 1.6"/><circle cx="16.5" cy="20" r=".6" fill="currentColor"/>',
+  sigma: '<path d="M18 5H8l6.5 7L8 19h10"/>',
+  book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.7A1.7 1.7 0 0 0 5 19.7Z"/><path d="M5 18.5V4.5"/><path d="M9 7.5h6"/>',
+  brain: '<path d="M9.5 4.5A3.5 3.5 0 0 0 6 8c-1.7.6-2.5 2-2.5 3.5 0 1.2.6 2.2 1.5 2.9V17a3 3 0 0 0 3 3c.8 0 1.5-.3 2-.8V5.3c-.2-.5-.3-.8-.5-.8Z"/><path d="M14.5 4.5A3.5 3.5 0 0 1 18 8c1.7.6 2.5 2 2.5 3.5 0 1.2-.6 2.2-1.5 2.9V17a3 3 0 0 1-3 3c-.8 0-1.5-.3-2-.8V5.3c.2-.5.3-.8.5-.8Z"/>',
+  bolt: '<path d="M13 2.5 4.5 13.5H11L9.5 21.5 18.5 10H12Z"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2"/>',
+  puzzle: '<path d="M9 4h4a2.5 2.5 0 1 1 5 0h2v5h-2a2.5 2.5 0 1 0 0 5h2v6H9v-2a2.5 2.5 0 1 0-5 0H4V9h5Z" transform="scale(.92) translate(1 1)"/>',
+  play: '<path d="M7 4.5v15l13-7.5Z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+};
+
+export function icon(name, size = 24) {
+  const paths = ICON_PATHS[name] || ICON_PATHS.info;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+}
+
+let toastTimer = null;
+export function toast(message) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+/* ---------- Figures SVG depuis JSON ----------
+   Spécification d'une figure :
+   { kind:'shape', shape:'circle|square|triangle|diamond|pentagon|hexagon|star|cross|arrow|heart',
+     fill:'solid|outline|half|dots', rotation:degrés, count:n, size:0..1, color:'#...' }
+   { kind:'row', items:[figure, ...] }
+   { kind:'matrix', cells:[figure|null x9] }  (null = case « ? »)
+   { kind:'grid', rows, cols, marks:{index: figure} }
+*/
+
+function polygonPoints(cx, cy, r, sides, rotationDeg = -90) {
+  const pts = [];
+  for (let i = 0; i < sides; i++) {
+    const a = ((rotationDeg + (360 / sides) * i) * Math.PI) / 180;
+    pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+  }
+  return pts.join(' ');
+}
+
+function starPoints(cx, cy, r, points = 5) {
+  const pts = [];
+  for (let i = 0; i < points * 2; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.45;
+    const a = ((-90 + (180 / points) * i) * Math.PI) / 180;
+    pts.push(`${(cx + rad * Math.cos(a)).toFixed(1)},${(cy + rad * Math.sin(a)).toFixed(1)}`);
+  }
+  return pts.join(' ');
+}
+
+function shapeElement(fig, cx, cy, r) {
+  const color = fig.color || '#1b3a63';
+  const fillMode = fig.fill || 'solid';
+  const fill = fillMode === 'solid' ? color : fillMode === 'half' ? color : 'none';
+  const fillOpacity = fillMode === 'half' ? ' fill-opacity="0.35"' : '';
+  const stroke = `stroke="${color}" stroke-width="3"`;
+  const rot = fig.rotation ? ` transform="rotate(${fig.rotation} ${cx} ${cy})"` : '';
+  let el = '';
+  switch (fig.shape) {
+    case 'circle':
+      el = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"${fillOpacity} ${stroke}/>`;
+      break;
+    case 'square':
+      el = `<rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" rx="4" fill="${fill}"${fillOpacity} ${stroke}/>`;
+      break;
+    case 'triangle':
+      el = `<polygon points="${polygonPoints(cx, cy, r * 1.15, 3)}" fill="${fill}"${fillOpacity} ${stroke} stroke-linejoin="round"/>`;
+      break;
+    case 'diamond':
+      el = `<polygon points="${cx},${cy - r * 1.2} ${cx + r * 0.85},${cy} ${cx},${cy + r * 1.2} ${cx - r * 0.85},${cy}" fill="${fill}"${fillOpacity} ${stroke} stroke-linejoin="round"/>`;
+      break;
+    case 'pentagon':
+      el = `<polygon points="${polygonPoints(cx, cy, r * 1.1, 5)}" fill="${fill}"${fillOpacity} ${stroke} stroke-linejoin="round"/>`;
+      break;
+    case 'hexagon':
+      el = `<polygon points="${polygonPoints(cx, cy, r * 1.1, 6, 0)}" fill="${fill}"${fillOpacity} ${stroke} stroke-linejoin="round"/>`;
+      break;
+    case 'star':
+      el = `<polygon points="${starPoints(cx, cy, r * 1.15, fig.points || 5)}" fill="${fill}"${fillOpacity} ${stroke} stroke-linejoin="round"/>`;
+      break;
+    case 'cross': {
+      const t = r * 0.38;
+      el = `<path d="M ${cx - t} ${cy - r} h ${2 * t} v ${r - t} h ${r - t} v ${2 * t} h ${-(r - t)} v ${r - t} h ${-2 * t} v ${-(r - t)} h ${-(r - t)} v ${-2 * t} h ${r - t} Z" fill="${fill}"${fillOpacity} ${stroke} stroke-linejoin="round"/>`;
+      break;
+    }
+    case 'arrow':
+      el = `<path d="M ${cx - r} ${cy - r * 0.35} h ${r * 1.1} v ${-r * 0.55} L ${cx + r * 1.15} ${cy} L ${cx + r * 0.1} ${cy + r * 0.9} v ${-r * 0.55} h ${-r * 1.1} Z" fill="${fill}"${fillOpacity} ${stroke} stroke-linejoin="round"/>`;
+      break;
+    case 'heart':
+      el = `<path d="M ${cx} ${cy + r} C ${cx - r * 1.5} ${cy} ${cx - r * 0.9} ${cy - r * 1.1} ${cx} ${cy - r * 0.35} C ${cx + r * 0.9} ${cy - r * 1.1} ${cx + r * 1.5} ${cy} ${cx} ${cy + r} Z" fill="${fill}"${fillOpacity} ${stroke} stroke-linejoin="round"/>`;
+      break;
+    case 'bar':
+      el = `<rect x="${cx - r * 0.28}" y="${cy - r}" width="${r * 0.56}" height="${2 * r}" rx="4" fill="${fill}"${fillOpacity} ${stroke}/>`;
+      break;
+    default:
+      el = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" ${stroke}/>`;
+  }
+  if (fillMode === 'dots') {
+    el += `<circle cx="${cx}" cy="${cy}" r="${r * 0.22}" fill="${color}"/>`;
+  }
+  return rot ? `<g${rot}>${el}</g>` : el;
+}
+
+function shapeGroup(fig, cx, cy, box) {
+  const count = Math.max(1, fig.count || 1);
+  const baseR = box * 0.34 * (fig.size || 1);
+  if (count === 1) return shapeElement(fig, cx, cy, baseR);
+  const cols = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / cols);
+  const cellW = box / cols;
+  const cellH = box / rows;
+  const r = Math.min(cellW, cellH) * 0.34 * (fig.size || 1);
+  let out = '';
+  for (let i = 0; i < count; i++) {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = cx - box / 2 + cellW * (col + 0.5);
+    const y = cy - box / 2 + cellH * (row + 0.5);
+    out += shapeElement(fig, x, y, r);
+  }
+  return out;
+}
+
+export function figureSVG(fig, size = 160) {
+  if (!fig) return '';
+  const vb = 200;
+  let inner = '';
+  if (fig.kind === 'row') {
+    const items = fig.items || [];
+    const cell = vb / Math.max(1, items.length);
+    inner = items.map((item, i) => shapeGroup(item, cell * (i + 0.5), vb / 2, cell * 0.92)).join('');
+    return `<svg width="${size}" height="${Math.round(size / Math.max(1, items.length))}" viewBox="0 0 ${vb} ${vb / Math.max(1, items.length)}" role="img" aria-label="Figure">${inner}</svg>`;
+  }
+  if (fig.kind === 'matrix') {
+    const cells = fig.cells || [];
+    const cell = vb / 3;
+    inner = cells.map((c, i) => {
+      const x = cell * (i % 3);
+      const y = cell * Math.floor(i / 3);
+      const frame = `<rect x="${x + 3}" y="${y + 3}" width="${cell - 6}" height="${cell - 6}" rx="8" fill="#fbfcfe" stroke="#dde4ef" stroke-width="2"/>`;
+      if (!c) {
+        return `${frame}<text x="${x + cell / 2}" y="${y + cell / 2 + 14}" text-anchor="middle" font-size="40" font-weight="800" fill="#2563eb">?</text>`;
+      }
+      return frame + shapeGroup(c, x + cell / 2, y + cell / 2, cell * 0.8);
+    }).join('');
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" role="img" aria-label="Matrice de figures">${inner}</svg>`;
+  }
+  if (fig.kind === 'grid') {
+    const rows = fig.rows || 3;
+    const cols = fig.cols || 3;
+    const cellW = vb / cols;
+    const cellH = vb / rows;
+    let out = '';
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const idx = r * cols + c;
+        out += `<rect x="${c * cellW + 3}" y="${r * cellH + 3}" width="${cellW - 6}" height="${cellH - 6}" rx="8" fill="#fbfcfe" stroke="#dde4ef" stroke-width="2"/>`;
+        const mark = (fig.marks || {})[idx];
+        if (mark) out += shapeGroup(mark, c * cellW + cellW / 2, r * cellH + cellH / 2, Math.min(cellW, cellH) * 0.8);
+      }
+    }
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" role="img" aria-label="Grille">${out}</svg>`;
+  }
+  // kind 'shape' (défaut)
+  inner = shapeGroup(fig, vb / 2, vb / 2, vb * 0.86);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" role="img" aria-label="Figure">${inner}</svg>`;
+}

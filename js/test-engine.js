@@ -1,0 +1,419 @@
+// Moteur de test : une question à la fois, timers, sauvegarde de session,
+// reprise, confirmation de fin. Gère tous les types de questions.
+import { esc, figureSVG, toast } from './ui.js';
+import { Countdown, formatClock } from './timer.js';
+import { summarize, describeAnswer, describeCorrect, domainOf } from './scoring.js';
+import { saveSession, clearSession, addHistoryEntry, loadProfile } from './storage.js';
+
+export class TestEngine {
+  constructor({ container, testId, title, kind, mode, questions, timeLimitMin, allowBack, session = null, onFinish, onExit }) {
+    this.container = container;
+    this.testId = testId;
+    this.title = title;
+    this.kind = kind;
+    this.mode = mode;
+    this.allowBack = allowBack;
+    this.onFinish = onFinish;
+    this.onExit = onExit;
+    this.profile = loadProfile();
+
+    if (session) {
+      this.questions = session.questions;
+      this.answers = session.answers;
+      this.responseMs = session.responseMs;
+      this.index = Math.min(session.index || 0, this.questions.length - 1);
+      this.remainingSec = session.remainingSec;
+      this.startedAt = session.startedAt || Date.now();
+    } else {
+      this.questions = questions;
+      this.answers = Array(questions.length).fill(null);
+      this.responseMs = Array(questions.length).fill(null);
+      this.index = 0;
+      this.remainingSec = Math.round(timeLimitMin * 60);
+      this.startedAt = Date.now();
+    }
+    this.locked = new Set();
+    this.phase = 'answer'; // 'show' pour la mémorisation
+    this.questionShownAt = null;
+    this.showTimeout = null;
+    this.perQuestionTimer = null;
+    this.finished = false;
+
+    this.timer = new Countdown(
+      this.remainingSec,
+      (sec) => {
+        this.remainingSec = sec;
+        const el = this.container.querySelector('#total-timer');
+        if (el) {
+          el.textContent = `⏱ ${formatClock(sec)}`;
+          el.classList.toggle('low', sec <= 60);
+        }
+      },
+      () => {
+        toast('Temps écoulé : fin du test.');
+        this.finish(true);
+      },
+    );
+  }
+
+  start() {
+    this.timer.start();
+    this.render();
+    this.persist();
+  }
+
+  destroy() {
+    this.timer.stop();
+    if (this.perQuestionTimer) this.perQuestionTimer.stop();
+    if (this.showTimeout) clearTimeout(this.showTimeout);
+  }
+
+  persist() {
+    if (this.finished) return;
+    saveSession({
+      testId: this.testId, title: this.title, kind: this.kind, mode: this.mode,
+      questions: this.questions, answers: this.answers, responseMs: this.responseMs,
+      index: this.index, remainingSec: this.remainingSec,
+      allowBack: this.allowBack, startedAt: this.startedAt, savedAt: Date.now(),
+    });
+  }
+
+  current() {
+    return this.questions[this.index];
+  }
+
+  recordResponseTime() {
+    if (this.questionShownAt !== null && this.responseMs[this.index] === null) {
+      this.responseMs[this.index] = Math.round(performance.now() - this.questionShownAt);
+    }
+  }
+
+  goTo(i) {
+    if (i < 0 || i >= this.questions.length) return;
+    if (!this.allowBack && i < this.index) return;
+    this.recordResponseTime();
+    this.index = i;
+    this.phase = this.needsShowPhase(this.current()) && this.answers[i] === null ? 'show' : 'answer';
+    this.render();
+    this.persist();
+  }
+
+  needsShowPhase(q) {
+    return q.family === 'memory' && (q.stimulusText || q.stimulusGrid);
+  }
+
+  setAnswer(value) {
+    if (this.locked.has(this.index)) return;
+    this.answers[this.index] = value;
+    this.recordResponseTime();
+    this.persist();
+  }
+
+  render() {
+    const q = this.current();
+    const total = this.questions.length;
+    const answered = this.answers.filter((a) => a !== null && a !== '' &&
+      !(Array.isArray(a) && a.length === 0)).length;
+    if (this.phase === 'answer') this.questionShownAt = performance.now();
+    if (this.perQuestionTimer) { this.perQuestionTimer.stop(); this.perQuestionTimer = null; }
+    if (this.showTimeout) { clearTimeout(this.showTimeout); this.showTimeout = null; }
+
+    const dots = this.allowBack ? `<div class="dots" role="navigation" aria-label="Questions">
+      ${this.questions.map((_, i) => `<button type="button" class="dot ${this.answers[i] !== null && this.answers[i] !== '' ? 'answered' : ''} ${i === this.index ? 'current' : ''}" data-goto="${i}" aria-label="Question ${i + 1}">${i + 1}</button>`).join('')}
+    </div>` : '';
+
+    this.container.innerHTML = `
+    <div class="test-head">
+      <div>
+        <h1 style="font-size:1.4em;margin:0">${esc(this.title)}</h1>
+        <p class="muted" style="margin:4px 0 0">Question ${this.index + 1} sur ${total} · ${answered} répondue(s)
+        · <span class="badge">${esc(q.level)}</span> <span class="badge">${esc(q.category)}</span></p>
+      </div>
+      ${this.profile.showTimer ? `<div class="timer" id="total-timer" aria-label="Temps restant">⏱ ${formatClock(this.remainingSec)}</div>` : '<div id="total-timer" hidden></div>'}
+    </div>
+    <div class="progress" style="margin:14px 0" role="progressbar" aria-valuenow="${this.index + 1}" aria-valuemin="1" aria-valuemax="${total}">
+      <div style="width:${((this.index + 1) / total) * 100}%"></div>
+    </div>
+    ${dots}
+    <section class="card" aria-live="polite">
+      ${this.mode === 'child' ? '<p class="badge ok">À toi de jouer, tu vas y arriver !</p>' : ''}
+      <p class="question-prompt">${esc(q.prompt)}</p>
+      <div id="question-body">${this.renderBody(q)}</div>
+      ${this.locked.has(this.index) ? '<p class="notice">Temps écoulé pour cette question : elle est verrouillée.</p>' : ''}
+    </section>
+    <div class="test-nav">
+      <button type="button" class="btn secondary" id="btn-quit">Quitter (reprendre plus tard)</button>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        ${this.allowBack ? `<button type="button" class="btn secondary" id="btn-prev" ${this.index === 0 ? 'disabled' : ''}>← Précédent</button>` : ''}
+        ${this.index < total - 1
+          ? '<button type="button" class="btn" id="btn-next">Suivant →</button>'
+          : '<button type="button" class="btn" id="btn-finish">Terminer le test</button>'}
+      </div>
+    </div>`;
+
+    this.bindEvents(q);
+    this.startQuestionTimers(q);
+  }
+
+  renderBody(q) {
+    if (this.phase === 'show' && this.needsShowPhase(q)) {
+      let stimulus = '';
+      if (q.stimulusGrid) {
+        const { grid, lit } = q.stimulusGrid;
+        stimulus = `<div class="pos-grid" style="grid-template-columns:repeat(${grid},56px)">
+          ${Array.from({ length: grid * grid }, (_, i) =>
+            `<div class="pos-cell ${lit.includes(i) ? 'lit' : ''}" aria-hidden="true"></div>`).join('')}
+        </div>`;
+      } else {
+        stimulus = `<div class="stimulus"><div class="big">${esc(q.stimulusText)}</div></div>`;
+      }
+      return `${stimulus}
+        <p class="muted" style="text-align:center">Mémorise bien… l’affichage disparaîtra automatiquement.</p>
+        <div style="text-align:center"><button type="button" class="btn" id="btn-ready">Je suis prêt(e)</button></div>`;
+    }
+
+    let stimulus = '';
+    if (q.figure) stimulus += `<div class="stimulus">${figureSVG(q.figure, 240)}</div>`;
+    if (q.stimulus) stimulus += this.renderStimulus(q.stimulus);
+    if (q.quote) stimulus += `<div class="quote-box">${esc(q.quote)}</div>`;
+
+    const answer = this.answers[this.index];
+    const locked = this.locked.has(this.index);
+
+    if (q.type === 'numeric' || q.type === 'text' || q.type === 'sequence') {
+      const inputType = q.type === 'numeric' ? 'text' : 'text';
+      const mode = q.type === 'numeric' ? 'inputmode="decimal"' : '';
+      return `${stimulus}
+        <label class="field"><span>Ta réponse${q.unit ? ` (en ${esc(q.unit)})` : ''}</span>
+        <input type="${inputType}" ${mode} id="answer-input" value="${esc(answer ?? '')}"
+          placeholder="${q.type === 'numeric' ? 'Ex. : 42 ou 3,5' : 'Écris ta réponse'}" ${locked ? 'disabled' : ''} autocomplete="off">
+        </label>`;
+    }
+
+    if (q.type === 'positions') {
+      const { grid } = q.stimulusGrid;
+      const selected = Array.isArray(answer) ? answer : [];
+      return `${stimulus}
+        <p class="muted" style="text-align:center">Clique sur les cases que tu as vues allumées (${selected.length} sélectionnée(s)).</p>
+        <div class="pos-grid" style="grid-template-columns:repeat(${grid},56px)">
+          ${Array.from({ length: grid * grid }, (_, i) =>
+            `<button type="button" class="pos-cell ${selected.includes(i) ? 'selected' : ''}" data-pos="${i}" aria-label="Case ${i + 1}" aria-pressed="${selected.includes(i)}" ${locked ? 'disabled' : ''}></button>`).join('')}
+        </div>`;
+    }
+
+    // Choix : mcq, figure, multi, speed-choice
+    const choices = q.choices || [];
+    const hasFigures = choices.some((c) => c.figure);
+    const cols = hasFigures ? (choices.length > 4 ? 'cols-3' : 'cols-2') : '';
+    return `${stimulus}
+      ${q.type === 'multi' ? '<p class="muted">Plusieurs réponses possibles : sélectionne toutes les bonnes.</p>' : ''}
+      <div class="choices ${cols}" role="${q.type === 'multi' ? 'group' : 'radiogroup'}">
+      ${choices.map((c, i) => {
+        const selected = q.type === 'multi'
+          ? Array.isArray(answer) && answer.includes(i)
+          : Number(answer) === i && answer !== null;
+        return `<button type="button" class="choice ${selected ? 'selected' : ''}" data-choice="${i}"
+          role="${q.type === 'multi' ? 'checkbox' : 'radio'}" aria-checked="${selected}" ${locked ? 'disabled' : ''}>
+          <span class="letter">${String.fromCharCode(65 + i)}</span>
+          ${c.figure ? `<figure>${figureSVG(c.figure, 110)}</figure>` : `<span>${esc(c.label ?? '')}</span>`}
+        </button>`;
+      }).join('')}
+      </div>`;
+  }
+
+  renderStimulus(stim) {
+    if (stim.kind === 'target-row') {
+      return `<div class="stimulus">
+        <div><p class="muted" style="margin:0">Symbole cible</p>${figureSVG(stim.target, 90)}</div>
+        <div style="margin-top:10px">${figureSVG({ kind: 'row', items: stim.row }, Math.min(560, stim.row.length * 64))}</div>
+      </div>`;
+    }
+    if (stim.kind === 'pair') {
+      return `<div class="stimulus"><div style="display:flex;gap:28px;align-items:center;justify-content:center;flex-wrap:wrap">
+        ${figureSVG(stim.a, 150)}<span style="font-size:1.6em;color:var(--muted)">?</span>${figureSVG(stim.b, 150)}
+      </div></div>`;
+    }
+    if (stim.kind === 'code') {
+      return `<div class="stimulus">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+          ${stim.pairs.map((p) => `<div style="text-align:center;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#fff">
+            ${figureSVG(p.figure, 52)}<div style="font-weight:800;font-size:1.2em">${p.digit}</div></div>`).join('')}
+        </div>
+        <p class="muted" style="margin:12px 0 0">Symbole demandé :</p>
+        ${figureSVG(stim.target, 90)}
+      </div>`;
+    }
+    if (stim.kind === 'count-grid') {
+      const cells = stim.cells.map((figure) =>
+        `<div style="border:1px solid var(--line);border-radius:8px;background:#fff;display:grid;place-items:center;padding:4px">${figureSVG(figure, 44)}</div>`).join('');
+      return `<div class="stimulus">
+        <div><p class="muted" style="margin:0">Symbole à compter</p>${figureSVG(stim.target, 80)}</div>
+        <div style="display:grid;grid-template-columns:repeat(${stim.cols},54px);gap:6px;justify-content:center;margin-top:12px">${cells}</div>
+      </div>`;
+    }
+    if (stim.kind === 'model') {
+      return `<div class="stimulus"><div><p class="muted" style="margin:0">Modèle</p>${figureSVG(stim.model, 120)}</div></div>`;
+    }
+    return '';
+  }
+
+  startQuestionTimers(q) {
+    if (this.phase === 'show' && this.needsShowPhase(q)) {
+      this.showTimeout = setTimeout(() => {
+        this.phase = 'answer';
+        this.render();
+      }, q.showMs || 5000);
+      return;
+    }
+    if (q.timeLimitSec && !this.locked.has(this.index)) {
+      const el = document.createElement('p');
+      el.className = 'muted';
+      el.id = 'question-timer';
+      const body = this.container.querySelector('#question-body');
+      if (body) body.prepend(el);
+      this.perQuestionTimer = new Countdown(
+        q.timeLimitSec,
+        (sec) => { el.textContent = `Temps pour cette question : ${formatClock(sec)}`; },
+        () => {
+          this.locked.add(this.index);
+          toast('Temps écoulé pour cette question.');
+          this.render();
+        },
+      );
+      this.perQuestionTimer.start();
+    }
+  }
+
+  bindEvents(q) {
+    const $ = (sel) => this.container.querySelector(sel);
+    const $$ = (sel) => [...this.container.querySelectorAll(sel)];
+
+    $$('[data-goto]').forEach((btn) => btn.addEventListener('click', () => this.goTo(Number(btn.dataset.goto))));
+    const prev = $('#btn-prev');
+    if (prev) prev.addEventListener('click', () => this.goTo(this.index - 1));
+    const next = $('#btn-next');
+    if (next) next.addEventListener('click', () => this.goTo(this.index + 1));
+    const finish = $('#btn-finish');
+    if (finish) finish.addEventListener('click', () => this.confirmFinish());
+    const quit = $('#btn-quit');
+    if (quit) quit.addEventListener('click', () => {
+      this.recordResponseTime();
+      this.persist();
+      this.destroy();
+      toast('Session sauvegardée : tu pourras la reprendre depuis la page Tests.');
+      if (this.onExit) this.onExit();
+    });
+    const ready = $('#btn-ready');
+    if (ready) ready.addEventListener('click', () => {
+      this.phase = 'answer';
+      this.render();
+    });
+
+    const input = $('#answer-input');
+    if (input) {
+      input.addEventListener('input', () => this.setAnswer(input.value.trim() === '' ? null : input.value));
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (this.index < this.questions.length - 1) this.goTo(this.index + 1);
+          else this.confirmFinish();
+        }
+      });
+      if (q.family === 'memory') input.focus();
+    }
+
+    $$('[data-pos]').forEach((btn) => btn.addEventListener('click', () => {
+      const pos = Number(btn.dataset.pos);
+      const current = Array.isArray(this.answers[this.index]) ? [...this.answers[this.index]] : [];
+      const at = current.indexOf(pos);
+      if (at >= 0) current.splice(at, 1);
+      else current.push(pos);
+      this.setAnswer(current.length ? current : null);
+      this.render();
+    }));
+
+    $$('[data-choice]').forEach((btn) => btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.choice);
+      if (q.type === 'multi') {
+        const current = Array.isArray(this.answers[this.index]) ? [...this.answers[this.index]] : [];
+        const at = current.indexOf(i);
+        if (at >= 0) current.splice(at, 1);
+        else current.push(i);
+        this.setAnswer(current.length ? current : null);
+        this.render();
+        return;
+      }
+      this.setAnswer(i);
+      if (q.family === 'speed') {
+        // Passage rapide : on avance automatiquement.
+        setTimeout(() => {
+          if (this.finished) return;
+          if (this.index < this.questions.length - 1) this.goTo(this.index + 1);
+          else this.finish(false);
+        }, 220);
+        this.render();
+      } else {
+        this.render();
+      }
+    }));
+  }
+
+  confirmFinish() {
+    const unanswered = this.answers.filter((a) => a === null || a === '' ||
+      (Array.isArray(a) && a.length === 0)).length;
+    if (unanswered > 0) {
+      const ok = window.confirm(
+        `Il reste ${unanswered} question(s) sans réponse. Terminer quand même ?`);
+      if (!ok) return;
+    }
+    this.finish(false);
+  }
+
+  finish(timeExpired) {
+    if (this.finished) return;
+    this.finished = true;
+    this.recordResponseTime();
+    this.destroy();
+    clearSession();
+    const summary = summarize(this.questions, this.answers, this.responseMs);
+    const entry = {
+      id: `eval-${Date.now()}`,
+      date: new Date().toISOString(),
+      testId: this.testId,
+      title: this.title,
+      kind: this.kind,
+      mode: this.mode,
+      timeExpired: Boolean(timeExpired),
+      durationMs: Date.now() - this.startedAt,
+      total: summary.total,
+      correct: summary.correct,
+      wrong: summary.wrong,
+      percent: summary.percent,
+      experimentalIndex: summary.experimentalIndex,
+      byDomain: summary.byDomain,
+      byLevel: summary.byLevel,
+      byFamily: summary.byFamily,
+      profile: summary.profile,
+      strengths: summary.strengths,
+      toWork: summary.toWork,
+      speed: summary.speed,
+      avgMs: summary.avgMs,
+      totalMs: summary.totalMs,
+      details: summary.details.map((d) => ({
+        prompt: d.question.prompt,
+        family: d.question.family,
+        domain: domainOf(d.question),
+        level: d.question.level,
+        category: d.question.category,
+        correct: d.correct,
+        given: describeAnswer(d.question, d.answer),
+        expected: describeCorrect(d.question),
+        explanation: d.question.explanation,
+        responseMs: d.responseMs,
+        figure: d.question.figure || null,
+      })),
+    };
+    addHistoryEntry(entry);
+    if (this.onFinish) this.onFinish(entry);
+  }
+}
