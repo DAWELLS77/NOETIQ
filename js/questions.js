@@ -10,13 +10,14 @@ import { loadCustomQuestions, customToDefinition } from './custom-questions.js';
 import { memoryAdvancedBank, buildDeferredPlan, instantiateMemoryAdvanced } from './data/memory-advanced.js';
 import { attentionBank, instantiateAttention } from './data/attention.js';
 import { spatialExpertBank, instantiateSpatialExpert } from './data/spatial-expert.js';
+import { speedExtendedBank, instantiateSpeedExtended } from './data/speed-extended.js';
 
 // Version de la banque d'items. Incrémentée lors de l'adaptation
 // culturelle haïtienne du 2026-12-20 (gourdes, prénoms, contextes ;
 // ids stables, montants/réponses des items d'argent ajustés — voir
 // AUDIT.md §7). Enregistrée dans chaque entrée d'historique pour la
 // comparabilité ; les anciennes entrées sans ce champ restent valides.
-export const ITEM_BANK_VERSION = '2026-12-20-ht-spatial'; // étape 36 : raisonnement abstrait/spatial expert
+export const ITEM_BANK_VERSION = '2026-12-20-ht-spatial-vitesse'; // renfort Vitesse : +32 définitions spd-21..52 (domaine speed)
 
 export function validateBank(familyId, bank) {
   const errors = [];
@@ -63,7 +64,9 @@ export function loadBanks() {
       // Étape 34 : mémoire avancée hors groupes différés (jamais servis seuls).
       ...(fam.id === 'memory' ? memoryAdvancedBank.filter((q) => !q.deferredGroup) : []),
       // Étape 35 : attention/flexibilité (famille vitesse, domaines speed/logic).
-      ...(fam.id === 'speed' ? attentionBank : [])];
+      ...(fam.id === 'speed' ? attentionBank : []),
+      // Renfort Vitesse : 32 définitions générées (spd-21..52, domaine speed).
+      ...(fam.id === 'speed' ? speedExtendedBank : [])];
     const errors = validateBank(fam.id, bank);
     if (errors.length) {
       // Une banque invalide est ignorée plutôt que de bloquer l'app.
@@ -343,6 +346,8 @@ export function instantiate(question) {
     instance = instantiateSpatialExpert(question);
   } else if (question.generator === 'attention') {
     instance = instantiateAttention(question);
+  } else if (question.generator === 'speed-extended') {
+    instance = instantiateSpeedExtended(question);
   } else if (question.generator === 'matrix' || question.type === 'matrix-gen') {
     instance = instantiateMatrix(question);
   } else if (question.generator === 'extended' || question.type === 'extended') {

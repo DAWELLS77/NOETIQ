@@ -21,6 +21,7 @@ import {
 } from './psychometrics.js';
 import { nonverbalReportHTML } from './nonverbal.js';
 import { ERGONOMY_CHANGES } from './ergonomics.js';
+import { sessionProgressLabel } from './passation.js';
 
 function modeSelector(profile) {
   return `<div class="card" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between">
@@ -65,7 +66,9 @@ function difficultySelector(profile) {
         <span>${esc(d.description)}</span>
       </button>`).join('')}
     </div>
-    <p class="muted" style="margin-bottom:0">Les scores en mode adaptatif ou expert restent des
+    <p class="muted" style="margin-bottom:0">Choix conservé sur cet appareil pour le
+    prochain nouveau test (une session sauvegardée garde le mode avec lequel elle a
+    commencé). Les scores en mode adaptatif ou expert restent des
     indicateurs d’entraînement expérimentaux : ils ne sont pas assimilables à un QI standardisé.</p>
   </div>`;
 }
@@ -227,8 +230,11 @@ export function viewTests(container, { navigate, startTest }) {
     : `Choisis un parcours complet ou un test par famille. Mode actuel : <strong>${profile.mode === 'child' ? 'Enfant' : 'Adulte'}</strong> (modifiable sur l’accueil ou dans le profil).`}</p>
   ${session ? `<div class="card" style="border-color:var(--blue)">
     <h3>Session en cours : ${esc(session.title)}</h3>
-    <p class="muted">Question ${(session.index || 0) + 1} sur ${session.questions.length} ·
-    sauvegardée le ${esc(new Date(session.savedAt).toLocaleString('fr-FR'))}.</p>
+    <p class="muted">${esc(sessionProgressLabel(session))} ·
+    mode de difficulté de la session : <strong>${esc(difficultyModeConfig(session.difficultyMode || 'standard').name)}</strong> ·
+    sauvegardée le ${esc(new Date(session.savedAt).toLocaleString('fr-FR'))}.
+    Reprendre conserve ce mode ; le sélecteur ci-dessous ne concerne
+    que le prochain nouveau test.</p>
     <p style="display:flex;gap:10px;flex-wrap:wrap">
       <button type="button" class="btn" id="btn-resume">Reprendre</button>
       <button type="button" class="btn secondary" id="btn-restart">Recommencer</button>
@@ -739,6 +745,15 @@ export function viewAbout(container) {
     professionnel. Aucun pourcentage de réussite n’est transformé en QI : les rapports affichent
     des indicateurs de performance (bonnes/mauvaises réponses, % de réussite, temps moyen,
     performance par niveau) et un indice de performance <em>expérimental</em> clairement identifié.</p>
+    <h3>Étude pilote (en préparation)</h3>
+    <p>NOETIQ n’a pas encore été testé sur un échantillon de participants : les difficultés
+    des exercices sont fixées par construction, pas mesurées. Une étude pilote est prévue
+    (protocole dans le fichier <code>PILOTE.md</code> du projet) pour vérifier la clarté des
+    consignes, les durées réelles et le comportement de chaque exercice, à partir de
+    passations volontaires et d’exports anonymisés, avec consentement explicite. Ce pilote
+    servira à corriger les exercices défectueux ; il ne produira ni normes, ni percentiles,
+    ni QI. Tant qu’aucun étalonnage représentatif n’aura été réalisé et documenté, l’indice
+    0-100 reste expérimental et aucun score standardisé n’est affiché.</p>
     <h3>Normes et scores standardisés</h3>
     <p>L’architecture du code prévoit l’intégration ultérieure de normes validées, de scores
     standardisés et d’intervalles de confiance (voir <code>js/psychometrics.js</code> et le README). Tant qu’aucune

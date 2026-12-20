@@ -328,6 +328,13 @@ export function cleanHistoryEntry(entry) {
     if (typeof entry[k] === 'string') out[k] = entry[k].slice(0, 100);
   }
   if (['libre','chronometre'].includes(entry.labMode)) out.labMode = entry.labMode;
+  // Correction QA : série de laboratoire interrompue mais conservée
+  // (exercices faits enregistrés) — marqueur + effectif prévu, pour
+  // ne jamais présenter une série partielle comme complète.
+  if (entry.partial === true) {
+    out.partial = true;
+    out.plannedTotal = cleanInt(entry.plannedTotal, { min: 0, fallback: 0 });
+  }
   if (entry.experimental === true) out.experimental = true;
   if (isPlainObject(entry.dualTask)) {
     const dt = cleanPlainData(entry.dualTask);

@@ -32,6 +32,12 @@ function fmtDate(value) {
   return Number.isNaN(d.getTime()) ? 'date inconnue' : d.toLocaleString('fr-FR');
 }
 
+function partialBadge(entry) {
+  if (!entry.partial) return '';
+  const planned = num(entry.plannedTotal);
+  return `<span class="badge warn">Série interrompue · ${escNum(entry.total)}${planned ? `/${escNum(planned)}` : ''} exercice(s) conservé(s)</span>`;
+}
+
 function percentBadge(entry) {
   const percent = entry.percent === null || entry.percent === undefined
     ? null : num(entry.percent);
@@ -60,6 +66,7 @@ function historyRow(entry) {
           ${challenge ? `<span class="badge">Défi : ${esc(challenge.name)}</span>` : ''}
           ${modeLabel ? `<span class="badge">${esc(modeLabel)}</span>` : ''}
           ${entry.level ? `<span class="badge">Niveau ${esc(entry.level)}</span>` : ''}
+          ${partialBadge(entry)}
         </div>
       </div>
       <div class="meta-row">${percentBadge(entry)}</div>
@@ -72,10 +79,15 @@ function historyRow(entry) {
 function renderLabSummary(container, entry, { backHref = '#/laboratoire', backLabel = 'Retour au laboratoire' } = {}) {
   const details = Array.isArray(entry.details) ? entry.details : [];
   container.innerHTML = `
-  <h1>Résumé de la série</h1>
+  <h1>Résumé de la série${entry.partial ? ' (interrompue)' : ''}</h1>
   <p class="lead">${esc(entry.title || 'Laboratoire')} — exploration
   uniquement : ce résumé ne fait pas partie de tes évaluations et ne
   contient aucun indice psychométrique ni QI.</p>
+  ${entry.partial ? `<div class="notice" style="margin-bottom:16px">
+    <strong>Série interrompue, exercices conservés :</strong>
+    ${escNum(entry.total)} exercice(s) fait(s)${num(entry.plannedTotal) ? ` sur ${escNum(entry.plannedTotal)} prévu(s)` : ''}
+    ont été enregistrés dans l’historique du laboratoire et comptent
+    dans tes statistiques. Rien n’a été perdu.</div>` : ''}
   <div class="notice"><strong>Séparé des évaluations :</strong> ${esc(LAB_WARNING)}</div>
   <div class="grid grid-4" style="margin-top:16px">
     <div class="card"><div class="stat-num">${escNum(entry.correct)}/${escNum(entry.total)}</div>
@@ -128,27 +140,42 @@ function launchLabSeries(container, ctx, {
     return;
   }
   let done = false;
+  const record = (summary) => {
+    if (done) return null;
+    done = true;
+    const entry = {
+      ...(summary || {}),
+      id: (summary && summary.id) || `lab-${Date.now()}`,
+      date: (summary && summary.date) || new Date().toISOString(),
+      kind: 'lab',
+      title: (summary && summary.title) || title,
+      labId,
+      labMode,
+      ...(challengeId ? { challengeId } : {}),
+      ...(level ? { level } : {}),
+    };
+    addLabEntry(entry);
+    return entry;
+  };
   ctx.startLabSeries({
     title,
     testId,
     questions,
     timeLimitMin,
     onDone: (summary) => {
-      if (done) return;
-      done = true;
-      const entry = {
-        ...(summary || {}),
-        id: (summary && summary.id) || `lab-${Date.now()}`,
-        date: (summary && summary.date) || new Date().toISOString(),
-        kind: 'lab',
-        title: (summary && summary.title) || title,
-        labId,
-        labMode,
-        ...(challengeId ? { challengeId } : {}),
-        ...(level ? { level } : {}),
-      };
-      addLabEntry(entry);
-      renderLabSummary(container, entry, { backHref, backLabel });
+      const entry = record(summary);
+      if (entry) renderLabSummary(container, entry, { backHref, backLabel });
+    },
+    /* Correction QA : quitter après des réponses enregistre les
+       exercices faits (historique + statistiques) au lieu de tout
+       perdre. Bouton « Quitter » : résumé partiel affiché.
+       Navigation par le menu (silent) : enregistrement seul, la
+       page de destination affiche des statistiques à jour. */
+    onPartial: (summary, { silent = false } = {}) => {
+      const entry = record(summary);
+      if (entry && !silent) {
+        renderLabSummary(container, entry, { backHref, backLabel });
+      }
     },
   });
 }

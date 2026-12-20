@@ -13,7 +13,7 @@
 // locales, affichées, et ne sont ni enregistrées ni envoyées.
 import { esc } from './ui.js';
 import { EVALUATIONS, evaluationById } from './config.js';
-import { storageAvailable } from './storage.js';
+import { storageAvailable, loadSession } from './storage.js';
 import {
   PASSATION_PHASES,
   PASSATION_CONFIGS,
@@ -23,6 +23,7 @@ import {
   passationConfigById,
   phaseStepperHTML,
   technicalChecks,
+  sessionProgressLabel,
 } from './passation.js';
 
 const num = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
@@ -65,8 +66,14 @@ function configCardHTML(config, checked) {
 
 export function viewPassation(container, ctx = {}) {
   const canStart = Boolean(ctx) && typeof ctx.startPassation === 'function';
-  // Configuration par défaut : standard, réponses modifiables.
-  let selectedConfigId = 'standard-libre';
+  /* Correction QA : après l'abandon (mise en pause) d'une passation,
+     la configuration radio reflète la session sauvegardée au lieu de
+     revenir silencieusement à « Standard ». Sans session de
+     passation, défaut historique : standard, réponses modifiables. */
+  const savedSession = loadSession();
+  const savedConfig = savedSession && savedSession.passation
+    ? passationConfigById(savedSession.passation.configId) : null;
+  let selectedConfigId = savedConfig ? savedConfig.id : 'standard-libre';
   const comprehensionAnswers = COMPREHENSION_QUESTIONS.map(() => null);
   // Minuteur : testé après le premier rendu (mesure réelle), puis
   // la liste des vérifications est mise à jour sur place.
@@ -87,6 +94,18 @@ export function viewPassation(container, ctx = {}) {
   conditions aussi régulières que possible : tu sais à l’avance ce qui
   va se passer, combien de temps prévoir et quelles règles s’appliquent.</p>
   <div class="notice">${esc(PASSATION_WARNING)}</div>
+  ${savedConfig ? `
+  <section class="card" style="margin-top:16px;border-color:var(--blue)">
+    <h2 style="margin-top:0">Passation sauvegardée en cours</h2>
+    <p><strong>${esc(savedSession.title || 'Passation complète')}</strong> ·
+    ${esc(sessionProgressLabel(savedSession))} ·
+    configuration : <strong>${esc(savedConfig.name)}</strong>
+    (sélectionnée ci-dessous, comme dans ta session).</p>
+    <p class="muted">Pour <strong>reprendre</strong> cette passation là où tu
+    l'as laissée, passe par la carte de reprise de la page Tests.
+    Démarrer une nouvelle passation ici remplacera la session sauvegardée.</p>
+    <p><a class="btn" href="#/tests">Reprendre depuis la page Tests</a></p>
+  </section>` : ''}
 
   <section class="card" style="margin-top:16px">
     <h2>Le déroulement en 5 phases</h2>

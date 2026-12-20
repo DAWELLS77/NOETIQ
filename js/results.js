@@ -210,8 +210,8 @@ export function compareHTML(a, b) {
     })()}
   </div>
   <div class="card" style="margin-top:16px">
-    <table><thead><tr><th>Domaine</th><th>Première</th><th>Seconde</th><th>Écart</th></tr></thead>
-    <tbody>${rows}</tbody></table>
+    <div class="table-wrap"><table><thead><tr><th>Domaine</th><th>Première</th><th>Seconde</th><th>Écart</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>
     <p class="muted">Une évolution de score ne prouve pas une évolution de l’intelligence :
     effets d’apprentissage, familiarité avec les exercices, fatigue et contexte jouent un rôle important.</p>
   </div>`;

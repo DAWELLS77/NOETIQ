@@ -14,7 +14,7 @@ export const NAV_ITEMS = [
   { route: '#/non-verbal', label: 'Raisonnement non verbal', icon: 'brain', match: (r) => r.startsWith('#/non-verbal') },
   { route: '#/resultats', label: 'Résultats', icon: 'chart', match: (r) => r.startsWith('#/resultats') || r.startsWith('#/rapport') || r.startsWith('#/comparer') },
   { route: '#/analyse', label: 'Analyse cognitive', icon: 'brain', match: (r) => r.startsWith('#/analyse') },
-  { route: '#/comportement', label: 'Comportement & conditions', icon: 'clock', match: (r) => r.startsWith('#/comportement') },
+  { route: '#/comportement', label: 'Analyse comportementale', icon: 'clock', match: (r) => r.startsWith('#/comportement') },
   { route: '#/profil-cognitif', label: 'Profil cognitif', icon: 'analysis', match: (r) => r.startsWith('#/profil-cognitif') },
   { route: '#/suivi', label: 'Suivi & comparaison', icon: 'clock', match: (r) => r.startsWith('#/suivi') },
   { route: '#/entrainement', label: 'Entraînement', icon: 'play', match: (r) => r.startsWith('#/entrainement') },
@@ -26,12 +26,23 @@ export const NAV_ITEMS = [
 
 let menuOpen = false;
 
-export function closeMenu() {
-  menuOpen = false;
+/* Nom accessible du bouton toujours synchronisé avec l'état réel
+   (correction QA : après fermeture par un lien ou Échap, le bouton
+   gardait « Fermer le menu » alors que le menu était fermé). */
+function syncMenuToggle() {
   const panel = document.getElementById('vertical-menu');
   const toggle = document.getElementById('menu-toggle');
-  if (panel) panel.hidden = true;
-  if (toggle) toggle.setAttribute('aria-expanded', 'false');
+  if (panel) panel.hidden = !menuOpen;
+  if (toggle) {
+    toggle.setAttribute('aria-expanded', String(menuOpen));
+    toggle.setAttribute('aria-label',
+      menuOpen ? 'Fermer le menu' : 'Ouvrir le menu');
+  }
+}
+
+export function closeMenu() {
+  menuOpen = false;
+  syncMenuToggle();
 }
 
 export function renderNavigation(currentRoute) {
@@ -47,16 +58,12 @@ export function renderNavigation(currentRoute) {
     panel.innerHTML = NAV_ITEMS.map((item) =>
       `<a href="${item.route}" class="vertical-menu-item ${item.match(currentRoute) ? 'active' : ''}"${item.match(currentRoute) ? ' aria-current="page"' : ''}>${icon(item.icon, 22)}<span>${item.label}</span><span class="vertical-menu-arrow" aria-hidden="true">›</span></a>`).join('');
     panel.querySelectorAll('a').forEach((a) => a.addEventListener('click', closeMenu));
-    panel.hidden = !menuOpen;
   }
   if (toggle && !toggle.dataset.bound) {
     toggle.dataset.bound = '1';
     toggle.addEventListener('click', () => {
       menuOpen = !menuOpen;
-      const p = document.getElementById('vertical-menu');
-      if (p) p.hidden = !menuOpen;
-      toggle.setAttribute('aria-expanded', String(menuOpen));
-      toggle.setAttribute('aria-label', menuOpen ? 'Fermer le menu' : 'Ouvrir le menu');
+      syncMenuToggle();
     });
     // Échap ferme le menu et rend le focus au bouton (clavier).
     document.addEventListener('keydown', (e) => {
@@ -66,5 +73,5 @@ export function renderNavigation(currentRoute) {
       }
     });
   }
-  if (toggle) toggle.setAttribute('aria-expanded', String(menuOpen));
+  syncMenuToggle();
 }

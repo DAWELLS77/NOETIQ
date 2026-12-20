@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v7'; // étapes 41-46 : passation, rapport expert, laboratoire, non verbal, ergonomie
+const CACHE_VERSION = 'v8'; // corrections QA + domaine Vitesse enrichi + protocole pilote
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
@@ -93,6 +93,7 @@ const APP_SHELL = [
   './js/data/memory-advanced.js',
   './js/data/attention.js',
   './js/data/spatial-expert.js',
+  './js/data/speed-extended.js',
   './js/spatial-expert.js',
   './js/dual-task.js',
   './js/views-dual-task.js',

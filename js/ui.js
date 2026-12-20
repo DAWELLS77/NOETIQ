@@ -36,14 +36,80 @@ export function icon(name, size = 24) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 }
 
+/* Toast éphémère (correction QA) : durée limitée proportionnelle au
+   message (2,6 à 4,5 s), fermeture au clic et au changement de page
+   (hideToast appelé par le routeur). Un toast émis juste avant une
+   navigation déclenchée par l'action elle-même (ex. « Session
+   sauvegardée » puis retour à la liste) reste visible le temps de le
+   lire sur la page d'arrivée, mais ne survit pas à la navigation
+   suivante : hideToast ne conserve que les toasts de moins de 600 ms. */
 let toastTimer = null;
+let toastShownAt = 0;
+export const TOAST_NAV_GRACE_MS = 600;
+
+export function hideToast({ keepFresh = false } = {}) {
+  const el = typeof document !== 'undefined'
+    ? document.getElementById('toast') : null;
+  if (keepFresh && toastShownAt &&
+      Date.now() - toastShownAt < TOAST_NAV_GRACE_MS) return false;
+  clearTimeout(toastTimer);
+  toastTimer = null;
+  toastShownAt = 0;
+  if (el) el.classList.remove('show');
+  return true;
+}
+
 export function toast(message) {
   const el = document.getElementById('toast');
   if (!el) return;
   el.textContent = message;
+  el.title = 'Cliquer pour fermer';
   el.classList.add('show');
+  toastShownAt = Date.now();
+  if (!el.dataset.dismissBound) {
+    el.dataset.dismissBound = '1';
+    el.addEventListener('click', () => hideToast());
+  }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+  const duration = Math.min(4500,
+    Math.max(2600, 1800 + String(message).length * 22));
+  toastTimer = setTimeout(() => hideToast(), duration);
+}
+
+/* Tableaux larges sur petit écran (correction QA) : le défilement
+   horizontal existait (.table-wrap) mais rien ne le signalait. Après
+   chaque rendu, les tableaux qui dépassent reçoivent un indice
+   visible « faire défiler », un accès clavier (tabindex) et un
+   libellé. Idempotent : réappeler ne duplique pas l'indice. */
+export function enhanceTables(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return 0;
+  let enhanced = 0;
+  root.querySelectorAll('.table-wrap').forEach((wrap) => {
+    const table = wrap.querySelector('table');
+    if (!table) return;
+    wrap.setAttribute('tabindex', '0');
+    wrap.setAttribute('role', 'region');
+    if (!wrap.getAttribute('aria-label')) {
+      wrap.setAttribute('aria-label',
+        'Tableau : faire défiler horizontalement si nécessaire');
+    }
+    const overflows = wrap.scrollWidth > wrap.clientWidth + 4;
+    wrap.classList.toggle('is-scrollable', overflows);
+    let hint = wrap.previousElementSibling;
+    if (!hint || !hint.classList.contains('table-scroll-hint')) {
+      hint = null;
+      if (overflows && wrap.parentNode &&
+          typeof document !== 'undefined') {
+        hint = document.createElement('p');
+        hint.className = 'table-scroll-hint';
+        hint.textContent = '⇔ Tableau large : fais-le défiler horizontalement pour voir toutes les colonnes.';
+        wrap.parentNode.insertBefore(hint, wrap);
+      }
+    }
+    if (hint) hint.hidden = !overflows;
+    if (overflows) enhanced += 1;
+  });
+  return enhanced;
 }
 
 /* ---------- Figures SVG depuis JSON ----------

@@ -39,7 +39,7 @@ import { evaluationById } from './config.js';
 import { loadCustomStore } from './custom-questions.js';
 import { banks } from './questions.js';
 import { sessionLaunchPlan, buildExaminerQuestions, markSessionDone } from './examiner.js';
-import { toast } from './ui.js';
+import { toast, hideToast, enhanceTables } from './ui.js';
 import './pwa.js'; // PWA : service worker + notification de mise à jour (étape 24)
 
 const container = document.getElementById('contenu');
@@ -51,6 +51,14 @@ export function applyPreferences() {
   // langage simple, animations (choix manuel OU système).
   applySettings(loadSettings());
   document.body.classList.toggle('child-mode', profile.mode === 'child');
+  // Correction QA : hauteur réelle de l'en-tête sticky (varie avec la
+  // taille de texte) pour que minuteur/progression ne passent jamais
+  // dessous. Repli CSS : 64px.
+  const topbar = document.querySelector('.topbar');
+  if (topbar && topbar.offsetHeight) {
+    document.documentElement.style.setProperty(
+      '--topbar-h', `${topbar.offsetHeight}px`);
+  }
 }
 
 function navigate(route) {
@@ -60,8 +68,18 @@ function navigate(route) {
 
 function stopEngine() {
   if (activeEngine) {
+    // Laboratoire (correction QA) : quitter par la navigation après
+    // des réponses conserve les exercices faits, comme le bouton
+    // « Quitter la série » — enregistrement silencieux, la page de
+    // destination s'affiche normalement avec des stats à jour.
+    const partial = typeof activeEngine.takePartialSummary === 'function'
+      ? activeEngine.takePartialSummary() : null;
+    const onPartial = activeEngine.onPartialExit;
     activeEngine.destroy();
     activeEngine = null;
+    if (partial && typeof onPartial === 'function') {
+      onPartial(partial, { silent: true });
+    }
   }
 }
 
@@ -341,7 +359,7 @@ function startPassation({ configId, evaluationId, lockAnswers, comprehension }) 
 /* Étape 43 : série de laboratoire = moteur en entraînement (correction
    immédiate, aucune entrée d'évaluation) ; l'appelant enregistre le
    résumé dans l'historique laboratoire séparé. */
-function startLabSeries({ title, testId, questions, timeLimitMin, onDone }) {
+function startLabSeries({ title, testId, questions, timeLimitMin, onDone, onPartial }) {
   stopEngine();
   if (!questions || !questions.length) { toast('Aucun exercice disponible dans ce laboratoire.'); return; }
   const engine = new TestEngine({
@@ -349,9 +367,20 @@ function startLabSeries({ title, testId, questions, timeLimitMin, onDone }) {
     kind: 'training', mode: loadProfile().mode, questions,
     timeLimitMin: timeLimitMin || 30, allowBack: false,
     training: true,
+    // Correction QA : quitter après des réponses conserve les
+    // exercices faits dans l'historique laboratoire (onPartial).
+    recordPartialOnExit: true,
     onFinish: (summary) => { activeEngine = null; if (onDone) onDone(summary); },
-    onExit: () => { activeEngine = null; navigate('#/laboratoire'); },
+    onExit: (partial) => {
+      activeEngine = null;
+      if (partial && typeof onPartial === 'function') {
+        onPartial(partial, { silent: false });
+      } else {
+        navigate('#/laboratoire');
+      }
+    },
   });
+  engine.onPartialExit = typeof onPartial === 'function' ? onPartial : null;
   activeEngine = engine;
   renderNavigation('#/laboratoire');
   engine.start();
@@ -388,6 +417,10 @@ function render() {
   stopEngine();
   applyPreferences();
   const route = location.hash || '#/';
+  // Correction QA : un toast ne survit pas au changement de page
+  // (sauf celui émis à l'instant par l'action qui a navigué, le
+  // temps de le lire — voir ui.js).
+  if (route !== lastRoute) hideToast({ keepFresh: true });
   renderNavigation(route);
   const ctx = {
     navigate, startTest, applyPreferences, startExaminerSession,
@@ -442,6 +475,8 @@ function render() {
       <p><strong>Page introuvable.</strong></p>
       <a class="btn" href="#/">Retour à l’accueil</a></div>`;
   }
+  // Tableaux larges : signaler le défilement horizontal (petit écran).
+  enhanceTables(container);
   window.scrollTo({ top: 0 });
   // Accessibilité SPA : à chaque changement de page, le focus clavier
   // part du contenu (pas à chaque re-rendu de la même page, pour ne
@@ -488,6 +523,7 @@ for (const query of ['(prefers-color-scheme: dark)', '(prefers-reduced-motion: r
 }
 
 migrateData();
+window.addEventListener('resize', applyPreferences);
 window.addEventListener('hashchange', render);
 render();
 if (corruptedKeys().length) {

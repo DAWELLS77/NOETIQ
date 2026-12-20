@@ -370,3 +370,46 @@ export function completeness(answers, practiceCount = 0) {
   const total = list.length - practice;
   return { answered, total, missing, complete: missing.length === 0 };
 }
+
+/* Progression d'une session sauvegardée, compteurs séparés
+   (correction QA) : la familiarisation / les exemples non notés ne
+   gonflent ni le numéro de question ni les « répondue(s) ».
+   Double tâche : tout est marqué practice (garde-fou scoring),
+   compteur ordinaire. */
+export function sessionProgressLabel(session) {
+  const questions = Array.isArray(session && session.questions)
+    ? session.questions : [];
+  const answers = Array.isArray(session && session.answers)
+    ? session.answers : [];
+  const index = Math.max(0, Math.min(
+    Number(session && session.index) || 0, Math.max(0, questions.length - 1)));
+  const dual = session && session.kind === 'dual-task';
+  const given = (a) => a !== null && a !== '' &&
+    !(Array.isArray(a) && a.length === 0);
+  let scoredTotal = 0;
+  let practiceTotal = 0;
+  let scoredAnswered = 0;
+  let scoredPos = null;
+  let practicePos = null;
+  questions.forEach((q, i) => {
+    if (q && q.practice && !dual) {
+      practiceTotal += 1;
+      if (i === index) practicePos = practiceTotal;
+    } else {
+      scoredTotal += 1;
+      if (i === index) scoredPos = scoredTotal;
+      if (given(answers[i])) scoredAnswered += 1;
+    }
+  });
+  if (practicePos !== null) {
+    const example = session.kind === 'nonverbal' ||
+      Boolean(questions[index] && questions[index].nonverbalType);
+    return `${example ? 'Exemple non noté' : 'Entraînement (non noté)'} : ` +
+      `exercice ${practicePos} sur ${practiceTotal} · ` +
+      `questions notées : ${scoredAnswered}/${scoredTotal} répondue(s)`;
+  }
+  return `Question notée ${scoredPos ?? scoredTotal} sur ${scoredTotal} · ` +
+    `${scoredAnswered} répondue(s)` +
+    (practiceTotal ? ' (entraînement non noté exclu)' : '');
+}
+

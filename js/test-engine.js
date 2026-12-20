@@ -37,12 +37,19 @@ export class TestEngine {
        reçoit un résumé d'entraînement (voir finish()).
      - entryMeta: objet fusionné dans l'entrée d'historique (ex. session
        examinateur : { source:'examiner', participantPseudonym,
-       examinerSessionId }) ; les champs du moteur restent prioritaires. */
+       examinerSessionId }) ; les champs du moteur restent prioritaires.
+     - recordPartialOnExit (correction QA, laboratoire) : quitter une
+       série d'entraînement après des réponses transmet à onExit un
+       résumé partiel (exercices faits uniquement) au lieu de tout
+       perdre ; défaut false = comportement historique. */
   constructor({ container, testId, title, kind, mode, questions, timeLimitMin, allowBack,
     session = null, onFinish, onExit, difficultyMode = 'standard', reserve = [],
     sectionStarts = [], practiceCount = 0, evaluation = null,
-    training = false, entryMeta = null, passation = null, lockAnswers = false, practiceAtStart = true }) {
+    training = false, entryMeta = null, passation = null, lockAnswers = false, practiceAtStart = true,
+    recordPartialOnExit = false }) {
     this.training = Boolean(training);
+    this.recordPartialOnExit = Boolean(recordPartialOnExit);
+    this.partialTaken = false;
     this.entryMeta = session ? (session.entryMeta || entryMeta) : entryMeta;
     this.feedback = null; // entraînement : correction affichée pour la question courante
     this.container = container;
@@ -236,10 +243,17 @@ export class TestEngine {
     const domain = DOMAINS.find((d) => d.id === section.domain);
     const sectionName = section.label || (domain ? domain.name : section.domain);
     const child = this.mode === 'child';
-    const done = this.answers.filter((a, i) => i >= this.practiceCount && a !== null && a !== '').length;
+    // Compteur noté uniquement (les exemples intercalés non verbaux
+    // ne sont pas en tête : practiceCount ne suffit pas).
+    const done = this.counters().scoredAnswered;
+    const nextQuestion = this.questions[nextIndex];
+    const nextIsExample = this.isPracticeExample(nextQuestion);
+    const trainingJustDone = this.practiceAtStart && this.practiceCount > 0 &&
+      nextIndex === this.practiceCount;
     this.container.innerHTML = `
     <section class="card formal-intro" style="text-align:center">
-      <p class="badge">${nextIndex <= this.practiceCount ? 'Entraînement terminé' : 'Transition'}</p>
+      <p class="badge">${trainingJustDone ? 'Entraînement terminé' : 'Transition'}</p>
+      ${nextIsExample ? '<p><span class="badge ok">Exemple non noté</span> <span class="muted">Le prochain exercice est un exemple : il ne compte pas dans le résultat, et sa correction te sera montrée.</span></p>' : ''}
       <h1>${child ? 'Bravo, on continue ! 🌟' : 'Domaine suivant'}</h1>
       <p class="lead" style="margin:auto">${child
         ? `Prochain jeu de réflexion : <strong>${esc(sectionName)}</strong>. Tu peux souffler un peu avant de continuer.`
@@ -483,6 +497,71 @@ export class TestEngine {
     return this.questions[this.index];
   }
 
+  /* --- Correction QA : compteurs séparés entraînement / noté ---
+     Les exercices practice (familiarisation en tête, exemples non
+     verbaux intercalés) ne doivent jamais gonfler le compteur des
+     questions notées ni le nombre de « répondue(s) ». Exception :
+     la double tâche marque tout practice:true (garde-fou scoring)
+     alors que ce sont les exercices de la batterie — compteur
+     ordinaire, libellés de condition à la place. En entraînement
+     (training), tout est exercice d'entraînement. */
+  isDualTask() {
+    return this.kind === 'dual-task';
+  }
+
+  isPracticeItem(q) {
+    return Boolean(q && q.practice) && !this.training && !this.isDualTask();
+  }
+
+  /* Exemple non verbal : feedback + explication après la réponse,
+     étiquette « Exemple non noté » sur chaque exemple. */
+  isPracticeExample(q) {
+    return this.isPracticeItem(q) &&
+      (this.kind === 'nonverbal' || Boolean(q.nonverbalType));
+  }
+
+  static answerGiven(answer) {
+    return answer !== null && answer !== '' &&
+      !(Array.isArray(answer) && answer.length === 0);
+  }
+
+  /* Position et effectifs dans chaque compteur. scoredPos/practicePos
+     sont 1-basés dans leur propre série (null hors série). */
+  counters() {
+    let scoredTotal = 0;
+    let practiceTotal = 0;
+    let scoredAnswered = 0;
+    let practiceAnswered = 0;
+    let scoredPos = null;
+    let practicePos = null;
+    this.questions.forEach((q, i) => {
+      const practice = this.isPracticeItem(q);
+      if (practice) {
+        practiceTotal += 1;
+        if (i === this.index) practicePos = practiceTotal;
+        if (TestEngine.answerGiven(this.answers[i])) practiceAnswered += 1;
+      } else {
+        scoredTotal += 1;
+        if (i === this.index) scoredPos = scoredTotal;
+        if (TestEngine.answerGiven(this.answers[i])) scoredAnswered += 1;
+      }
+    });
+    return {
+      scoredTotal, practiceTotal, scoredAnswered, practiceAnswered,
+      scoredPos, practicePos,
+    };
+  }
+
+  /* Numéro noté (1-basé) d'un index global, ou null si entraînement. */
+  scoredNumberAt(index) {
+    if (this.isPracticeItem(this.questions[index])) return null;
+    let n = 0;
+    for (let i = 0; i <= index && i < this.questions.length; i++) {
+      if (!this.isPracticeItem(this.questions[i])) n += 1;
+    }
+    return n;
+  }
+
   recordResponseTime() {
     if (this.questionShownAt !== null && this.responseMs[this.index] === null) {
       this.responseMs[this.index] = Math.round(performance.now() - this.questionShownAt);
@@ -523,9 +602,11 @@ export class TestEngine {
   /* Étape 19 : validation en entraînement → correction immédiate.
      Verrouille la question, arrête son chronomètre, affiche bonne
      réponse + explication pédagogique, puis l'utilisateur avance
-     manuellement. Ne concerne que le mode training. */
+     manuellement. Correction QA : même feedback pour les exemples
+     non verbaux non notés (sinon l'exemple n'apprend rien). */
   validateAnswer(timeUp = false) {
-    if (!this.training || this.finished || this.feedback) return;
+    if (this.finished || this.feedback) return;
+    if (!this.training && !this.isPracticeExample(this.current())) return;
     if (this.phase === 'show') return; // phase mémoire : rien à valider
     this.recordResponseTime();
     if (this.perQuestionTimer) { this.perQuestionTimer.stop(); this.perQuestionTimer = null; }
@@ -544,10 +625,12 @@ export class TestEngine {
   }
 
   advanceTraining() {
-    if (!this.training || this.finished) return;
+    if (this.finished) return;
+    if (!this.training && !this.isPracticeExample(this.current())) return;
     this.feedback = null;
     if (this.index < this.questions.length - 1) this.goTo(this.index + 1);
-    else this.finish(false);
+    else if (this.training) this.finish(false);
+    else this.confirmFinish();
   }
 
   /* Étape 12 : difficulté adaptative par domaine.
@@ -630,8 +713,8 @@ export class TestEngine {
     }
     this.answers[this.index] = value;
     const el = this.container.querySelector('#answered-count');
-    if (el) el.textContent = this.answers.filter((a) => a !== null && a !== '' &&
-      !(Array.isArray(a) && a.length === 0)).length;
+    // « répondue(s) » = questions notées uniquement (correction QA).
+    if (el) el.textContent = this.counters().scoredAnswered;
     this.recordResponseTime();
     this.persist();
   }
@@ -646,8 +729,24 @@ export class TestEngine {
       if (!this.dualTimes[key]) this.dualTimes[key] = Date.now();
     }
     const total = this.questions.length;
-    const answered = this.answers.filter((a) => a !== null && a !== '' &&
-      !(Array.isArray(a) && a.length === 0)).length;
+    const counts = this.counters();
+    const answered = counts.scoredAnswered;
+    const practiceItem = this.isPracticeItem(q);
+    const practiceExample = this.isPracticeExample(q);
+    // Feedback d'exemple déjà validé puis revisité (retour arrière) :
+    // on réaffiche la correction au lieu d'un simple « verrouillé ».
+    const shownFeedback = (this.feedback && this.feedback.index === this.index)
+      ? this.feedback
+      : (practiceExample && this.locked.has(this.index)
+        ? {
+          index: this.index,
+          correct: checkAnswer(q, this.answers[this.index]),
+          given: describeAnswer(q, this.answers[this.index]),
+          expected: describeCorrect(q),
+          explanation: q.explanation || '',
+          timeUp: false,
+        }
+        : null);
     if (this.phase === 'answer' && !this.locked.has(this.index)) {
       this.questionShownAt = performance.now();
       this.openVisit(); // étape 38 : no-op si visite déjà ouverte (re-rendu)
@@ -657,56 +756,97 @@ export class TestEngine {
     if (this.perQuestionTimer) { this.perQuestionTimer.stop(); this.perQuestionTimer = null; }
     if (this.showTimeout) { clearTimeout(this.showTimeout); this.showTimeout = null; }
 
-    const dots = this.allowBack ? `<div class="dots" role="navigation" aria-label="Questions">
-      ${this.questions.map((_, i) => {
-        const answeredDot = this.answers[i] !== null && this.answers[i] !== '';
-        return `<button type="button" class="dot ${answeredDot ? 'answered' : ''} ${i === this.index ? 'current' : ''}" data-goto="${i}" aria-label="Question ${i + 1}${answeredDot ? ', répondue' : ', sans réponse'}${i === this.index ? ', question actuelle' : ''}"${i === this.index ? ' aria-current="true"' : ''}>${i + 1}</button>`;
+    // Pastilles : les exercices d'entraînement portent « E » et leur
+    // propre numéro, les questions notées leur numéro noté — jamais
+    // un numéro global qui mélange les deux compteurs.
+    let dotScored = 0;
+    let dotPractice = 0;
+    const dots = this.allowBack ? `<div class="dots" role="navigation" aria-label="Questions et exemples">
+      ${this.questions.map((item, i) => {
+        const answeredDot = TestEngine.answerGiven(this.answers[i]);
+        const practiceDot = this.isPracticeItem(item);
+        const label = practiceDot
+          ? `${this.isPracticeExample(item) ? 'Exemple non noté' : 'Entraînement (non noté)'} ${++dotPractice}`
+          : `Question notée ${++dotScored}`;
+        const text = practiceDot ? `E${dotPractice}` : String(dotScored);
+        return `<button type="button" class="dot ${practiceDot ? 'practice-dot' : ''} ${answeredDot ? 'answered' : ''} ${i === this.index ? 'current' : ''}" data-goto="${i}" aria-label="${label}${answeredDot ? ', répondue' : ', sans réponse'}${i === this.index ? ', question actuelle' : ''}"${i === this.index ? ' aria-current="true"' : ''}>${text}</button>`;
       }).join('')}
     </div>` : '';
 
+    /* Libellé de compteur (correction QA) : pendant la
+       familiarisation / un exemple, l'entraînement est annoncé
+       séparément et le compteur noté reste à sa vraie valeur. */
+    const counterLabel = this.training || this.isDualTask()
+      ? `Exercice ${this.index + 1} sur ${total} · <span id="answered-count">${answered}</span> répondue(s)`
+      : practiceItem
+        ? `<strong>${practiceExample ? 'Exemple non noté' : 'Entraînement (non noté)'}</strong> · exercice ${counts.practicePos} sur ${counts.practiceTotal} · Questions notées : <span id="answered-count">${answered}</span>/${counts.scoredTotal} répondue(s)`
+        : `Question notée ${counts.scoredPos} sur ${counts.scoredTotal} · <span id="answered-count">${answered}</span> répondue(s)${counts.practiceTotal ? ' (entraînement non noté exclu)' : ''}`;
+    const progressLabel = this.training
+      ? `Exercice ${this.index + 1} sur ${total}`
+      : practiceItem
+        ? `${practiceExample ? 'Exemple non noté' : 'Entraînement (non noté)'} ${counts.practicePos} sur ${counts.practiceTotal}, questions notées ${answered} sur ${counts.scoredTotal} répondue(s)`
+        : `Question notée ${counts.scoredPos} sur ${counts.scoredTotal}`;
+    /* Double tâche : chaque écran est étiqueté par sa condition,
+       en particulier la baseline en condition simple (référence). */
+    const dualBadge = q.source === 'dual-task'
+      ? `<span class="badge warn badge-condition">${esc({
+        baseline: 'Condition simple (référence) — rien à retenir',
+        presentation: 'Présentation — à mémoriser (non notée)',
+        interleaved: 'Condition double — tâche pendant la rétention',
+        restitution: 'Condition double — restitution de mémoire',
+      }[q.dualPhase] || 'Double tâche expérimentale')}</span>
+        <span class="badge warn">Expérimental — hors indice</span>`
+      : practiceItem
+        ? `<span class="badge ok badge-practice">${practiceExample ? 'Exemple non noté' : 'Entraînement — non noté'}</span>`
+        : '';
+
     this.container.innerHTML = `
-    ${this.passation ? phaseStepperHTML(q.practice ? 'familiarisation' : 'evaluation') : ''}
+    ${this.passation ? phaseStepperHTML(practiceItem ? 'familiarisation' : 'evaluation') : ''}
+    <div class="test-sticky">
     <div class="test-head">
       <div>
         <h1 style="font-size:1.4em;margin:0">${esc(this.title)}</h1>
-        <p class="muted" style="margin:4px 0 0">${this.training ? 'Exercice' : 'Question'} ${this.index + 1} sur ${total} · <span id="answered-count">${answered}</span> répondue(s)
+        <p class="muted test-counter" style="margin:4px 0 0">${counterLabel}
         · <span class="badge">${esc(q.level)}</span> <span class="badge">${esc(q.subcategory || q.category)}</span>
         ${this.training
           ? '<span class="badge ok">Entraînement — hors évaluation, aucun score</span>'
           : `<span class="badge warn">Mode ${esc(difficultyModeConfig(this.difficultyMode).name)}</span>`}
         ${this.lockAnswers && !this.training ? '<span class="badge warn">Réponses verrouillées après validation</span>' : ''}
-        ${q.source === 'dual-task'
-          ? '<span class="badge warn">Expérimental — hors indice</span>'
-          : q.practice ? '<span class="badge ok">Entraînement — non noté</span>' : ''}</p>
+        ${dualBadge}</p>
       </div>
       ${this.settings.showTimer ? `<div class="timer ${this.remainingSec <= 60 ? 'low' : ''}" id="total-timer" role="timer" aria-label="Temps restant">${this.remainingSec <= 60 ? '⚠ ' : ''}⏱ ${formatClock(this.remainingSec)}</div>` : '<div id="total-timer" hidden></div>'}
     </div>
-    <div class="progress" style="margin:14px 0" role="progressbar" aria-valuenow="${this.index + 1}" aria-valuemin="1" aria-valuemax="${total}">
+    <div class="progress" style="margin:10px 0 4px" role="progressbar" aria-label="Progression" aria-valuetext="${esc(progressLabel)}" aria-valuenow="${this.index + 1}" aria-valuemin="1" aria-valuemax="${total}">
       <div style="width:${((this.index + 1) / total) * 100}%"></div>
+    </div>
     </div>
     ${dots}
     <section class="card question-card ${layoutClass(q)}" aria-live="polite">
       ${this.mode === 'child' ? '<p class="badge ok">À toi de jouer, tu vas y arriver !</p>' : ''}
       <p class="question-prompt">${esc(q.prompt)}</p>
       <div id="question-body">${this.renderBody(q)}</div>
-      ${this.locked.has(this.index) && !this.training ? '<p class="notice">Cette réponse est verrouillée et ne peut plus être modifiée.</p>' : ''}
+      ${this.locked.has(this.index) && !this.training && !practiceExample ? '<p class="notice">Cette réponse est verrouillée et ne peut plus être modifiée.</p>' : ''}
     </section>
-    ${this.training && this.feedback && this.feedback.index === this.index ? `
-    <div class="review-item ${this.feedback.correct ? 'correct' : 'wrong'}" aria-live="polite">
-      <p><span class="badge ${this.feedback.correct ? 'ok' : 'bad'}">${this.feedback.correct ? '✓ Bonne réponse !' : '✗ Pas tout à fait'}</span>
-      ${this.feedback.timeUp ? '<span class="badge warn">Temps écoulé pour cet exercice</span>' : ''}</p>
-      <p>Ta réponse : <strong>${esc(this.feedback.given)}</strong><br>
-      Bonne réponse : <strong>${esc(this.feedback.expected)}</strong></p>
-      ${this.feedback.explanation ? `<p class="muted">${esc(this.feedback.explanation)}</p>` : ''}
+    ${(this.training || practiceExample) && shownFeedback ? `
+    <div class="review-item ${shownFeedback.correct ? 'correct' : 'wrong'}" aria-live="polite">
+      <p>${practiceExample ? '<span class="badge ok">Exemple non noté</span> ' : ''}<span class="badge ${shownFeedback.correct ? 'ok' : 'bad'}">${shownFeedback.correct ? '✓ Bonne réponse !' : '✗ Pas tout à fait'}</span>
+      ${shownFeedback.timeUp ? '<span class="badge warn">Temps écoulé pour cet exercice</span>' : ''}</p>
+      <p>Ta réponse : <strong>${esc(shownFeedback.given)}</strong><br>
+      Bonne réponse : <strong>${esc(shownFeedback.expected)}</strong></p>
+      ${shownFeedback.explanation ? `<p class="muted">${esc(shownFeedback.explanation)}</p>` : ''}
+      ${practiceExample && q.demoDescription ? `<p class="muted">${esc(q.demoDescription)}</p>` : ''}
+      ${practiceExample ? '<p class="muted">Cet exemple ne compte pas dans le résultat : les exercices notés de ce type commencent ensuite.</p>' : ''}
     </div>` : ''}
     <div class="test-nav">
       <button type="button" class="btn secondary" id="btn-quit">${this.training ? 'Quitter la série' : 'Quitter (reprendre plus tard)'}</button>
       <div style="display:flex;gap:12px;flex-wrap:wrap">
-        ${this.training
+        ${practiceExample && this.allowBack && this.index > 0
+          ? '<button type="button" class="btn secondary" id="btn-prev">← Précédent</button>' : ''}
+        ${this.training || practiceExample
           ? (this.phase === 'show'
             ? '<span class="muted">Mémorise bien…</span>'
-            : this.feedback
-              ? `<button type="button" class="btn" id="btn-training-next">${this.index < total - 1 ? 'Exercice suivant →' : 'Voir le résumé de la série'}</button>`
+            : shownFeedback
+              ? `<button type="button" class="btn" id="btn-training-next">${this.index < total - 1 ? (practiceExample ? 'Continuer →' : 'Exercice suivant →') : (practiceExample ? 'Terminer le parcours' : 'Voir le résumé de la série')}</button>`
               : '<button type="button" class="btn" id="btn-validate">Valider ma réponse</button>')
           : `${this.allowBack ? `<button type="button" class="btn secondary" id="btn-prev" ${this.index === 0 ? 'disabled' : ''}>← Précédent</button>` : ''}
         ${this.index < total - 1
@@ -857,8 +997,9 @@ export class TestEngine {
         q.timeLimitSec,
         (sec) => { el.textContent = `Temps pour cette question : ${formatClock(sec)}`; },
         () => {
-          if (this.training) {
-            // Entraînement : le temps écoulé déclenche la correction.
+          if (this.training || this.isPracticeExample(q)) {
+            // Entraînement / exemple non noté : le temps écoulé
+            // déclenche la correction au lieu d'avancer sans feedback.
             toast('Temps écoulé : voici la correction.');
             this.validateAnswer(true);
             return;
@@ -893,11 +1034,18 @@ export class TestEngine {
         addJournalEvent(this.sessionJournal, { type: 'interruption' });
       }
       this.persist();
+      // Laboratoire (correction QA) : les exercices faits sont
+      // conservés via un résumé partiel transmis à l'appelant.
+      const partial = this.takePartialSummary();
       this.destroy();
-      toast(this.training
-        ? 'Série d’entraînement interrompue : rien n’a été enregistré.'
-        : 'Session sauvegardée : tu pourras la reprendre depuis la page Tests.');
-      if (this.onExit) this.onExit();
+      if (partial) {
+        toast(`Série interrompue : ${partial.total} exercice(s) fait(s) enregistré(s) dans l’historique du laboratoire.`);
+      } else {
+        toast(this.training
+          ? 'Série d’entraînement interrompue : rien n’a été enregistré.'
+          : 'Session sauvegardée : tu pourras la reprendre depuis la page Tests.');
+      }
+      if (this.onExit) this.onExit(partial);
     });
     const validate = $('#btn-validate');
     if (validate) validate.addEventListener('click', () => this.validateAnswer(false));
@@ -915,8 +1063,8 @@ export class TestEngine {
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          if (this.training) {
-            if (this.feedback) this.advanceTraining();
+          if (this.training || this.isPracticeExample(q)) {
+            if (this.feedback || this.locked.has(this.index)) this.advanceTraining();
             else this.validateAnswer(false);
           } else if (this.index < this.questions.length - 1) this.goTo(this.index + 1);
           else this.confirmFinish();
@@ -948,9 +1096,10 @@ export class TestEngine {
       }
       if (this.advancing) return;
       this.setAnswer(i);
-      if (this.training) {
-        // Choix unique en entraînement (vitesse comprise) : correction
-        // immédiate au clic, pas d'avance automatique.
+      if (this.training || this.isPracticeExample(q)) {
+        // Choix unique en entraînement / exemple non noté (vitesse
+        // comprise) : correction immédiate au clic, pas d'avance
+        // automatique qui escamoterait le feedback.
         this.validateAnswer(false);
         return;
       }
@@ -982,7 +1131,9 @@ export class TestEngine {
     const c = completeness(this.answers, this.practiceCount);
     this.timer.pause();
     this.closureStartedAt = Date.now();
-    const missingLabels = c.missing.map((i) => i + 1).join(', ');
+    // Numéros notés (sans les exercices de familiarisation).
+    const missingLabels = c.missing
+      .map((i) => this.scoredNumberAt(i) ?? i + 1).join(', ');
     this.container.innerHTML = `
     ${phaseStepperHTML('cloture')}
     <section class="card formal-intro">
@@ -1023,8 +1174,10 @@ export class TestEngine {
 
   confirmFinish() {
     if (this.passation && !this.training) { this.renderClosure(); return; }
-    const unanswered = this.answers.filter((a) => a === null || a === '' ||
-      (Array.isArray(a) && a.length === 0)).length;
+    // Seules les questions notées comptent (un exemple non répondu
+    // ne doit pas déclencher l'avertissement de fin).
+    const counts = this.counters();
+    const unanswered = counts.scoredTotal - counts.scoredAnswered;
     if (unanswered > 0 && !this.confirmingFinish) {
       this.confirmingFinish = true;
       const bar = document.createElement('div');
@@ -1047,6 +1200,94 @@ export class TestEngine {
     this.finish(false);
   }
 
+  /* Détail d'historique d'une question répondue (partagé fin de
+     série / résumé partiel de laboratoire). */
+  detailFor(d) {
+    const detail = {
+      questionId: d.question.id,
+      prompt: d.question.prompt,
+      family: d.question.family,
+      domain: domainOf(d.question),
+      level: d.question.level,
+      category: d.question.category,
+      subcategory: d.question.subcategory || d.question.category,
+      correct: d.correct,
+      given: describeAnswer(d.question, d.answer),
+      expected: describeCorrect(d.question),
+      explanation: d.question.explanation,
+      responseMs: d.responseMs,
+      figure: d.question.figure || null,
+    };
+    if (d.question.custom) detail.custom = true;
+    for (const k of ['memoryType','attentionModule','trialType','deferredPhase','deferredGroup','questionVersion','nonverbalType']) {
+      if (typeof d.question[k] === 'string') detail[k] = d.question[k];
+    }
+    if (typeof d.question.previousRuleAnswer === 'number' || typeof d.question.previousRuleAnswer === 'string') {
+      detail.previousRuleAnswer = d.question.previousRuleAnswer;
+    }
+    if (typeof d.question.isTarget === 'boolean') {
+      detail.isTarget = d.question.isTarget;
+      detail.response = d.answer === 0 ? 'target' : d.answer === 1 ? 'non-target' : null;
+    }
+    if (Array.isArray(d.question.choices)) detail.options = d.question.choices.map(String);
+    if (d.question.deferredPhase === 'recall' && this.deferredTimes.presentation) {
+      const recallAt = this.deferredTimes.recall || Date.now();
+      detail.delayActualSec = Math.max(0, Math.round((recallAt - this.deferredTimes.presentation) / 1000));
+    }
+    if (!this.training && !d.correct) detail.errorType = classifyError(detail);
+    return detail;
+  }
+
+  /* Résumé d'entraînement sur un sous-ensemble d'indices (tous pour
+     une série terminée, exercices faits pour une série interrompue
+     de laboratoire). Aucun indice psychométrique, jamais. */
+  buildTrainingSummary(indices, { partial = false, timeExpired = false } = {}) {
+    const questions = indices.map((i) => this.questions[i]);
+    const answers = indices.map((i) => this.answers[i]);
+    const responseMs = indices.map((i) => this.responseMs[i]);
+    const summary = summarize(questions, answers, responseMs);
+    recordQuestionUsage(summary.details.map((d) => ({
+      questionId: d.question.id, correct: d.correct, practice: d.question.practice,
+    })));
+    return {
+      id: `train-${Date.now()}`,
+      date: new Date().toISOString(),
+      testId: this.testId,
+      title: this.title,
+      kind: 'training',
+      mode: this.mode,
+      timeExpired: Boolean(timeExpired),
+      durationMs: Date.now() - this.startedAt,
+      total: summary.total,
+      correct: summary.correct,
+      wrong: summary.wrong,
+      percent: summary.percent,
+      avgMs: summary.avgMs,
+      totalMs: summary.totalMs,
+      details: summary.details.map((d) => this.detailFor(d)),
+      accessibility: this.accessibility,
+      ...(partial ? { partial: true, plannedTotal: this.questions.length } : {}),
+      // Volontairement ABSENTS : experimentalIndex, profile, strengths…
+    };
+  }
+
+  /* Correction QA (laboratoire) : résumé partiel des exercices
+     faits (répondus ou validés, correction vue ou non), une seule
+     fois. null si rien n'a été fait ou si l'appelant n'a pas
+     demandé la conservation (entraînement guidé inchangé). */
+  takePartialSummary() {
+    if (!this.training || !this.recordPartialOnExit ||
+        this.finished || this.partialTaken) return null;
+    const done = this.questions
+      .map((_, i) => i)
+      .filter((i) => this.locked.has(i) ||
+        TestEngine.answerGiven(this.answers[i]));
+    if (!done.length) return null;
+    this.partialTaken = true;
+    this.recordResponseTime();
+    return this.buildTrainingSummary(done, { partial: true });
+  }
+
   finish(timeExpired) {
     if (this.finished) return;
     this.finished = true;
@@ -1063,74 +1304,22 @@ export class TestEngine {
       ? buildDualTaskDetails(this.questions, this.answers, this.responseMs,
         { timestamps: this.dualTimes })
       : null;
-    const details = summary.details.map((d) => {
-      const detail = {
-        questionId: d.question.id,
-        prompt: d.question.prompt,
-        family: d.question.family,
-        domain: domainOf(d.question),
-        level: d.question.level,
-        category: d.question.category,
-        subcategory: d.question.subcategory || d.question.category,
-        correct: d.correct,
-        given: describeAnswer(d.question, d.answer),
-        expected: describeCorrect(d.question),
-        explanation: d.question.explanation,
-        responseMs: d.responseMs,
-        figure: d.question.figure || null,
-      };
-      if (d.question.custom) detail.custom = true;
-      // Étapes 32/34/35 : métadonnées fines pour calibration et rapports.
-      for (const k of ['memoryType','attentionModule','trialType','deferredPhase','deferredGroup','questionVersion','nonverbalType']) {
-        if (typeof d.question[k] === 'string') detail[k] = d.question[k];
-      }
-      if (typeof d.question.previousRuleAnswer === 'number' || typeof d.question.previousRuleAnswer === 'string') {
-        detail.previousRuleAnswer = d.question.previousRuleAnswer;
-      }
-      if (typeof d.question.isTarget === 'boolean') {
-        detail.isTarget = d.question.isTarget;
-        detail.response = d.answer === 0 ? 'target' : d.answer === 1 ? 'non-target' : null;
-      }
-      if (Array.isArray(d.question.choices)) detail.options = d.question.choices.map(String);
-      if (d.question.deferredPhase === 'recall' && this.deferredTimes.presentation) {
-        const recallAt = this.deferredTimes.recall || Date.now();
-        detail.delayActualSec = Math.max(0, Math.round((recallAt - this.deferredTimes.presentation) / 1000));
-      }
-      if (!this.training && !d.correct) detail.errorType = classifyError(detail);
-      return detail;
-    });
+    const details = summary.details.map((d) => this.detailFor(d));
     /* Étape 19 — DÉCISION documentée : l'entraînement marque les questions
        comme vues via recordQuestionUsage (évite les répétitions lors des
        évaluations suivantes) mais n'affecte AUCUN score d'évaluation :
        pas d'entrée dans l'historique, pas d'indice psychométrique. Le
        résumé ci-dessous part uniquement vers l'historique d'entraînement
        séparé, géré par l'appelant (js/training.js). */
-    recordQuestionUsage(summary.details.map((d) => ({
-      questionId: d.question.id, correct: d.correct, practice: d.question.practice,
-    })));
     if (this.training) {
-      const trainingSummary = {
-        id: `train-${Date.now()}`,
-        date: new Date().toISOString(),
-        testId: this.testId,
-        title: this.title,
-        kind: 'training',
-        mode: this.mode,
-        timeExpired: Boolean(timeExpired),
-        durationMs: Date.now() - this.startedAt,
-        total: summary.total,
-        correct: summary.correct,
-        wrong: summary.wrong,
-        percent: summary.percent,
-        avgMs: summary.avgMs,
-        totalMs: summary.totalMs,
-        details,
-        accessibility: this.accessibility,
-        // Volontairement ABSENTS : experimentalIndex, profile, strengths…
-      };
+      const trainingSummary = this.buildTrainingSummary(
+        this.questions.map((_, i) => i), { timeExpired });
       if (this.onFinish) this.onFinish(trainingSummary);
       return;
     }
+    recordQuestionUsage(summary.details.map((d) => ({
+      questionId: d.question.id, correct: d.correct, practice: d.question.practice,
+    })));
     const entry = {
       // entryMeta d'abord : les champs du moteur ci-dessous restent prioritaires.
       ...(this.entryMeta || {}),

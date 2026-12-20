@@ -485,3 +485,19 @@ erreurs restantes, performance, limites psychométriques,
 recommandations). Menu regroupé à 15 entrées (Examinateur, Formes
 parallèles, Mémoire & attention via À propos). PWA cache v7,
 couverture complète vérifiée.
+
+## Renfort du domaine Vitesse (2026-12-20)
+
+Le domaine Vitesse de traitement, le plus mince de la banque, reçoit
+32 définitions originales supplémentaires (`spd-21` à `spd-52`,
+`js/data/speed-extended.js`) : 8 types d'exercices générés (recherche de
+symboles, vigilance visuelle, comparaison de configurations, détection
+d'intrus, appariement rapide, code symbole-chiffre, calcul mental rapide
+en gourdes, suites rapides) × 4 niveaux, 8 définitions par niveau
+(Facile et Intermédiaire servis en mode enfant). Banque : **449
+définitions adulte / 237 enfant**, domaine vitesse **72** (36 enfant,
+18 par niveau), version `2026-12-20-ht-spatial-vitesse`. Unicité des
+réponses re-dérivée automatiquement sur instances et géométrie SVG
+contenue dans le viewBox : `node tools/verify-speed.mjs` (près de 1 000 contrôles).
+Difficultés par construction, non calibrées ; aucun faux QI ni
+diagnostic, vitesse et précision toujours rapportées séparément.

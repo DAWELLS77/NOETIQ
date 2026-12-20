@@ -694,3 +694,80 @@ body.high-contrast .lab-card,body.high-contrast .phase-stepper>li{
 @media(prefers-reduced-motion:reduce){
   .expert-bar .bar-fill,.expert-report .bar-fill{transition:none}
 }
+
+/* ============================================================
+   Corrections QA (chantier 1) — ajouts et surcharges ciblées.
+   ============================================================ */
+:root{--topbar-h:64px}
+/* Les ancres/focus ne passent plus sous l'en-tête sticky. */
+html{scroll-padding-top:calc(var(--topbar-h) + 12px)}
+.topbar{min-height:var(--topbar-h)}
+.vertical-menu{top:var(--topbar-h)}
+
+/* Minuteur + progression toujours visibles pendant la question,
+   sous l'en-tête (jamais recouverts par lui) : bloc sticky compact. */
+.test-sticky{position:sticky;top:var(--topbar-h);z-index:40;
+  background:var(--bg);padding:8px 0 6px;
+  box-shadow:0 6px 12px -10px rgba(16,36,62,.45)}
+.test-sticky .test-head{align-items:flex-start}
+@media(max-width:560px){
+  .test-sticky .test-head h1{font-size:1.05em!important}
+  /* Badges secondaires masqués en sticky mobile, sauf l'étiquette
+     entraînement/exemple et la condition double tâche. */
+  .test-sticky .badge{display:none}
+  .test-sticky .badge-practice,.test-sticky .badge-condition{
+    display:inline-block}
+  .test-counter{font-size:.92em}
+}
+
+/* Pastilles d'entraînement/exemples : bordure pointillée + « E ». */
+.dot.practice-dot{border-style:dashed;border-width:2px}
+.dot.practice-dot.answered{background:var(--ok);border-color:var(--ok)}
+
+/* Focus clavier ≠ sélection (correction QA : l'option D semblait
+   surlignée/sélectionnée au simple focus). Sélection = fond bleu +
+   coche ✓ ; focus = contour seul, fond inchangé. */
+.layout-textuelle .choice:focus-visible,.layout-matrices .choice:focus-visible,
+.layout-spatiale .choice:focus-visible,.layout-memoire .choice:focus-visible,
+.layout-chronometree .choice:focus-visible{
+  border-color:var(--line);background:var(--card);
+  outline:4px solid var(--blue);outline-offset:3px}
+.choice:focus-visible{outline:4px solid var(--blue);outline-offset:3px}
+.choice.selected:focus-visible{border-color:var(--blue);background:var(--blue-soft)}
+/* Survol tactile « collant » : pas de surlignage persistant sans souris. */
+@media(hover:none){
+  .choice:hover{border-color:var(--line)}
+  .choice.selected:hover{border-color:var(--blue)}
+}
+
+/* Toast : fermable au clic, jamais collé au bord bas (zone sûre). */
+.toast{bottom:calc(20px + env(safe-area-inset-bottom,0px));
+  pointer-events:none}
+.toast.show{pointer-events:auto;cursor:pointer}
+
+/* Tableaux petit écran : défilement horizontal SIGNALÉ (indice
+   visible ajouté par enhanceTables, ombres de bord, barre de
+   défilement fine) au lieu d'une coupure silencieuse à droite. */
+.table-wrap{max-width:100%;scrollbar-width:thin;
+  background:
+    linear-gradient(to right,var(--card) 30%,transparent),
+    linear-gradient(to left,var(--card) 30%,transparent) 100% 0,
+    radial-gradient(farthest-side at 0 50%,rgba(16,36,62,.18),transparent),
+    radial-gradient(farthest-side at 100% 50%,rgba(16,36,62,.18),transparent) 100% 0;
+  background-repeat:no-repeat;background-size:28px 100%,28px 100%,14px 100%,14px 100%;
+  background-attachment:local,local,scroll,scroll}
+.table-wrap:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.table-scroll-hint{margin:0 0 6px;color:var(--muted);font-size:.88em;
+  font-weight:600}
+@media(max-width:560px){
+  /* Colonnes lisibles : le tableau défile plutôt que d'écraser. */
+  .table-wrap table{min-width:520px}
+  .table-wrap th,.table-wrap td{white-space:nowrap}
+  .table-wrap td:first-child{white-space:normal;min-width:130px}
+}
+@media print{
+  .test-sticky{position:static;box-shadow:none}
+  .table-scroll-hint{display:none!important}
+  .table-wrap{overflow:visible}
+  .table-wrap table{min-width:0}
+}

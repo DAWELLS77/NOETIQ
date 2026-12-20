@@ -331,3 +331,19 @@ L'architecture prépare ces évolutions sans les simuler.
   corrompues, banque vide, évaluations successives, GitHub Pages) et
   `VALIDATION.md`. Navigation regroupée à 15 entrées. PWA cache v7,
   couverture 71/71 vérifiée par l'audit.
+
+## Renfort Vitesse (2026-12-20)
+
+- **Vitesse étendue** : `data/speed-extended.js` (32 définitions
+  générées `spd-21..52`, 8 types × 4 niveaux, générateurs paramétrés,
+  mélange des choix remappé, `params.check` pour re-dériver la bonne
+  réponse, vérificateur pur `verifySpeedExtendedInstance`). Intégrée à
+  la famille/domaine `speed` dans `questions.js` (entraînement,
+  évaluations et formes parallèles la tirent sans changement de pool :
+  18 définitions/niveau pour 8 emplacements en approfondie adulte,
+  aucune réutilisation entre formes A-D). Banque 449/237, domaine
+  vitesse 72 (36 enfant), version `2026-12-20-ht-spatial-vitesse`.
+  Preuves : `tools/verify-speed.mjs` (9 600 instances, 40 200 SVG
+  parsés, près de 1 000 contrôles, 0 échec). Précache SW complété
+  (`speed-extended.js`) ; bump de `CACHE_VERSION` à faire à
+  l'intégration/publication.

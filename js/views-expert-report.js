@@ -11,7 +11,7 @@
 // aucun percentile, aucun vocabulaire clinique. Échappement
 // systématique et nombres coercés : l'entrée relue peut venir
 // d'une sauvegarde importée.
-import { esc } from './ui.js';
+import { esc, enhanceTables } from './ui.js';
 import { loadHistory } from './storage.js';
 import { formatDuration } from './timer.js';
 import { buildExpertReport } from './expert-report.js';
@@ -127,28 +127,43 @@ export function viewExpertReport(container, { id = null } = {}) {
     ? date.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
     : 'date non enregistrée';
 
+  /* Vue synthétique (correction QA) : sections renumérotées 1 à 3
+     dans CETTE vue — jamais les numéros d'origine de la vue
+     détaillée (qui donnaient des trous du type 4., 12.). Les
+     commentaires forment une section à part entière, en premier. */
   function syntheticHTML() {
     return `
     ${summaryCardsHTML(summary)}
     <section class="card" style="margin-top:16px">
-      <h2>Commentaires descriptifs</h2>
+      <h2>1. Commentaires descriptifs</h2>
       <p class="muted">Chaque commentaire est fondé uniquement sur les
       données observées pendant cette session, avec sa base chiffrée.</p>
       ${commentsHTML(comments)}
     </section>
     <section class="card" style="margin-top:16px">
-      <h2>Résultats par domaine</h2>
+      <h2>2. Résultats par domaine</h2>
       ${domainBarsSVG(domainRows)}
       ${rowsTableHTML(domainRows)}
     </section>
     <section class="card" style="margin-top:16px">
-      <h2>Limites méthodologiques</h2>
+      <h2>3. Limites méthodologiques</h2>
       ${limitsSection ? linesHTML(limitsSection.lines) : ''}
     </section>`;
   }
 
   function detailedHTML() {
+    // Commentaires intégrés au fil du rapport, juste avant les
+    // Limites (section 12) qu'ils annoncent — pas relégués après.
+    const commentsSection = `
+    <section class="card" style="margin-top:16px">
+      <h2>Commentaires descriptifs et leur base</h2>
+      <p class="muted">Commentaires produits uniquement depuis les
+      données observées de cette session, selon des seuils explicites
+      (voir Limites méthodologiques, section suivante).</p>
+      ${commentsHTML(comments)}
+    </section>`;
     const sectionsHTML = sections.map((section, i) => `
+    ${section.id === 'limites' ? commentsSection : ''}
     <section class="card" style="margin-top:16px">
       <h2>${i + 1}. ${esc(section.title)}</h2>
       ${linesHTML(section.lines)}
@@ -158,13 +173,7 @@ export function viewExpertReport(container, { id = null } = {}) {
     return `
     ${summaryCardsHTML(summary)}
     ${sectionsHTML}
-    <section class="card" style="margin-top:16px">
-      <h2>Commentaires descriptifs et leur base</h2>
-      <p class="muted">Commentaires produits uniquement depuis les
-      données observées de cette session, selon des seuils explicites
-      (voir Limites méthodologiques).</p>
-      ${commentsHTML(comments)}
-    </section>`;
+    ${sections.some((s) => s.id === 'limites') ? '' : commentsSection}`;
   }
 
   function render() {
@@ -189,6 +198,7 @@ export function viewExpertReport(container, { id = null } = {}) {
       <a class="btn secondary" href="#/resultats">Tous les résultats</a>
     </p>`;
 
+    enhanceTables(container);
     const detailedButton = container.querySelector('#expert-mode-detaille');
     const syntheticButton = container.querySelector('#expert-mode-synthetique');
     if (detailedButton) {

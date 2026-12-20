@@ -80,6 +80,7 @@ import { analyzeFatigue } from '../js/fatigue.js';
 import {
   PASSATION_PHASES, PASSATION_CONFIGS, passationConfigById, technicalChecks,
   COMPREHENSION_QUESTIONS, checkComprehension, phaseStepperHTML, completeness,
+  sessionProgressLabel,
 } from '../js/passation.js';
 import {
   EXPERT_REPORT_SECTIONS, buildExpertReport, expertComments, FORBIDDEN_REPORT_TERMS,
@@ -762,7 +763,7 @@ console.log('== Étapes 21-25 : accessibilité, PDF, sécurité, PWA, audit ==')
     'banque : aucun euro/centime dans les exercices (gourdes uniquement)');
   ok(/gourdes/.test(bankSources), 'banque : monnaie en gourdes présente');
   const questionsSrc = readFileSync(new URL('../js/questions.js', import.meta.url), 'utf8');
-  ok(questionsSrc.includes("ITEM_BANK_VERSION = '2026-12-20-ht-spatial'"),
+  ok(questionsSrc.includes("ITEM_BANK_VERSION = '2026-12-20-ht-spatial-vitesse'"),
     'version de banque adaptation haïtienne déclarée');
   const audit = readFileSync(new URL('../AUDIT.md', import.meta.url), 'utf8');
   ok(audit.includes('NOETIQ') && !audit.includes('IQ TEST PRO'), 'AUDIT.md présent, nom NOETIQ');
@@ -947,8 +948,8 @@ console.log('== Étapes 31-35 : psychométrie, calibration, formes, mémoire/att
 
   ok(memoryAdvancedBank.length === 42, '34 : 42 définitions mémoire avancée');
   ok(attentionBank.length === 32, '35 : 32 définitions attention/flexibilité');
-  ok(totalBankSize('adult') === 417 && totalBankSize('child') === 221,
-    `36 : banque totale 417 adulte / 221 enfant (${totalBankSize('adult')}/${totalBankSize('child')})`);
+  ok(totalBankSize('adult') === 449 && totalBankSize('child') === 237,
+    `36 : banque totale 449 adulte / 237 enfant (${totalBankSize('adult')}/${totalBankSize('child')})`);
   const battery = buildMemoryAttentionBattery('adult');
   const phases = battery.questions.map((q) => q.deferredPhase).filter(Boolean);
   ok(phases[0] === 'presentation' && phases.includes('recall') && phases.includes('recognition'),
@@ -1261,7 +1262,7 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     '46 : export complet valide (laboratoire inclus)');
   // GitHub Pages : chemins relatifs + précache complet.
   const sw46 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw46.includes("CACHE_VERSION = 'v7'")
+  ok(sw46.includes("CACHE_VERSION = 'v8'")
     && ['passation','expert-report','lab','nonverbal','ergonomics'].every((m) => sw46.includes(`./js/${m}.js`))
     && !/['"]\/js\//.test(sw46),
     '46 : PWA v7, nouveaux modules précachés, chemins relatifs');
@@ -1273,9 +1274,92 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
 }
 
 
+
+/* --- Corrections QA (chantier 1) : compteurs séparés, exemples,
+   laboratoire partiel, toast, menu, tableaux, double tâche. --- */
+{
+  const src = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const labelFam = sessionProgressLabel({
+    kind: 'evaluation', index: 1,
+    questions: [{ practice: true }, { practice: true }, {}, {}, {}],
+    answers: [1, null, null, null, null],
+  });
+  ok(labelFam.includes('Entraînement (non noté)') &&
+    labelFam.includes('exercice 2 sur 2') && labelFam.includes('0/3 répondue(s)'),
+    'QA : reprise familiarisation hors compteur noté');
+  const labelScored = sessionProgressLabel({
+    kind: 'evaluation', index: 3,
+    questions: [{ practice: true }, { practice: true }, {}, {}, {}],
+    answers: [1, 1, 0, null, null],
+  });
+  ok(labelScored.includes('Question notée 2 sur 3') &&
+    labelScored.includes('1 répondue(s)'),
+    'QA : reprise notée sans entraînement');
+  const partialEntry = cleanHistoryEntry({
+    id: 'qa-partial', date: new Date().toISOString(), title: 'Labo',
+    kind: 'lab', labId: 'logique', total: 2, correct: 1, percent: 50,
+    partial: true, plannedTotal: 6, details: [],
+  });
+  ok(partialEntry && partialEntry.partial === true &&
+    partialEntry.plannedTotal === 6,
+    'QA : série labo interrompue conservée (partial/plannedTotal)');
+  const engineSrc = src('../js/test-engine.js');
+  ok(engineSrc.includes('Entraînement (non noté)') &&
+    engineSrc.includes('Exemple non noté') &&
+    engineSrc.includes('isPracticeExample') &&
+    engineSrc.includes('Condition simple (référence) — rien à retenir') &&
+    engineSrc.includes('takePartialSummary') &&
+    engineSrc.includes('recordPartialOnExit'),
+    'QA : moteur compteurs/exemples/baseline/partiel');
+  const uiSrc = src('../js/ui.js');
+  ok(uiSrc.includes('export function hideToast') &&
+    uiSrc.includes('export function enhanceTables') &&
+    uiSrc.includes('table-scroll-hint'),
+    'QA : toast fermable + tableaux signalés');
+  const appSrc = src('../js/app.js');
+  ok(appSrc.includes('hideToast({ keepFresh: true })') &&
+    appSrc.includes('enhanceTables(container)') &&
+    appSrc.includes('recordPartialOnExit: true'),
+    'QA : routeur toast/tableaux + labo partiel branché');
+  const navSrc = src('../js/navigation.js');
+  ok(navSrc.includes("label: 'Analyse comportementale'") &&
+    navSrc.includes('syncMenuToggle') &&
+    navSrc.includes("menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'"),
+    'QA : menu harmonisé + aria-label synchronisé');
+  const passationViewSrc = src('../js/views-passation.js');
+  ok(passationViewSrc.includes('savedConfig') &&
+    passationViewSrc.includes('Passation sauvegardée en cours'),
+    'QA : configuration passation reflète la session sauvegardée');
+  const labViewSrc = src('../js/views-lab.js');
+  ok(labViewSrc.includes('onPartial') &&
+    labViewSrc.includes('Série interrompue'),
+    'QA : laboratoire enregistre les exercices faits');
+  const expertViewSrc = src('../js/views-expert-report.js');
+  ok(expertViewSrc.includes('<h2>1. Commentaires descriptifs</h2>') &&
+    expertViewSrc.includes('<h2>2. Résultats par domaine</h2>') &&
+    expertViewSrc.includes('<h2>3. Limites méthodologiques</h2>'),
+    'QA : rapport synthétique renuméroté sans trous');
+  const cssQa = src('../css/style.css');
+  ok(cssQa.includes('.test-sticky') &&
+    cssQa.includes('scroll-padding-top') &&
+    cssQa.includes('.table-scroll-hint') &&
+    cssQa.includes('.dot.practice-dot'),
+    'QA : sticky minuteur/progression + tableaux + pastilles E');
+  console.log('  corrections QA chantier 1 OK');
+}
+
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);
 if (failures) {
   console.error('VÉRIFICATION ÉCHOUÉE');
   process.exit(1);
 }
 console.log('VÉRIFICATION RÉUSSIE');
+
+// --- Intégration corrections QA + Vitesse + pilote ---
+{
+  const fs = await import('node:fs');
+  ok(fs.existsSync(new URL('../PILOTE.md', import.meta.url)), 'pilote : PILOTE.md présent');
+  const pilote = fs.readFileSync(new URL('../PILOTE.md', import.meta.url), 'utf8');
+  ok(/consentement/i.test(pilote) && /anonym/i.test(pilote), 'pilote : consentement et anonymisation documentés');
+  ok(!/QI officiel garanti|normes validées garanties/i.test(pilote), 'pilote : aucune promesse de normes/QI');
+}
