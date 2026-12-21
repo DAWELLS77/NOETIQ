@@ -53,6 +53,9 @@ import {
   setAchievementsInTest,
 } from './views-achievements.js';
 import { viewDefis } from './views-defis.js';
+import {
+  viewAuditory, viewAuditoryTraining, viewAuditoryEvaluation,
+} from './views-auditory.js';
 import './pwa.js'; // PWA : service worker + notification de mise à jour (étape 24)
 
 const container = document.getElementById('contenu');
@@ -501,7 +504,10 @@ function render() {
   } else if (route === '#/passation') viewPassation(container, ctx);
   else if (route.startsWith('#/rapport-expert/')) {
     viewExpertReport(container, { ...ctx, id: route.slice('#/rapport-expert/'.length) });
-  } else if (route === '#/laboratoire') viewLab(container, ctx);
+  } else if (route === '#/laboratoire-auditif') viewAuditory(container, ctx);
+  else if (route === '#/laboratoire-auditif/entrainement') viewAuditoryTraining(container, ctx);
+  else if (route === '#/laboratoire-auditif/evaluation') viewAuditoryEvaluation(container, ctx);
+  else if (route === '#/laboratoire') viewLab(container, ctx);
   else if (route.startsWith('#/laboratoire/')) {
     viewLabDetail(container, { ...ctx, id: route.slice('#/laboratoire/'.length) });
   } else if (route === '#/non-verbal') viewNonverbal(container, ctx);

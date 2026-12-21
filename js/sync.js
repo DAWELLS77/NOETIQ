@@ -29,6 +29,7 @@ import {
 } from './storage.js';
 // Étape 58 : fusion de la collection de succès (union, sans doublon).
 import { mergeAchievementStates } from './achievements.js';
+import { mergeAuditoryStates } from './auditory.js';
 
 const STATE_KEY = 'noetiq-sync-state';
 const TABLE_PATH = '/rest/v1/noetiq_data';
@@ -352,6 +353,10 @@ export function mergeBackups(local, remote) {
         || isPlainObject(remoteData.achievements))
         ? mergeAchievementStates(localData.achievements, remoteData.achievements)
         : null,
+      auditoryLab: (isPlainObject(localData.auditoryLab)
+        || isPlainObject(remoteData.auditoryLab))
+        ? mergeAuditoryStates(localData.auditoryLab, remoteData.auditoryLab)
+        : null,
     },
   };
 }
@@ -386,6 +391,7 @@ export function buildSyncPayload() {
       examinerSessions: Array.isArray(data.examinerSessions) ? data.examinerSessions : [],
       labHistory: Array.isArray(data.labHistory) ? data.labHistory : [],
       achievements: isPlainObject(data.achievements) ? data.achievements : null,
+      auditoryLab: isPlainObject(data.auditoryLab) ? data.auditoryLab : null,
       normTable: data.normTable ?? null,
     },
   };

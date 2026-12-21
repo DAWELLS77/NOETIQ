@@ -82,10 +82,26 @@ export function viewDefis(container) {
     </article>
   </div>
 
+  <div class="grid grid-2" style="margin-top:16px">
+    <article class="card family-card">
+      <div class="icon">${icon('play', 26)}</div>
+      <h3>🎧 Laboratoire auditif</h3>
+      <p>15 familles, 150 exercices auditifs originaux : mémoire,
+      rythme, attention, compréhension orale… Entraînement libre ou
+      évaluation contrôlée, historiques séparés.</p>
+      <div class="meta-row">
+        <span class="badge">150 exercices</span>
+        <span class="badge">Score expérimental, pas un QI</span>
+      </div>
+      <a class="btn" href="#/laboratoire-auditif">Entrer au laboratoire auditif</a>
+    </article>
+  </div>
+
   <h2>Explorer aussi</h2>
   <div class="hub-grid">
     <a class="hub-link" href="#/entrainement"><strong>Entraînement</strong><span>Séries par domaine, historique d’entraînement</span></a>
     <a class="hub-link" href="#/laboratoire"><strong>Laboratoire cognitif</strong><span>Les six laboratoires d’exploration</span></a>
+    <a class="hub-link" href="#/laboratoire-auditif"><strong>🎧 Laboratoire auditif</strong><span>Entraînement et évaluation auditifs</span></a>
     <a class="hub-link" href="#/collection"><strong>Ma collection</strong><span>Succès, XP et niveau</span></a>
     <a class="hub-link" href="#/tests"><strong>Tests</strong><span>Évaluations et parcours guidés</span></a>
   </div>`;

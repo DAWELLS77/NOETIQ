@@ -33,6 +33,7 @@ export const NAV_ITEMS = [
   {
     route: '#/defis', label: 'Défis', icon: 'target',
     match: (r) => r.startsWith('#/defis') || r.startsWith('#/entrainement')
+      || r.startsWith('#/laboratoire-auditif')
       || r.startsWith('#/laboratoire'),
   },
   {
@@ -83,6 +84,9 @@ export const ROUTE_PATHS = [
   { route: '#/entrainement', section: 'Défis', via: 'Défis → Entraînement (quotidien, hebdomadaire, progressifs)' },
   { route: '#/laboratoire', section: 'Défis', via: 'Défis → Laboratoire cognitif (défis spéciaux)' },
   { route: '#/laboratoire/exemple', section: 'Défis', via: 'Laboratoire → laboratoire précis', detail: true },
+  { route: '#/laboratoire-auditif', section: 'Défis', via: 'Défis → Laboratoire auditif' },
+  { route: '#/laboratoire-auditif/entrainement', section: 'Défis', via: 'Laboratoire auditif → Entraînement', detail: true },
+  { route: '#/laboratoire-auditif/evaluation', section: 'Défis', via: 'Laboratoire auditif → Évaluation', detail: true },
   // Collection → …
   { route: '#/scientifique', section: 'Collection', via: 'Collection → Tableau de bord scientifique' },
   // Profil → …

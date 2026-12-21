@@ -248,6 +248,15 @@ export function viewLab(container, ctx = {}) {
     }).join('')}
   </div>
 
+  <h2>🎧 Laboratoire auditif</h2>
+  <div class="card">
+    <p>Un laboratoire dédié aux sons : 15 familles, 150 exercices
+    auditifs originaux (mémoire auditive, rythme, attention,
+    compréhension orale…), en entraînement libre ou en évaluation
+    contrôlée, avec historiques séparés.</p>
+    <p><a class="btn" href="#/laboratoire-auditif">Entrer au laboratoire auditif</a></p>
+  </div>
+
   <h2 id="defis-speciaux">Défis spéciaux</h2>
   <p class="lead">Des formats imposés, en mode chronométré : matrices
   successives, mémoire croissante, règle à découvrir, figure à

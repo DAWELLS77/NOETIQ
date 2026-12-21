@@ -23,6 +23,8 @@ import { cleanJournal, cleanSessionConditions } from './session-conditions.js';
 // Étape 58 : état de collection (succès/XP), module pur sans import
 // (aucun cycle) ; son assainissement fait foi ici aussi.
 import { cleanAchievementState } from './achievements.js';
+// Étapes 59-60 : laboratoire auditif (module pur, aucun cycle).
+import { cleanAuditoryState } from './auditory.js';
 
 const PREFIX = 'iqtestpro.';
 export const SCHEMA_VERSION = 2;
@@ -33,6 +35,7 @@ export const DATA_KEYS = [
   'labHistory', // étape 43 : laboratoire cognitif, séparé des évaluations
   'importedQuestionnaires', // étape 53 : questionnaires importés (local, jamais synchronisés)
   'achievements', // étape 58 : collection de succès/XP (séparée des résultats)
+  'auditoryLab', // étapes 59-60 : laboratoire auditif (historiques séparés)
   'schemaVersion',
 ];
 const memoryFallback = new Map();
@@ -636,6 +639,18 @@ export function saveAchievements(state) {
   return save('achievements', cleanAchievementState(state));
 }
 
+/* ---------- Étapes 59-60 : laboratoire auditif, STRICTEMENT séparé ----------
+   Clé propre 'auditoryLab' : historiques entraînement/évaluation
+   distincts, jamais lus par le scoring psychométrique, jamais
+   mélangés à l'historique d'évaluations. Incluse dans la sauvegarde
+   complète, effacée par « Tout effacer » via DATA_KEYS. */
+export function loadAuditoryState() {
+  return cleanAuditoryState(load('auditoryLab', null));
+}
+export function saveAuditoryState(state) {
+  return save('auditoryLab', cleanAuditoryState(state));
+}
+
 /* ---------- Étape 20 : sessions examinateur ---------- */
 
 export function cleanExaminerSession(raw) {
@@ -717,6 +732,7 @@ export function exportAllData() {
       examinerSessions: loadExaminerSessions(),
       labHistory: loadLabHistory(),
       achievements: loadAchievements(),
+      auditoryLab: loadAuditoryState(),
       normTable: isPlainObject(normTable) ? cleanPlainData(normTable) : null,
     },
   };
@@ -776,6 +792,8 @@ export function validateBackup(raw) {
     labHistory: rawLab ? cleanHistoryList(rawLab, 300) : null,
     achievements: section('achievements', 'object')
       ? cleanAchievementState(src.achievements) : null,
+    auditoryLab: section('auditoryLab', 'object')
+      ? cleanAuditoryState(src.auditoryLab) : null,
     normTable: section('normTable', 'object') ? cleanPlainData(src.normTable) : null,
   };
   if (src.session && !data.session) {
@@ -793,6 +811,8 @@ export function validateBackup(raw) {
     examinerSessions: data.examinerSessions ? data.examinerSessions.length : 0,
     labHistory: data.labHistory ? data.labHistory.length : 0,
     achievements: data.achievements ? Object.keys(data.achievements.unlocked).length : 0,
+    auditorySessions: data.auditoryLab
+      ? data.auditoryLab.training.length + data.auditoryLab.evaluation.length : 0,
     hasProfile: Boolean(data.profile),
     hasSettings: Boolean(data.settings),
     hasSession: Boolean(data.session),
@@ -834,6 +854,7 @@ export function importBackup(raw) {
     ['examinerSessions', data.examinerSessions],
     ['labHistory', data.labHistory],
     ['achievements', data.achievements],
+    ['auditoryLab', data.auditoryLab],
   ];
   for (const [key, value] of writes) {
     const done = value === null ? (remove(key), true) : save(key, value);

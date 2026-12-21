@@ -1301,7 +1301,7 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     '46 : export complet valide (laboratoire inclus)');
   // GitHub Pages : chemins relatifs + précache complet.
   const sw46 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw46.includes("CACHE_VERSION = 'v21'")
+  ok(sw46.includes("CACHE_VERSION = 'v22'")
     && ['passation','expert-report','lab','nonverbal','ergonomics',
       'supabase-config','auth','sync','views-account']
       .every((m) => sw46.includes(`./js/${m}.js`))
@@ -1589,7 +1589,7 @@ console.log('== Compte Google / Supabase (optionnel) ==');
 
   // 7) Service worker : précache compte + cross-origin non intercepté.
   const swAccount = src('../service-worker.js');
-  ok(swAccount.includes("CACHE_VERSION = 'v21'"), 'SW : version v21 (corrections visuelles QA)');
+  ok(swAccount.includes("CACHE_VERSION = 'v22'"), 'SW : version v22 (laboratoire auditif)');
   for (const f of ['supabase-config', 'auth', 'sync', 'views-account']) {
     ok(swAccount.includes(`'./js/${f}.js'`), `SW : précache js/${f}.js`);
   }
@@ -1842,11 +1842,11 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
   ok(viewsSrc52.includes('#/importer') && viewsSrc52.includes('Banque de tests'),
     'étapes 52-53 : accès depuis À propos / outils avancés');
   const swSrc = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(swSrc.includes("CACHE_VERSION = 'v21'")
+  ok(swSrc.includes("CACHE_VERSION = 'v22'")
     && swSrc.includes('./js/test-bank.js')
     && swSrc.includes('./js/questionnaire-import.js')
     && swSrc.includes('./js/views-import.js'),
-    'étapes 52-54 : nouveaux modules précachés, CACHE_VERSION v21 (corrections visuelles QA)');
+    'étapes 52-54 : nouveaux modules précachés, CACHE_VERSION v22 (corrections visuelles QA)');
 
   // Étape 53 : JSON strict, manques signalés, jamais inventés.
   const demoMeta = {
@@ -2216,10 +2216,10 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
     && viewsImport55.includes('temps restant') && viewsImport55.includes('Durée déclarée écoulée'),
     'étape 55 : familiarisation non notée + chronomètre conforme à la durée déclarée');
   const sw55 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw55.includes("CACHE_VERSION = 'v21'")
+  ok(sw55.includes("CACHE_VERSION = 'v22'")
     && sw55.includes('./js/authentic-tests.js') && sw55.includes('./js/views-authentic.js')
     && sw55.includes('./js/instrument-comparison.js') && sw55.includes('./js/views-comparison.js'),
-    'étapes 55-56 : nouveaux modules précachés, CACHE_VERSION v21 (corrections visuelles QA)');
+    'étapes 55-56 : nouveaux modules précachés, CACHE_VERSION v22 (corrections visuelles QA)');
   const css55 = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
   ok(css55.includes('.authentic-card') && css55.includes('.tab-panel[hidden]{display:block!important}'),
     'étapes 55-56 : cartes mobile sans débordement, impression tout visible');
@@ -2516,7 +2516,7 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
   ok(Object.keys(storage58.loadAchievements().unlocked).length === 0,
     'étape 58 : Tout effacer efface aussi la collection');
 
-  // Câblage : route, menu vertical, accueil, hooks, précache v21, CSS.
+  // Câblage : route, menu vertical, accueil, hooks, précache v22, CSS.
   const app58 = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   ok(app58.includes("route === '#/collection'") && app58.includes('viewCollection(container, ctx)')
     && app58.includes('evaluateAchievementsNow') && app58.includes('flushPendingNotifications')
@@ -2539,9 +2539,9 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
     && viewsAch58.includes('date-recente') && viewsAch58.includes('inTest'),
     'étape 58 : page collection (filtres, tri par date, secrets masqués, aria-live, file hors test)');
   const sw58 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw58.includes("CACHE_VERSION = 'v21'")
+  ok(sw58.includes("CACHE_VERSION = 'v22'")
     && sw58.includes('./js/achievements.js') && sw58.includes('./js/views-achievements.js'),
-    'étape 58 : nouveaux modules précachés, CACHE_VERSION v21 (corrections visuelles QA)');
+    'étape 58 : nouveaux modules précachés, CACHE_VERSION v22 (corrections visuelles QA)');
   const css58 = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
   ok(css58.includes('.collection-grid') && css58.includes('.achievement-notification')
     && css58.includes('.rarity-mythique'),
@@ -2675,11 +2675,11 @@ console.log('== Étape 57 : refonte UX/UI, navigation 5 sections ==');
       `étape 57 : contraste ${label} ${r.toFixed(2)}:1 ≥ ${min}:1`);
     console.log(`  contraste ${label} : ${r.toFixed(2)}:1`);
   }
-  // Hors ligne / performance : v21, nouveau module précaché,
+  // Hors ligne / performance : v22, nouveau module précaché,
   // aucune ressource externe dans la coquille.
   const sw57 = read57('service-worker.js');
-  ok(sw57.includes("CACHE_VERSION = 'v21'") && sw57.includes('./js/views-defis.js'),
-    'étape 57 : CACHE_VERSION v21, views-defis.js précaché');
+  ok(sw57.includes("CACHE_VERSION = 'v22'") && sw57.includes('./js/views-defis.js'),
+    'étape 57 : CACHE_VERSION v22, views-defis.js précaché');
   ok(!/https?:\/\//.test(index57 + css57),
     'étape 57 : aucune dépendance externe (coquille + CSS)');
   console.log('  étape 57 : 5 sections, chemins ≤2 clics, accueil, thème, animations, contrastes OK');
@@ -2725,9 +2725,265 @@ console.log('== Étape 57 : refonte UX/UI, navigation 5 sections ==');
     && cssQa.includes('animation:card-in .18s ease both')
     && cssQa.includes('body.reduced-motion .container,'),
     'QA visuel : fondu d’entrée adouci, coupé si animations réduites');
-  ok(swQa.includes("CACHE_VERSION = 'v21'"),
-    'QA visuel : CACHE_VERSION v21');
+  ok(swQa.includes("CACHE_VERSION = 'v22'"),
+    'QA visuel : CACHE_VERSION v22');
   console.log('  QA visuel : toasts, textes, fondu OK');
+}
+
+
+/* --- Étapes 59-60 : laboratoire auditif + double mode ---
+   15 familles, 150 exercices originaux distincts, générateurs
+   déterministes par graine, réponses correctes uniques et
+   vérifiables, séparation entraînement/évaluation, historiques
+   séparés, aucun QI, cache v22 et précache complet. */
+{
+  const aud = await import('../js/auditory.js');
+  const audio = await import('../js/audio-engine.js');
+  const readAud = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+
+  ok(aud.AUDITORY_FAMILIES.length === 15,
+    `étape 59 : 15 familles auditives (${aud.AUDITORY_FAMILIES.length})`);
+  ok(aud.AUDITORY_EXERCISES.length >= 150,
+    `étape 59 : au moins 150 exercices (${aud.AUDITORY_EXERCISES.length})`);
+  const audIds = new Set();
+  for (const family of aud.AUDITORY_FAMILIES) {
+    const pool = aud.exercisesForFamily(family.id);
+    ok(pool.length >= 10,
+      `étape 59 : famille ${family.id} ≥ 10 exercices (${pool.length})`);
+    for (const ex of pool) {
+      ok(!audIds.has(ex.id), `étape 59 : id unique ${ex.id}`);
+      audIds.add(ex.id);
+      ok(Boolean(ex.name && ex.description && ex.instruction
+        && ex.progression && ex.durationSec > 0 && ex.maxScore > 0),
+        `étape 59 : fiche complète ${ex.id}`);
+    }
+  }
+  // Chaque exercice : déterministe par graine, réponse parfaite = 1,
+  // choix distincts contenant la bonne réponse, stimulus présent.
+  for (const ex of aud.AUDITORY_EXERCISES) {
+    for (const level of [1, 3, 6]) {
+      for (const seed of ['graine-a', 'graine-b']) {
+        const inst = aud.generateAuditoryInstance(ex.id, { level, seed });
+        const again = aud.generateAuditoryInstance(ex.id, { level, seed });
+        ok(JSON.stringify(inst) === JSON.stringify(again),
+          `étape 59 : déterminisme ${ex.id} niveau ${level}`);
+        const perfect = aud.scoreAuditoryInstance(
+          inst, aud.perfectAuditoryResponse(inst));
+        ok(perfect.score01 === 1 && perfect.correct === true,
+          `étape 59 : réponse parfaite corrigée à 1 (${ex.id} n${level})`);
+        const wrong = aud.scoreAuditoryInstance(inst, null);
+        ok(wrong.score01 === 0,
+          `étape 59 : omission corrigée à 0 (${ex.id} n${level})`);
+        ok((inst.stimulus && inst.stimulus.length > 0)
+          || (inst.learnStimulus && inst.learnStimulus.length > 0),
+          `étape 59 : stimulus présent ${ex.id}`);
+        if (inst.choices) {
+          const keys = inst.choices.map((c) => JSON.stringify(c));
+          ok(new Set(keys).size === keys.length,
+            `étape 59 : choix distincts ${ex.id}`);
+          ok(keys.includes(JSON.stringify(inst.correctAnswer)),
+            `étape 59 : bonne réponse parmi les choix ${ex.id}`);
+        }
+        // Fréquences bornées, jamais agressives.
+        for (const step of [...(inst.stimulus || []), ...(inst.learnStimulus || [])]) {
+          if (step.type === 'tone') {
+            ok(step.freq >= audio.FREQ_MIN && step.freq <= audio.FREQ_MAX
+              && (step.gain ?? 0.5) <= 0.9,
+              `étape 59 : fréquence/volume sûrs ${ex.id}`);
+          }
+          if (step.type === 'synth') {
+            ok(audio.SYNTH_KINDS.includes(step.kind),
+              `étape 59 : recette synthétisée connue ${step.kind}`);
+          }
+        }
+      }
+    }
+  }
+  // Sons synthétisés : étiquette honnête, recettes complètes.
+  ok(aud.SYNTH_SOUNDS.every((s) => /synthétis/.test(s.label)
+    && audio.SYNTH_KINDS.includes(s.kind)),
+    'étape 59 : sons synthétisés étiquetés honnêtement, recettes complètes');
+  ok(audio.VOLUME_MAX <= 0.9 && audio.FREQ_MAX <= 6000,
+    'étape 59 : volume et fréquences plafonnés');
+  // Niveaux 1-6 nommés, adaptation jamais après une seule réponse.
+  ok(aud.AUDITORY_LEVELS.length === 6
+    && aud.AUDITORY_LEVELS.map((l) => l.name).join('|')
+      === 'Débutant|Facile|Intermédiaire|Avancé|Expert|Maître',
+    'étape 59 : 6 niveaux nommés');
+  ok(aud.nextAuditoryLevel(2, [1]) === 2
+    && aud.nextAuditoryLevel(2, [1, 1]) === 2
+    && aud.nextAuditoryLevel(2, [1, 1, 1]) === 3
+    && aud.nextAuditoryLevel(3, [0, 0.2, 0.1]) === 2,
+    'étape 59 : adaptation sur plusieurs performances seulement');
+  // Règles double mode strictement séparées.
+  const trainRules = aud.auditorySessionRules('training', 'entrainement');
+  const challengeRules = aud.auditorySessionRules('training', 'challenge');
+  const evalRules = aud.auditorySessionRules('evaluation');
+  ok(trainRules.replay === 'unlimited' && trainRules.explanation === 'immediate',
+    'étape 60 : entraînement = réécoutes libres + explications immédiates');
+  ok(challengeRules.explanation === 'end',
+    'étape 60 : challenge sans aide immédiate');
+  ok(evalRules.replay === 'controlled' && evalRules.explanation === 'end'
+    && evalRules.hints === false && evalRules.familiarization === true
+    && evalRules.interruptionCountsAsWrong === false,
+    'étape 60 : évaluation = répétitions contrôlées, aucune correction pendant, interruption non pénalisée');
+  const memoryInst = aud.generateAuditoryInstance(
+    'aud-memoire-immediate-chiffres-ordre', { level: 2, seed: 'x' });
+  ok(aud.replayLimitFor(memoryInst, evalRules) === 0
+    && aud.replayLimitFor(memoryInst, trainRules) === Infinity,
+    'étape 60 : mémoire = une seule écoute en évaluation, illimité en entraînement');
+  // Formats d'évaluation et sessions équilibrées.
+  ok(aud.EVALUATION_FORMATS.map((f) => f.id).join('|')
+    === 'courte|standard|approfondie|specialisee',
+    'étape 60 : 4 formats d’évaluation');
+  for (const fmt of aud.EVALUATION_FORMATS) {
+    const session = aud.buildAuditorySession({
+      mode: 'evaluation', format: fmt.id,
+      familyId: 'rythme', seed: `fmt-${fmt.id}`,
+    });
+    ok(session.scoredCount === fmt.items && session.practiceItem
+      && session.practiceItem.practice === true,
+      `étape 60 : format ${fmt.id} = ${fmt.items} notés + familiarisation`);
+    if (fmt.id === 'specialisee') {
+      ok(session.items.every((i) => i.family === 'rythme' || i.filler),
+        'étape 60 : spécialisée = une seule famille (+ intermédiaires différés)');
+    }
+  }
+  const mixedEval = aud.buildAuditorySession({
+    mode: 'evaluation', format: 'standard', seed: 'mixte',
+  });
+  ok(new Set(mixedEval.items.map((i) => i.family)).size >= 10,
+    'étape 60 : évaluation standard équilibrée entre familles');
+  // Différé : apprentissage avant rappel, intermédiaires entre les deux.
+  const deferredSession = aud.buildAuditorySession({
+    mode: 'training', familyId: 'memoire-differee', seed: 'diff',
+  });
+  const phases = deferredSession.items.map((i) => i.phase || 'filler');
+  ok(phases.includes('learn') && phases.includes('recall')
+    && phases.indexOf('learn') < phases.indexOf('recall'),
+    'étape 59 : différé = apprentissage puis rappel après intermédiaires');
+  // Évitement des stimuli déjà vus.
+  const firstSession = aud.buildAuditorySession({
+    mode: 'training', familyId: 'discrimination', seed: 'usage-1',
+  });
+  const usage = {};
+  firstSession.items.forEach((i) => { if (i.usageKey) usage[i.usageKey] = 1; });
+  const secondSession = aud.buildAuditorySession({
+    mode: 'training', familyId: 'discrimination', seed: 'usage-1', usage,
+  });
+  ok(secondSession.items.every((i) => !usage[i.usageKey]),
+    'étape 60 : stimuli déjà vus évités via le suivi d’usage');
+  // Résumé : score expérimental, aucun champ QI/percentile/standardisé.
+  const results = mixedEval.items
+    .filter((i) => i.phase !== 'learn')
+    .map((inst) => ({
+      family: inst.family, level: inst.level,
+      ...aud.scoreAuditoryInstance(inst, aud.perfectAuditoryResponse(inst)),
+      responseMs: 1200,
+    }));
+  const summary = aud.summarizeAuditorySession(mixedEval, results);
+  ok(summary.experimentalScore === 100 && summary.accuracy === 100
+    && /expérimental/i.test(summary.scoreLabel)
+    && /pas un QI/i.test(summary.scoreLabel),
+    'étape 59 : résumé parfait = score auditif expérimental 100/100');
+  ok(!('iq' in summary) && !('qi' in summary) && !('percentile' in summary)
+    && !('standardized' in summary) && !('standardise' in summary),
+    'étape 59 : aucun QI/percentile/standardisé produit');
+  ok(summary.families.length >= 10
+    && summary.families.every((f) => 'omissions' in f
+      && 'falseAlarms' in f && 'meanResponseMs' in f
+      && 'regularity' in f && 'maxLevel' in f),
+    'étape 59 : notation distincte par famille complète');
+  // Historiques séparés, sessions modifiées exclues des stats.
+  let state = aud.defaultAuditoryState();
+  const mkEntry = (mode, modified = false) => ({
+    id: `test-${mode}-${modified}-${Math.random()}`,
+    date: new Date().toISOString(), mode,
+    format: mode === 'evaluation' ? 'courte' : null,
+    accompaniment: mode === 'training' ? 'entrainement' : null,
+    familyId: null, modified, scored: 10, correct: 8, accuracy: 80,
+    experimentalScore: 80, omissions: 1, falseAlarms: 0,
+    meanResponseMs: 1500, regularity: 70, maxLevel: 3,
+    durationMs: 300000, interruptions: 0, deferredDelaysMs: [],
+    families: [{ family: 'rythme', total: 10, correct: 8, accuracy: 80,
+      omissions: 1, falseAlarms: 0, meanResponseMs: 1500,
+      regularity: 70, maxLevel: 3 }],
+    results: [],
+  });
+  state = aud.recordAuditorySession(state, mkEntry('training')).state;
+  state = aud.recordAuditorySession(state, mkEntry('evaluation')).state;
+  state = aud.recordAuditorySession(state, mkEntry('training', true)).state;
+  ok(state.training.length === 2 && state.evaluation.length === 1,
+    'étape 60 : historiques entraînement/évaluation séparés');
+  const profileAud = aud.auditoryProfile(state);
+  ok(profileAud.training.sessions === 1
+    && profileAud.training.modifiedSessions === 1
+    && profileAud.evaluation.sessions === 1,
+    'étape 60 : sessions modifiées étiquetées et exclues des stats originales');
+  ok(/apprentissage/i.test(profileAud.learningNote)
+    && /pas un QI|ni un QI/i.test(profileAud.disclaimer),
+    'étape 60 : profil honnête (apprentissage ≠ capacité générale, pas de QI)');
+  // Succès auditifs séparés des 500, XP plafonné.
+  ok(aud.AUDITORY_ACHIEVEMENTS.length >= 10,
+    `étape 60 : succès auditifs spécifiques (${aud.AUDITORY_ACHIEVEMENTS.length})`);
+  const evaluated = aud.evaluateAuditoryAchievements(state);
+  ok(evaluated.newlyUnlocked.some((a) => a.id === 'aud-premiere-session')
+    && evaluated.newlyUnlocked.some((a) => a.id === 'aud-evaluation'),
+    'étape 60 : succès première session + évaluation débloqués');
+  let xpState = aud.defaultAuditoryState();
+  for (let i = 0; i < 6; i += 1) {
+    xpState = aud.recordAuditorySession(xpState, mkEntry('evaluation'),
+      { dateStr: '2026-12-21' }).state;
+  }
+  ok((xpState.xpByDay['2026-12-21'] || 0) <= aud.AUDITORY_DAILY_XP_CAP,
+    'étape 60 : XP auditif plafonné par jour (anti-farm)');
+  // Fusion synchronisation sans mélanger les historiques.
+  const merged = aud.mergeAuditoryStates(state, aud.defaultAuditoryState());
+  ok(merged.training.length === 2 && merged.evaluation.length === 1,
+    'étape 60 : fusion sync préserve la séparation des historiques');
+  // Câblage : routes, navigation, cartes, stockage, précache v22.
+  const appAud = readAud('js/app.js');
+  const navAud = readAud('js/navigation.js');
+  const viewsAud = readAud('js/views-auditory.js');
+  const storageAud = readAud('js/storage.js');
+  const swAud = readAud('service-worker.js');
+  const cssAud = readAud('css/style.css');
+  ok(appAud.includes("route === '#/laboratoire-auditif'")
+    && appAud.includes("route === '#/laboratoire-auditif/entrainement'")
+    && appAud.includes("route === '#/laboratoire-auditif/evaluation'"),
+    'étapes 59-60 : routes laboratoire auditif branchées');
+  ok(navAud.includes('#/laboratoire-auditif')
+    && readAud('js/views-defis.js').includes('href="#/laboratoire-auditif"')
+    && readAud('js/views.js').includes('href="#/laboratoire-auditif"')
+    && readAud('js/views-lab.js').includes('href="#/laboratoire-auditif"'),
+    'étapes 59-60 : accès ≤2 clics (Défis, Tests, Laboratoire)');
+  ok(viewsAud.includes('ENTRAÎNEMENT') && viewsAud.includes('ÉVALUATION')
+    && viewsAud.includes('Apprends, pratique et progresse à ton rythme.')
+    && viewsAud.includes('Mesure tes performances dans des conditions contrôlées.'),
+    'étape 60 : page d’entrée à deux grandes cartes');
+  ok(viewsAud.includes('visibilitychange')
+    && viewsAud.includes('Passer sans pénalité')
+    && viewsAud.includes('Version visuelle modifiée')
+    && viewsAud.includes('Écouteurs requis')
+    && !/getUserMedia|mediaDevices/.test(viewsAud + readAud('js/audio-engine.js')),
+    'étape 59 : interruptions gérées, version modifiée étiquetée, écouteurs signalés, aucun micro');
+  ok(storageAud.includes("'auditoryLab'")
+    && storageAud.includes('loadAuditoryState')
+    && storageAud.includes('auditoryLab: loadAuditoryState()'),
+    'étapes 59-60 : stockage séparé, sauvegarde complète incluse');
+  ok(swAud.includes("CACHE_VERSION = 'v22'")
+    && swAud.includes('./js/audio-engine.js')
+    && swAud.includes('./js/auditory.js')
+    && swAud.includes('./js/views-auditory.js'),
+    'étapes 59-60 : cache v22, nouveaux modules précachés');
+  ok(cssAud.includes('.auditory-mode-card')
+    && cssAud.includes('.auditory-tap-pad')
+    && cssAud.includes('min-height:110px'),
+    'étapes 59-60 : styles laboratoire auditif, grandes zones tactiles');
+  ok(!/IQ TEST PRO|EIDON/.test(viewsAud),
+    'étapes 59-60 : nom NOETIQ uniquement dans l’interface');
+  console.log(`  étapes 59-60 : ${aud.AUDITORY_EXERCISES.length} exercices, `
+    + `${aud.AUDITORY_FAMILIES.length} familles, double mode OK`);
 }
 
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);

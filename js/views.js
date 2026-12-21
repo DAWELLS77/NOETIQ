@@ -339,6 +339,7 @@ export function viewTests(container, { navigate, startTest }) {
       <a class="hub-link" href="#/matrices"><strong>Atelier matrices</strong><span>Matrices visuelles originales vérifiées</span></a>
       <a class="hub-link" href="#/double-tache"><strong>Double tâche (expérimental)</strong><span>Faire deux choses à la fois, mesuré séparément</span></a>
       <a class="hub-link" href="#/evaluations-cognitives"><strong>Évaluations cognitives</strong><span>Banque de tests : instruments réels, licences, limites</span></a>
+      <a class="hub-link" href="#/laboratoire-auditif"><strong>🎧 Laboratoire auditif</strong><span>150 exercices auditifs : entraînement et évaluation contrôlée</span></a>
       <a class="hub-link" href="#/defis"><strong>Défis</strong><span>Défi du jour, entraînement et laboratoire</span></a>
     </div>
     <details class="card" style="margin-top:16px">
@@ -912,6 +913,7 @@ export function viewAbout(container) {
       <a class="wizard-choice" href="#/evaluations-cognitives"><strong>🗂️ Banque de tests</strong><span>Inventaire documenté des véritables instruments (WAIS, WISC, Raven, Mensa, ICAR, Sandia…) : ce qui est détenu, autorisé ou interdit, et pourquoi.</span></a>
       <a class="wizard-choice" href="#/tests-authentiques"><strong>🏛️ Tests authentiques</strong><span>Tous les instruments par catégorie, origine étiquetée : originaux NOETIQ expérimentaux, questionnaires importés validés, fiches documentaires non intégrées et pourquoi.</span></a>
       <a class="wizard-choice" href="#/comparaison-instruments"><strong>⚖️ Comparaison entre instruments</strong><span>Résultats réels entre instruments, règles strictes : pas de bruts comparés directement, pas d’équivalence, pas de moyenne de QI.</span></a>
+      <a class="wizard-choice" href="#/laboratoire-auditif"><strong>🎧 Laboratoire auditif</strong><span>150 exercices auditifs originaux, entraînement et évaluation contrôlée, score expérimental distinct — jamais un QI.</span></a>
       <a class="wizard-choice" href="#/importer"><strong>📥 Importer un questionnaire</strong><span>Questionnaire que tu possèdes ou es autorisé à utiliser (JSON, CSV, PDF, DOCX, image) : correction, validation locale, passation, QI uniquement par table normative importée.</span></a>
     </div>
   </div>

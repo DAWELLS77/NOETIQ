@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v21'; // corrections visuelles QA : toasts compacts non bloquants, textes cartes/chips, fondu d'entree adouci
+const CACHE_VERSION = 'v22'; // etapes 59-60 : laboratoire auditif (150 exercices, double mode)
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
@@ -130,6 +130,9 @@ const APP_SHELL = [
   './js/achievements.js',
   './js/views-achievements.js',
   './js/views-defis.js',
+  './js/audio-engine.js',
+  './js/auditory.js',
+  './js/views-auditory.js',
 ];
 
 /* URL absolues (résolues par rapport au scope du SW) des fichiers du
