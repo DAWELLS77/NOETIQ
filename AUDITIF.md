@@ -71,7 +71,28 @@ depuis Défis, Tests et le Laboratoire cognitif).
   complète et la synchronisation compte optionnelle, effacées par
   « Tout effacer ».
 
-## Robustesse audio Android (cache v23)
+## Robustesse audio Android (cache v24)
+
+Retour terrain v23 (Galaxy A15) : test sonore audible, exercices
+toujours silencieux, bouton de test qui disparaissait parfois.
+Causes traitées en v24 : l'utterance d'amorçage silencieuse de la
+v23 pouvait rester coincée dans la file vocale Android et bloquer
+tous les stimuli parlés derrière elle, pendant que le code prenait
+`synth.speaking` pour une preuve de succès (« écoute terminée » en
+silence, reproduit en simulation). Correctifs : plus aucun
+amorçage vocal, file vocale périmée vidée à chaque geste et avant
+chaque prononciation, succès vocal uniquement sur preuve réelle de
+démarrage (`onstart` ou `onend` plausible), échec visible avec
+code d'erreur et réessai, voix du test sonore prononcée en premier
+au plus près du geste, bouton de test toujours présent avec état
+« en cours » et aucun re-render de page après le test, exceptions
+de lecture rattrapées (bouton restauré, réessai proposé),
+diagnostic audio intégré affichable/photographiable (version,
+contexte, voix, état du moteur, journal), service worker qui
+refuse un shell incomplet et ne mélange jamais deux versions.
+Confirmation sur Galaxy A15 en attente.
+
+Historique v23 :
 
 Correctif après retour terrain (Galaxy A15) : le test sonore
 fonctionnait mais les exercices étaient silencieux. Causes traitées :

@@ -15,11 +15,12 @@
  *   « Mettre à jour » dans la bannière affichée par js/pwa.js
  *   (message SKIP_WAITING). Jamais de rechargement automatique,
  *   en particulier jamais pendant un test.
- * - Installation TOLÉRANTE par fichier (Promise.allSettled) : la liste
- *   contient d'avance des modules qui peuvent ne pas exister encore
- *   (pdf-report.js, settings.js, views-privacy.js…). Un 404 sur l'un
- *   d'eux ne doit pas faire échouer toute l'installation, contrairement
- *   à cache.addAll(). Les échecs sont journalisés en console.
+ * - Installation COLLECTÉE par fichier (Promise.allSettled) mais
+ *   activation STRICTE : si un seul fichier du shell manque, le
+ *   nouveau cache est supprimé et l'installation échoue, pour ne
+ *   jamais servir un mélange de versions (HTML v24 + JS v23…).
+ *   L'ancienne version cohérente continue de servir jusqu'à la
+ *   prochaine tentative de mise à jour.
  *
  * Pour publier une nouvelle version : incrémenter CACHE_VERSION
  * (et ajouter tout nouveau fichier statique à APP_SHELL ; vérifier la
@@ -27,7 +28,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v23'; // correctif audio Android : voix/sons des exercices (etapes 59-60)
+const CACHE_VERSION = 'v24'; // correctif audio Android v2 : file vocale, diagnostic (etapes 59-60)
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
@@ -149,11 +150,12 @@ function isCacheableResponse(response) {
     (response.type === 'basic' || response.type === 'default');
 }
 
-/* Installation tolérante : chaque fichier est récupéré et mis en cache
- * indépendamment. Un fichier absent (404) ou une erreur réseau sur un
- * fichier n'empêche ni les autres fichiers ni l'activation du SW.
- * `cache: 'reload'` force le réseau pour ne pas recopier une ancienne
- * version depuis le cache HTTP du navigateur. */
+/* Installation : chaque fichier est récupéré indépendamment
+ * (Promise.allSettled, `cache: 'reload'` pour ne pas recopier une
+ * ancienne version depuis le cache HTTP), MAIS si un fichier manque,
+ * tout le nouveau cache est abandonné : mieux vaut l'ancienne
+ * version cohérente qu'un mélange HTML/JS de deux versions, source
+ * de bugs impossibles à reproduire. */
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
@@ -170,7 +172,9 @@ self.addEventListener('install', (event) => {
       .map((result, i) => (result.status === 'rejected' ? APP_SHELL[i] : null))
       .filter(Boolean);
     if (failed.length) {
-      console.warn('[NOETIQ SW] Fichiers non mis en cache (installation tolérante) :', failed);
+      console.warn('[NOETIQ SW] Installation abandonnée, fichiers manquants :', failed);
+      await caches.delete(CACHE_NAME);
+      throw new Error(`Shell incomplet : ${failed.join(', ')}`);
     }
     // Pas de self.skipWaiting() ici : la nouvelle version attend
     // l'action explicite de l'utilisateur (voir js/pwa.js).
@@ -220,7 +224,7 @@ self.addEventListener('fetch', (event) => {
    * navigation, et js/pwa.js propose alors la mise à jour.
    * Le routage est par hash (#/…), donc une seule page suffit pour
    * toutes les vues. Repli réseau si la page n'est pas en cache
-   * (installation tolérante incomplète), avec mise en cache. */
+   * (cache incomplet), sans mise en cache. */
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
@@ -228,18 +232,16 @@ self.addEventListener('fetch', (event) => {
       const cached = (await cache.match(indexUrl)) ||
         (await cache.match(new URL('./', self.registration.scope).href));
       if (cached) return cached;
-      const response = await fetch(request);
-      if (isCacheableResponse(response)) {
-        cache.put(indexUrl, response.clone()).catch(() => { /* ignorer */ });
-      }
-      return response;
+      // Repli réseau SANS mise en cache : stocker un index frais
+      // dans l'ancien cache mélangerait deux versions.
+      return fetch(request);
     })());
     return;
   }
 
   /* Fichiers du shell : cache d'abord (version cohérente, rapide,
    * hors ligne), réseau en repli avec mise en cache du fichier
-   * récupéré (utile si l'installation tolérante l'avait manqué).
+   * récupéré, sans le stocker (anti-mélange de versions).
    * Tout le reste (URL hors shell) : réseau direct, jamais stocké —
    * c'est la garantie « aucune donnée personnelle en cache ». */
   if (!isShellUrl(url)) return;
@@ -247,11 +249,8 @@ self.addEventListener('fetch', (event) => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(url.href);
     if (cached) return cached;
-    const response = await fetch(request);
-    if (isCacheableResponse(response)) {
-      // Copie avant consommation du corps par la page.
-      cache.put(url.href, response.clone()).catch(() => { /* cache plein : ignorer */ });
-    }
-    return response;
+    // Repli réseau SANS mise en cache : un fichier frais stocké dans
+    // l'ancien cache mélangerait deux versions avant la mise à jour.
+    return fetch(request);
   })());
 });

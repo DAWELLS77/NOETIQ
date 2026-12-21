@@ -1192,6 +1192,9 @@ body.reduced-motion .achievement-notification{animation:none!important}
 .auditory-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
 .auditory-volume{display:flex;align-items:center;gap:10px;font-weight:700;min-height:48px}
 .auditory-volume input[type="range"]{width:min(220px,55vw);min-height:44px}
+.auditory-diagnostic{margin-top:14px}
+.auditory-diagnostic summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.auditory-diagnostic pre{white-space:pre-wrap;word-break:break-word;font-size:.82em;line-height:1.5;background:var(--surface-2,var(--bg));border:1px solid var(--line);border-radius:var(--radius);padding:12px;overflow-x:auto}
 .auditory-modified-toggle{display:flex;gap:10px;align-items:flex-start;margin-top:14px;cursor:pointer}
 .auditory-modified-toggle input{width:24px;height:24px;flex:none;margin-top:2px}
 .auditory-family-card .btn{margin-top:auto}

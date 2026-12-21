@@ -20,7 +20,7 @@ import {
 import {
   audioSupport, speechStatus, setVolume, getVolume, testSound,
   testStereo, playStimulus, stopAll, estimateStimulusMs,
-  unlockAudio, ensureVoices,
+  unlockAudio, ensureVoices, audioDiagnostics, AUDIO_ENGINE_VERSION,
 } from './audio-engine.js';
 import { setAchievementsInTest } from './views-achievements.js';
 
@@ -81,6 +81,15 @@ function audioStatusHTML(state) {
       state.settings.audioChecked
         ? 'Son déjà vérifié sur cet appareil ✓'
         : 'Pas encore vérifié sur cet appareil.'}</p>
+    ${getVolume() < 0.1
+      ? '<p class="notice">⚠️ Le volume du laboratoire est presque '
+        + 'à zéro : monte le curseur ci-dessus, sinon les sons '
+        + 'resteront inaudibles.</p>' : ''}
+    <details class="auditory-diagnostic">
+      <summary>🩺 Diagnostic audio (${esc(AUDIO_ENGINE_VERSION)}) — '
+      + 'à ouvrir et photographier si le son ne marche pas</summary>
+      <pre data-audio-diagnostic>Diagnostic en attente du test…</pre>
+    </details>
     <label class="auditory-modified-toggle">
       <input type="checkbox" data-modified-mode
         ${state.settings.modifiedMode ? 'checked' : ''}>
@@ -93,40 +102,96 @@ function audioStatusHTML(state) {
   </section>`;
 }
 
+function diagnosticText() {
+  try {
+    const d = audioDiagnostics();
+    const lines = [
+      `version=${d.version} contexte=${d.contextState} `
+        + `échantillonnage=${d.sampleRate ?? '-'} volume=${d.volume}`,
+      `webAudio=${d.support.webAudio} voixSynthèse=${d.support.speech} `
+        + `stéréo=${d.support.stereoPanner}`,
+      `voix=${d.speech.voiceCount} française=${d.speech.french ? 'oui' : 'non'}`
+        + (d.speech.voiceName
+          ? ` (${d.speech.voiceName} ${d.speech.voiceLang || ''})` : ''),
+      `moteur vocal: speaking=${d.speech.speaking} `
+        + `pending=${d.speech.pending} paused=${d.speech.paused}`,
+    ];
+    if (d.voices.length) {
+      lines.push(`voix disponibles: ${d.voices
+        .map((v) => `${v.lang}`).join(', ')}`);
+    }
+    if (d.lastSpeech) {
+      lines.push(`dernière voix: ok=${d.lastSpeech.ok} `
+        + `démarrée=${d.lastSpeech.started} `
+        + `erreur=${d.lastSpeech.error || '-'} `
+        + `avertissement=${d.lastSpeech.warning || '-'} `
+        + `réessai=${d.lastSpeech.retried ? 'oui' : 'non'} `
+        + `${d.lastSpeech.elapsedMs ?? '-'}ms`);
+    }
+    if (d.lastError) lines.push(`dernière erreur: ${d.lastError}`);
+    for (const entry of d.log.slice(-14)) {
+      lines.push(`${entry.at.slice(11, 19)} ${entry.event} ${entry.detail}`);
+    }
+    return lines.join('\n');
+  } catch (error) {
+    return `Diagnostic indisponible : ${error?.message || error}`;
+  }
+}
+
 function bindAudioCheck(container, state, onChange = null) {
   const status = container.querySelector('[data-audio-status]');
+  const diagEl = container.querySelector('[data-audio-diagnostic]');
+  const refreshDiagnostic = () => {
+    if (diagEl && diagEl.isConnected) diagEl.textContent = diagnosticText();
+  };
+  refreshDiagnostic();
   const testBtn = container.querySelector('[data-audio-test]');
   if (testBtn) {
+    const testLabel = testBtn.textContent;
     testBtn.addEventListener('click', async () => {
+      if (testBtn.disabled) return;
       // Déblocage synchrone dans le geste (Android) avant tout await.
       unlockAudio();
+      // Le bouton reste TOUJOURS présent : état « en cours » clair,
+      // puis libellé restauré quoi qu'il arrive (finally). Aucun
+      // re-render de la page après le test : reconstruire la vue
+      // faisait disparaître/déplacer le bouton sous le doigt.
       testBtn.disabled = true;
-      const result = await testSound();
-      testBtn.disabled = false;
-      state.settings.audioChecked = result.tonesOk;
-      persist(state);
-      if (status) {
-        if (result.tonesOk && result.voiceOk) {
-          status.textContent = 'Son et voix vérifiés ✓ Tu devrais avoir '
-            + 'entendu deux notes et une phrase.';
-        } else if (result.tonesOk && result.voiceOk === false) {
-          status.textContent = 'Notes entendues ✓, mais la voix n’a pas '
-            + 'démarré sur cet appareil : les exercices parlés '
-            + '(chiffres, mots, histoires) risquent d’être silencieux. '
-            + 'Vérifie qu’une voix française est installée dans les '
-            + 'réglages de synthèse vocale du téléphone, puis reteste. '
-            + 'Les exercices de sons restent utilisables.';
-        } else if (result.tonesOk) {
-          status.textContent = 'Son vérifié ✓ Tu devrais avoir entendu '
-            + 'deux notes. La synthèse vocale n’est pas disponible '
-            + 'sur cet appareil.';
-        } else {
-          status.textContent = 'Le son n’a pas pu être joué sur cet '
-            + 'appareil. Vérifie le volume média du téléphone, puis '
-            + 'reteste.';
+      testBtn.textContent = '⏳ Test en cours…';
+      if (status) status.textContent = 'Test en cours : écoute la phrase, puis les deux notes…';
+      try {
+        const result = await testSound();
+        state.settings.audioChecked = result.tonesOk && result.voiceOk !== false;
+        persist(state);
+        if (status) {
+          if (result.tonesOk && result.voiceOk) {
+            status.textContent = 'Son et voix vérifiés ✓ Tu devrais avoir '
+              + 'entendu une phrase et deux notes.';
+          } else if (result.tonesOk && result.voiceOk === false) {
+            status.textContent = 'Notes entendues ✓, mais la voix n’a pas '
+              + `démarré (erreur : ${result.voiceError || 'inconnue'}). `
+              + 'Ouvre le diagnostic ci-dessous et envoie-le moi. '
+              + 'Les exercices de sons restent utilisables.';
+          } else if (result.tonesOk) {
+            status.textContent = 'Son vérifié ✓ Tu devrais avoir entendu '
+              + 'deux notes. La synthèse vocale n’est pas disponible '
+              + 'sur cet appareil.';
+          } else {
+            status.textContent = 'Le son n’a pas pu être joué sur cet '
+              + 'appareil. Vérifie le volume média du téléphone, puis '
+              + 'reteste. Détail dans le diagnostic ci-dessous.';
+          }
         }
+      } catch (error) {
+        if (status) {
+          status.textContent = `Le test a échoué (${error?.message || error}). `
+            + 'Réessaie, et envoie-moi le diagnostic ci-dessous si ça persiste.';
+        }
+      } finally {
+        testBtn.disabled = false;
+        testBtn.textContent = testLabel;
+        refreshDiagnostic();
       }
-      if (onChange) onChange();
     });
   }
   // Les voix Android arrivent en asynchrone : si une voix française
@@ -138,18 +203,34 @@ function bindAudioCheck(container, state, onChange = null) {
       && !status.textContent.includes(speech.voiceName)) {
       status.textContent += ` Voix française détectée : ${speech.voiceName}.`;
     }
+    refreshDiagnostic();
   }).catch(() => { /* affichage seulement */ });
   const stereoBtn = container.querySelector('[data-stereo-test]');
   if (stereoBtn) {
+    const stereoLabel = stereoBtn.textContent;
     stereoBtn.addEventListener('click', async () => {
+      if (stereoBtn.disabled) return;
       unlockAudio();
       stereoBtn.disabled = true;
-      await testStereo();
-      stereoBtn.disabled = false;
-      if (status) {
-        status.textContent = 'Tu devrais avoir entendu : gauche, centre, droite. '
-          + 'Sans écouteurs, la différence peut être faible ou absente : '
-          + 'un haut-parleur mono n’est pas équivalent à la stéréo.';
+      stereoBtn.textContent = '⏳ Test stéréo en cours…';
+      try {
+        const result = await testStereo();
+        if (status) {
+          status.textContent = result.failures && result.failures.length
+            ? `Le test stéréo a échoué (${result.failures[0].error}). `
+              + 'Détail dans le diagnostic ci-dessous.'
+            : 'Tu devrais avoir entendu : gauche, centre, droite. '
+              + 'Sans écouteurs, la différence peut être faible ou absente : '
+              + 'un haut-parleur mono n’est pas équivalent à la stéréo.';
+        }
+      } catch (error) {
+        if (status) {
+          status.textContent = `Le test stéréo a échoué (${error?.message || error}).`;
+        }
+      } finally {
+        stereoBtn.disabled = false;
+        stereoBtn.textContent = stereoLabel;
+        refreshDiagnostic();
       }
     });
   }
@@ -158,6 +239,7 @@ function bindAudioCheck(container, state, onChange = null) {
     volumeInput.addEventListener('input', () => {
       state.settings.volume = setVolume(Number(volumeInput.value));
       persist(state);
+      refreshDiagnostic();
     });
   }
   const modifiedToggle = container.querySelector('[data-modified-mode]');
@@ -427,8 +509,9 @@ export function viewAuditoryTraining(container, ctx) {
       chosenLevel = levelSelect.value;
     });
     const start = (familyId, exerciseId = null) => {
-      // Amorçage audio/vocal synchrone dans le geste (Android).
-      unlockAudio({ primeSpeech: true });
+      try {
+      // Déblocage audio synchrone dans le geste (Android).
+      unlockAudio();
       const level = chosenLevel === 'auto' ? 2 : Number(chosenLevel);
       const levels = chosenLevel === 'auto' ? state.levels : null;
       let session;
@@ -452,6 +535,9 @@ export function viewAuditoryTraining(container, ctx) {
         });
       }
       runAuditorySession(container, ctx, session, state);
+      } catch (error) {
+        toast(`Impossible de lancer l’exercice (${error?.message || error}). Réessaie.`);
+      }
     };
     container.querySelectorAll('[data-start-family]').forEach((btn) => {
       btn.addEventListener('click', () => start(btn.dataset.startFamily));
@@ -581,7 +667,8 @@ export function viewAuditoryEvaluation(container, ctx) {
     });
     container.querySelector('[data-start-evaluation]')
       .addEventListener('click', () => {
-        unlockAudio({ primeSpeech: true });
+        try {
+        unlockAudio();
         if (format !== 'specialisee' && selectedFamilies.size === 0) {
           toast('Choisis au moins un domaine à évaluer.');
           return;
@@ -595,6 +682,9 @@ export function viewAuditoryEvaluation(container, ctx) {
           modified: state.settings.modifiedMode,
         });
         runAuditorySession(container, ctx, session, state);
+        } catch (error) {
+          toast(`Impossible de préparer l’évaluation (${error?.message || error}). Réessaie.`);
+        }
       });
   };
   render();
@@ -788,8 +878,12 @@ function runAuditorySession(container, ctx, session, state) {
       Je suis prêt, commencer</button>`;
     bindAudioCheck(container, state, renderPreScreen);
     container.querySelector('[data-begin]').addEventListener('click', () => {
-      unlockAudio({ primeSpeech: true });
-      renderItem();
+      try {
+        unlockAudio();
+        renderItem();
+      } catch (error) {
+        toast(`Impossible de commencer (${error?.message || error}). Réessaie.`);
+      }
     });
     window.scrollTo({ top: 0 });
   }
@@ -930,6 +1024,9 @@ function runAuditorySession(container, ctx, session, state) {
           ? 'En évaluation, le stimulus ne peut pas être affiché : '
             + 'réessaie l’écoute ou passe cet exercice sans pénalité.'
           : ''}</p>
+        <p class="muted">Détail technique : ${esc(failures
+          .map((f) => `${f.type}:${f.error}`).join(' · '))} —
+          si ça se répète, photographie ce message et envoie-le moi.</p>
         <div class="auditory-controls">
           <button type="button" class="btn" data-retry-sound>
             ↻ Réessayer l’écoute</button>
@@ -966,6 +1063,20 @@ function runAuditorySession(container, ctx, session, state) {
 
     playBtn.addEventListener('click', async () => {
       if (current.playing) return;
+      try {
+        await playCurrent();
+      } catch (error) {
+        // Filet ultime : bouton restauré, échec affiché, réessai possible.
+        if (current && !current.answered) {
+          current.playing = false;
+          showSoundFailure([{ type: 'exception',
+            error: error?.message || String(error) }]);
+        }
+      }
+    });
+
+    async function playCurrent() {
+      if (current.playing) return;
       // Déblocage synchrone dans le geste, avant tout await (Android).
       unlockAudio();
       const maxPlays = replayLimit === Infinity ? Infinity : replayLimit + 1;
@@ -973,8 +1084,8 @@ function runAuditorySession(container, ctx, session, state) {
       const thisItem = current;
       current.replays += 1;
       current.playing = true;
-      if (soundProblemBtn && session.mode === 'evaluation'
-        && !session.modified && inst.answerType === 'detection') {
+      if (soundProblemBtn && !session.modified
+        && inst.answerType === 'detection') {
         soundProblemBtn.hidden = false;
       }
       playBtn.disabled = true;
@@ -1003,7 +1114,16 @@ function runAuditorySession(container, ctx, session, state) {
         const playback = await playStimulus(steps);
         if (current !== thisItem) return; // passé/quitté pendant la lecture
         current.playing = false;
-        if (!playback.completed) return; // interrompu / quitté
+        if (!playback.completed) {
+          // Lecture interrompue sans réponse : ne jamais laisser le
+          // bouton désactivé en silence, proposer le réessai.
+          if (!current.answered) {
+            showSoundFailure(playback.failures && playback.failures.length
+              ? playback.failures
+              : [{ type: 'interrupted', error: 'lecture-interrompue' }]);
+          }
+          return;
+        }
         if (playback.failures && playback.failures.length) {
           showSoundFailure(playback.failures);
           return;
@@ -1033,13 +1153,12 @@ function runAuditorySession(container, ctx, session, state) {
       playBtn.textContent = session.modified
         ? '👁 Réafficher la version modifiée' : '↻ Réécouter';
       playBtn.disabled = current.replays >= maxPlays;
-      if (soundProblemBtn && session.mode === 'evaluation'
-        && !session.modified) {
+      if (soundProblemBtn && !session.modified) {
         soundProblemBtn.hidden = false;
       }
       setAnswerEnabled(true);
       startResponseWindow(inst);
-    });
+    }
 
     // Réponses par choix simple : validation immédiate au toucher.
     container.querySelectorAll('[data-choice]:not([data-dual-choice])')
