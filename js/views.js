@@ -363,7 +363,7 @@ export function viewTestDetail(container, { id, navigate, startTest }) {
       'Pauses facultatives entre domaines',
     ];
     startPayload = { testId: id, evaluation: ev };
-  } else if (id.startsWith('parcours-')) {
+  } else if (id.startsWith('parcours-') || parcoursById(id)) {
     const p = parcoursById(id.replace('parcours-', ''));
     if (!p) { container.innerHTML = '<div class="card empty"><p>Parcours introuvable.</p><a class="btn" href="#/tests">Retour aux tests</a></div>'; return; }
     const count = Object.values(p.plan).reduce((s, n) => s + Math.max(1, Math.round(n * cfg.questionScale)), 0);
