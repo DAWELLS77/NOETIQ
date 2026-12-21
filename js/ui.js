@@ -37,7 +37,8 @@ export function icon(name, size = 24) {
 }
 
 /* Toast éphémère (correction QA) : durée limitée proportionnelle au
-   message (2,6 à 4,5 s), fermeture au clic et au changement de page
+   message (2,4 à 4 s), clics traversants (il ne bloque jamais le
+   contenu derrière lui), fermeture au changement de page
    (hideToast appelé par le routeur). Un toast émis juste avant une
    navigation déclenchée par l'action elle-même (ex. « Session
    sauvegardée » puis retour à la liste) reste visible le temps de le
@@ -63,16 +64,11 @@ export function toast(message) {
   const el = document.getElementById('toast');
   if (!el) return;
   el.textContent = message;
-  el.title = 'Cliquer pour fermer';
   el.classList.add('show');
   toastShownAt = Date.now();
-  if (!el.dataset.dismissBound) {
-    el.dataset.dismissBound = '1';
-    el.addEventListener('click', () => hideToast());
-  }
   clearTimeout(toastTimer);
-  const duration = Math.min(4500,
-    Math.max(2600, 1800 + String(message).length * 22));
+  const duration = Math.min(4000,
+    Math.max(2400, 1600 + String(message).length * 20));
   toastTimer = setTimeout(() => hideToast(), duration);
 }
 

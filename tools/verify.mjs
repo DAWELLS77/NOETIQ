@@ -1301,7 +1301,7 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     '46 : export complet valide (laboratoire inclus)');
   // GitHub Pages : chemins relatifs + précache complet.
   const sw46 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw46.includes("CACHE_VERSION = 'v20'")
+  ok(sw46.includes("CACHE_VERSION = 'v21'")
     && ['passation','expert-report','lab','nonverbal','ergonomics',
       'supabase-config','auth','sync','views-account']
       .every((m) => sw46.includes(`./js/${m}.js`))
@@ -1589,7 +1589,7 @@ console.log('== Compte Google / Supabase (optionnel) ==');
 
   // 7) Service worker : précache compte + cross-origin non intercepté.
   const swAccount = src('../service-worker.js');
-  ok(swAccount.includes("CACHE_VERSION = 'v20'"), 'SW : version v20 (étape 57)');
+  ok(swAccount.includes("CACHE_VERSION = 'v21'"), 'SW : version v21 (corrections visuelles QA)');
   for (const f of ['supabase-config', 'auth', 'sync', 'views-account']) {
     ok(swAccount.includes(`'./js/${f}.js'`), `SW : précache js/${f}.js`);
   }
@@ -1842,11 +1842,11 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
   ok(viewsSrc52.includes('#/importer') && viewsSrc52.includes('Banque de tests'),
     'étapes 52-53 : accès depuis À propos / outils avancés');
   const swSrc = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(swSrc.includes("CACHE_VERSION = 'v20'")
+  ok(swSrc.includes("CACHE_VERSION = 'v21'")
     && swSrc.includes('./js/test-bank.js')
     && swSrc.includes('./js/questionnaire-import.js')
     && swSrc.includes('./js/views-import.js'),
-    'étapes 52-54 : nouveaux modules précachés, CACHE_VERSION v20 (étape 57)');
+    'étapes 52-54 : nouveaux modules précachés, CACHE_VERSION v21 (corrections visuelles QA)');
 
   // Étape 53 : JSON strict, manques signalés, jamais inventés.
   const demoMeta = {
@@ -2216,10 +2216,10 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
     && viewsImport55.includes('temps restant') && viewsImport55.includes('Durée déclarée écoulée'),
     'étape 55 : familiarisation non notée + chronomètre conforme à la durée déclarée');
   const sw55 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw55.includes("CACHE_VERSION = 'v20'")
+  ok(sw55.includes("CACHE_VERSION = 'v21'")
     && sw55.includes('./js/authentic-tests.js') && sw55.includes('./js/views-authentic.js')
     && sw55.includes('./js/instrument-comparison.js') && sw55.includes('./js/views-comparison.js'),
-    'étapes 55-56 : nouveaux modules précachés, CACHE_VERSION v20 (étape 57)');
+    'étapes 55-56 : nouveaux modules précachés, CACHE_VERSION v21 (corrections visuelles QA)');
   const css55 = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
   ok(css55.includes('.authentic-card') && css55.includes('.tab-panel[hidden]{display:block!important}'),
     'étapes 55-56 : cartes mobile sans débordement, impression tout visible');
@@ -2516,7 +2516,7 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
   ok(Object.keys(storage58.loadAchievements().unlocked).length === 0,
     'étape 58 : Tout effacer efface aussi la collection');
 
-  // Câblage : route, menu vertical, accueil, hooks, précache v20, CSS.
+  // Câblage : route, menu vertical, accueil, hooks, précache v21, CSS.
   const app58 = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   ok(app58.includes("route === '#/collection'") && app58.includes('viewCollection(container, ctx)')
     && app58.includes('evaluateAchievementsNow') && app58.includes('flushPendingNotifications')
@@ -2539,9 +2539,9 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
     && viewsAch58.includes('date-recente') && viewsAch58.includes('inTest'),
     'étape 58 : page collection (filtres, tri par date, secrets masqués, aria-live, file hors test)');
   const sw58 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw58.includes("CACHE_VERSION = 'v20'")
+  ok(sw58.includes("CACHE_VERSION = 'v21'")
     && sw58.includes('./js/achievements.js') && sw58.includes('./js/views-achievements.js'),
-    'étape 58 : nouveaux modules précachés, CACHE_VERSION v20 (étape 57)');
+    'étape 58 : nouveaux modules précachés, CACHE_VERSION v21 (corrections visuelles QA)');
   const css58 = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
   ok(css58.includes('.collection-grid') && css58.includes('.achievement-notification')
     && css58.includes('.rarity-mythique'),
@@ -2675,16 +2675,60 @@ console.log('== Étape 57 : refonte UX/UI, navigation 5 sections ==');
       `étape 57 : contraste ${label} ${r.toFixed(2)}:1 ≥ ${min}:1`);
     console.log(`  contraste ${label} : ${r.toFixed(2)}:1`);
   }
-  // Hors ligne / performance : v20, nouveau module précaché,
+  // Hors ligne / performance : v21, nouveau module précaché,
   // aucune ressource externe dans la coquille.
   const sw57 = read57('service-worker.js');
-  ok(sw57.includes("CACHE_VERSION = 'v20'") && sw57.includes('./js/views-defis.js'),
-    'étape 57 : CACHE_VERSION v20, views-defis.js précaché');
+  ok(sw57.includes("CACHE_VERSION = 'v21'") && sw57.includes('./js/views-defis.js'),
+    'étape 57 : CACHE_VERSION v21, views-defis.js précaché');
   ok(!/https?:\/\//.test(index57 + css57),
     'étape 57 : aucune dépendance externe (coquille + CSS)');
   console.log('  étape 57 : 5 sections, chemins ≤2 clics, accueil, thème, animations, contrastes OK');
 }
 
+
+
+/* --- Corrections visuelles QA post-étapes 52-58 ---
+   1. Toasts/notifications compacts, zone sûre, clics traversants
+      (seuls fermer/lien captent), fermetures auto raisonnables,
+      file d'attente et jamais pendant un test inchangés.
+   2. Textes cartes/chips enroulés, fondu de bord sur les onglets.
+   3. Fondu d'entrée adouci, coupé si animations réduites. */
+{
+  const fsQa = await import('node:fs');
+  const readQa = (p) => fsQa.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+  const cssQa = readQa('css/style.css');
+  const uiQa = readQa('js/ui.js');
+  const vaQa = readQa('js/views-achievements.js');
+  const swQa = readQa('service-worker.js');
+  ok(cssQa.includes('.toast.show{pointer-events:none')
+    && cssQa.includes('max-width:min(420px,calc(100vw - 24px))')
+    && cssQa.includes('env(safe-area-inset-bottom'),
+    'QA visuel : toast compact, zone sûre, clics traversants');
+  ok(cssQa.includes('.achievement-notification{pointer-events:none')
+    && cssQa.includes('.achievement-notification a,')
+    && cssQa.includes('width:min(400px,calc(100vw - 20px))'),
+    'QA visuel : notification succès compacte, seuls ses contrôles captent le clic');
+  ok(vaQa.includes('durationMs: 6500') && vaQa.includes('durationMs: 5000')
+    && vaQa.includes('if (inTest') && vaQa.includes('notificationQueue'),
+    'QA visuel : fermetures auto 5-6,5 s, file d’attente, jamais pendant un test');
+  ok(uiQa.includes('Math.min(4000') && uiQa.includes('export function hideToast'),
+    'QA visuel : toast générique fermé sous 4 s');
+  ok(cssQa.includes('.grid>*,.hub-grid>*,.collection-grid>*{min-width:0}')
+    && cssQa.includes('.hub-link strong,.hub-link span')
+    && cssQa.includes('.badge,.rarity-badge{white-space:normal'),
+    'QA visuel : textes de cartes/badges enroulés, grille rétrécissable');
+  ok(cssQa.includes('mask-image:linear-gradient(to right')
+    && cssQa.includes('.tab-btn{white-space:normal'),
+    'QA visuel : rangée d’onglets défilante signalée, libellés enroulés');
+  ok(cssQa.includes('@keyframes fade{from{opacity:.92')
+    && cssQa.includes('@keyframes card-in{from{opacity:.88')
+    && cssQa.includes('animation:card-in .18s ease both')
+    && cssQa.includes('body.reduced-motion .container,'),
+    'QA visuel : fondu d’entrée adouci, coupé si animations réduites');
+  ok(swQa.includes("CACHE_VERSION = 'v21'"),
+    'QA visuel : CACHE_VERSION v21');
+  console.log('  QA visuel : toasts, textes, fondu OK');
+}
 
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);
 if (failures) {

@@ -1091,3 +1091,87 @@ body.reduced-motion .progress>div{transition:none}
 body.child-mode{--accent-grad:linear-gradient(135deg,#6d28d9,#9d174d)}
 html[data-theme="dark"] body.child-mode{--accent-grad:linear-gradient(135deg,#7c3aed,#be185d)}
 html[data-theme="dark"] body.child-mode .btn{color:#fff}
+
+/* ============================================================
+   Corrections visuelles post-étapes 52-58 (QA navigateur) :
+   1. Toasts/notifications compacts, en bas au-dessus de la zone
+      sûre, largeur limitée, qui ne bloquent pas les clics sur le
+      contenu derrière eux (seuls leurs contrôles — fermer, lien —
+      captent le pointeur). File d'attente et jamais pendant un
+      test : déjà assurés par views-achievements.js.
+   2. Textes de cartes/chips jamais tronqués : enroulement du
+      texte, enfants de grille rétrécissables (min-width:0),
+      rangée d'onglets défilante signalée par un fondu de bord.
+   3. Fondu d'entrée adouci : texte lisible immédiatement
+      (opacité de départ élevée, durées courtes, délais réduits).
+      prefers-reduced-motion et body.reduced-motion coupent tout.
+   ============================================================ */
+/* 1 — Toast générique : compact, clics traversants. */
+.toast{bottom:calc(12px + env(safe-area-inset-bottom,0px));
+  max-width:min(420px,calc(100vw - 24px));padding:10px 16px;
+  border-radius:16px;line-height:1.4;overflow-wrap:break-word;
+  pointer-events:none}
+.toast.show{pointer-events:none;cursor:default}
+/* 1 — Notifications de succès : plus petites, décalées à droite
+   sur grand écran, seuls fermer/lien sont cliquables. */
+.achievement-notifications{
+  bottom:calc(12px + env(safe-area-inset-bottom,0px));
+  width:min(400px,calc(100vw - 20px))}
+@media(min-width:700px){
+  .achievement-notifications{left:auto;right:20px;transform:none}
+}
+.achievement-notification{pointer-events:none;gap:10px;
+  padding:10px 12px;border-radius:14px;
+  animation:achievement-pop .25s ease-out}
+.achievement-notification a,
+.achievement-notification button{pointer-events:auto}
+.achievement-notification-icon{width:40px;height:40px;
+  border-radius:11px;font-size:1.35em}
+.achievement-notification-title,
+.achievement-notification-meta{overflow-wrap:break-word}
+@keyframes achievement-pop{
+  from{opacity:.85;transform:translateY(8px)}
+  to{opacity:1;transform:none}}
+/* 2 — Cartes et chips : le texte s'enroule, rien n'est coupé. */
+.grid>*,.hub-grid>*,.collection-grid>*{min-width:0}
+.card,.hub-link,.wizard-choice,.family-card,.authentic-card,
+.achievement-card{min-width:0;overflow-wrap:break-word}
+.hub-link strong,.hub-link span,.wizard-choice strong,
+.wizard-choice span{display:block;white-space:normal;
+  overflow-wrap:break-word;min-width:0}
+.badge,.rarity-badge{white-space:normal;text-align:left;
+  overflow-wrap:break-word}
+.meta-row>*{min-width:0}
+.btn{white-space:normal;text-align:center;overflow-wrap:break-word}
+/* 2 — Rangée d'onglets/chips défilante : fondu de bord droit qui
+   signale le défilement, libellés enroulés plutôt que coupés. */
+.tabs-bar{padding-right:30px;scroll-padding-inline:8px;
+  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent);
+  mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent)}
+.tab-btn{white-space:normal;max-width:min(78vw,320px);
+  text-align:center;line-height:1.3;overflow-wrap:break-word}
+/* 3 — Entrée de page : lisible tout de suite, pas de texte délavé. */
+.container{animation:fade .18s ease}
+@keyframes fade{from{opacity:.92;transform:translateY(3px)}
+  to{opacity:1;transform:none}}
+@keyframes card-in{from{opacity:.88;transform:translateY(4px)}
+  to{opacity:1;transform:none}}
+.container .card,.container .hub-link,.container .wizard-choice{
+  animation:card-in .18s ease both}
+.container .grid>.card:nth-child(2),
+.container .hub-grid>.hub-link:nth-child(2){animation-delay:.02s}
+.container .grid>.card:nth-child(3),
+.container .hub-grid>.hub-link:nth-child(3){animation-delay:.04s}
+.container .grid>.card:nth-child(4),
+.container .hub-grid>.hub-link:nth-child(4){animation-delay:.05s}
+.container .grid>.card:nth-child(n+5),
+.container .hub-grid>.hub-link:nth-child(n+5){animation-delay:.06s}
+.tab-panel{animation:card-in .15s ease both}
+@media(prefers-reduced-motion:reduce){
+  .container,.achievement-notification{animation:none!important}
+}
+body.reduced-motion .container,
+body.reduced-motion .achievement-notification{animation:none!important}
+@media print{
+  .achievement-notifications,.toast{display:none!important}
+}

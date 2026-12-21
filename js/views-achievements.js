@@ -158,8 +158,8 @@ export function flushPendingNotifications() {
   saveAchievements(state);
   const plan = planNotifications(pending);
   notificationQueue = plan.kind === 'summary'
-    ? [{ html: summaryNotificationHTML(plan), durationMs: 9000 }]
-    : plan.achievements.map((a) => ({ html: notificationHTML(a), durationMs: 6000 }));
+    ? [{ html: summaryNotificationHTML(plan), durationMs: 6500 }]
+    : plan.achievements.map((a) => ({ html: notificationHTML(a), durationMs: 5000 }));
   showNextNotification();
   return true;
 }

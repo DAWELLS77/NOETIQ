@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v20'; // etape 57 : refonte UX/UI 5 sections, page Defis, sombre premium par defaut
+const CACHE_VERSION = 'v21'; // corrections visuelles QA : toasts compacts non bloquants, textes cartes/chips, fondu d'entree adouci
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
