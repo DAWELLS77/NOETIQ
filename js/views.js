@@ -263,9 +263,9 @@ export function viewTests(container, { navigate, startTest }) {
     } else if (goal === 'rapide') {
       body = `
       <div class="wizard-choices">
-        <a class="wizard-choice" href="#/test/express"><strong>⚡ Express — quelques minutes</strong><span>Quelques questions pour un aperçu rapide.</span></a>
-        <a class="wizard-choice" href="#/test/decouverte"><strong>🌱 Découverte</strong><span>Pour découvrir NOETIQ en douceur.</span></a>
-        <a class="wizard-choice" href="#/test/raisonnement"><strong>🧩 Raisonnement</strong><span>Logique et figures uniquement.</span></a>
+        <a class="wizard-choice" href="#/test/parcours-express"><strong>⚡ Express — quelques minutes</strong><span>Quelques questions pour un aperçu rapide.</span></a>
+        <a class="wizard-choice" href="#/test/parcours-decouverte"><strong>🌱 Découverte</strong><span>Pour découvrir NOETIQ en douceur.</span></a>
+        <a class="wizard-choice" href="#/test/parcours-raisonnement"><strong>🧩 Raisonnement</strong><span>Logique et figures uniquement.</span></a>
       </div>
       <p><button type="button" class="btn secondary" id="wizard-back">← Retour</button></p>`;
     } else if (goal === 'domaine') {
