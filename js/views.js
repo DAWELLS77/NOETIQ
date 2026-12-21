@@ -154,8 +154,8 @@ export function viewHome(container, { navigate }) {
       <p class="lead">${simple
         ? 'Des exercices pour entraîner ta réflexion, ta mémoire et ta rapidité. Tu peux voir tes résultats et tes progrès.'
         : 'Raisonnement logique et visuel, numérique, verbal, mémoire de travail et vitesse de traitement : des exercices originaux, un profil cognitif en 6 domaines et un historique pour suivre ton évolution.'}</p>
-      <p style="display:flex;gap:12px;flex-wrap:wrap">
-        <a class="btn" href="#/tests">${icon('play', 18)} Commencer un test</a>
+      <p style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        <a class="btn" href="#/tests" style="font-size:1.2rem;padding:18px 34px;min-height:60px">${icon('play', 22)} Commencer un test</a>
         <a class="btn secondary" href="#/apropos">Comment ça marche ?</a>
       </p>
       ${profile.nickname ? `<p class="muted">Bon retour, <strong>${esc(profile.nickname)}</strong> !</p>` : ''}
@@ -204,19 +204,22 @@ export function viewHome(container, { navigate }) {
       <a class="btn" href="#/test/parcours-decouverte">Lancer le parcours Découverte</a>
     </div>`}
 
-  <h2>Évaluations approfondies</h2>
-  <p class="lead">Batteries complètes sur les six domaines, avec entraînement non noté,
-  transitions guidées et pauses facultatives. Banque totale actuelle :
-  <strong>${totalBankSize(profile.mode)} exercices</strong> accessibles en mode
-  ${profile.mode === 'child' ? 'Enfant' : 'Adulte'}, sélectionnés intelligemment
-  pour éviter les répétitions.</p>
-  <div class="grid grid-3">${EVALUATIONS.map((ev) => evaluationCard(ev, profile.mode)).join('')}</div>
+  <details class="card" style="margin-top:22px">
+    <summary><strong>Tous les tests et parcours</strong></summary>
+    <h2>Évaluations approfondies</h2>
+    <p class="lead">Batteries complètes sur les six domaines, avec entraînement non noté,
+    transitions guidées et pauses facultatives. Banque totale actuelle :
+    <strong>${totalBankSize(profile.mode)} exercices</strong> accessibles en mode
+    ${profile.mode === 'child' ? 'Enfant' : 'Adulte'}, sélectionnés intelligemment
+    pour éviter les répétitions.</p>
+    <div class="grid grid-3">${EVALUATIONS.map((ev) => evaluationCard(ev, profile.mode)).join('')}</div>
 
-  <h2>Les parcours</h2>
-  <div class="grid grid-2">${PARCOURS.map((p) => parcoursCard(p, profile.mode)).join('')}</div>
+    <h2>Les parcours</h2>
+    <div class="grid grid-2">${PARCOURS.map((p) => parcoursCard(p, profile.mode)).join('')}</div>
 
-  <h2>Les familles de tests</h2>
-  <div class="grid grid-3">${FAMILIES.map((f) => familyCard(f, profile.mode)).join('')}</div>
+    <h2>Les familles de tests</h2>
+    <div class="grid grid-3">${FAMILIES.map((f) => familyCard(f, profile.mode)).join('')}</div>
+  </details>
   `;
   bindModeSelector(container, () => viewHome(container, { navigate }));
 }
@@ -310,6 +313,12 @@ export function viewTests(container, { navigate, startTest }) {
         <div class="card"><h3>Passation complète</h3><p class="muted">Expérience structurée en 5 phases, rapport expert.</p><p><a class="btn" href="#/passation">Configurer la passation</a></p></div>
         <div class="card"><h3>Laboratoire cognitif</h3><p class="muted">Six laboratoires d’exploration, séparés des évaluations.</p><p><a class="btn" href="#/laboratoire">Entrer au laboratoire</a></p></div>
         <div class="card"><h3>Raisonnement non verbal</h3><p class="muted">Figures et matrices, analysé séparément.</p><p><a class="btn" href="#/non-verbal">Découvrir le parcours</a></p></div>
+      </div>
+      <h2>Autres batteries et ateliers</h2>
+      <div class="grid grid-3">
+        <div class="card"><h3>Mémoire &amp; attention</h3><p class="muted">Batterie dédiée : rappel différé, attention sélective et soutenue, flexibilité.</p><p><a class="btn" href="#/memoire-attention">Ouvrir la batterie</a></p></div>
+        <div class="card"><h3>Formes parallèles</h3><p class="muted">Formes A-D des évaluations pour limiter la mémorisation, sans équivalence démontrée.</p><p><a class="btn" href="#/formes">Voir les formes parallèles</a></p></div>
+        <div class="card"><h3>Atelier matrices</h3><p class="muted">Matrices visuelles originales générées avec unicité de la bonne réponse vérifiée.</p><p><a class="btn" href="#/matrices">Ouvrir l’atelier matrices</a></p></div>
       </div>
       <h2>Évaluations approfondies</h2>
       <div class="grid grid-3">${EVALUATIONS.map((ev) => evaluationCard(ev, profile.mode)).join('')}</div>
@@ -440,12 +449,23 @@ export function viewTestDetail(container, { id, navigate, startTest }) {
 export function viewResults(container, { navigate }) {
   const history = loadHistory();
   const stats = dashboardStats(history);
+  // Pages d'analyse de la famille Résultats (menu principal réduit) :
+  // liens nommés toujours visibles ici, même sans historique.
+  const analysisNav = `
+  <h2>Analyser tes résultats</h2>
+  <div class="grid grid-2">
+    <div class="card"><h3>Analyse cognitive</h3><p class="muted">Tes erreurs classées par type, catégorie et domaine, avec exercices recommandés.</p><p><a class="btn secondary" href="#/analyse">Ouvrir l’analyse cognitive</a></p></div>
+    <div class="card"><h3>Profil cognitif</h3><p class="muted">Radar, évolution et répartition par domaine, relatifs à toi-même.</p><p><a class="btn secondary" href="#/profil-cognitif">Ouvrir le profil cognitif</a></p></div>
+    <div class="card"><h3>Suivi &amp; comparaison</h3><p class="muted">Comparer tes sessions dans le temps, avec avertissements de comparabilité.</p><p><a class="btn secondary" href="#/suivi">Ouvrir le suivi</a></p></div>
+    <div class="card"><h3>Analyse comportementale</h3><p class="muted">Temps, changements de réponse et conditions de passation, sans caméra ni micro.</p><p><a class="btn secondary" href="#/comportement">Ouvrir l’analyse comportementale</a></p></div>
+  </div>`;
   if (!history.length) {
     container.innerHTML = `<h1>Résultats et historique</h1>
     <div class="card empty"><div class="icon">📊</div>
       <p><strong>Aucune évaluation terminée pour le moment.</strong><br>
       Tes rapports apparaîtront ici après ton premier test.</p>
-      <a class="btn" href="#/tests">Choisir un test</a></div>`;
+      <a class="btn" href="#/tests">Choisir un test</a></div>
+    ${analysisNav}`;
     return;
   }
   container.innerHTML = `
@@ -486,6 +506,7 @@ export function viewResults(container, { navigate }) {
   <p><button type="button" class="btn" id="btn-compare" disabled>Comparer les 2 évaluations cochées</button></p>
   <p class="muted">Rappel : les scores évoluent aussi avec la familiarité des exercices
   (effets d’apprentissage) ; une hausse ne prouve pas une hausse de l’intelligence.</p>
+  ${analysisNav}
   `;
 
   const checks = [...container.querySelectorAll('.compare-check')];
@@ -691,6 +712,13 @@ export function viewProfile(container, { navigate, applyPreferences }) {
       : 'Surnom et tranche d’âge sont facultatifs : laisse-les vides si tu préfères ne rien renseigner.'}</p>
     <p style="margin-top:18px"><button type="submit" class="btn">Enregistrer</button></p>
   </form>
+  ${profile.mode === 'child' ? '' : `<div class="card" style="margin-top:16px">
+    <h3>Compte &amp; synchronisation</h3>
+    <p class="muted">Compte Google facultatif (adultes) pour synchroniser ton historique
+    et ton profil entre appareils, après ton consentement explicite. Sans compte,
+    tout reste sur cet appareil.</p>
+    <p><a class="btn secondary" href="#/compte">Ouvrir mon compte</a></p>
+  </div>`}
   <div class="card" style="margin-top:16px">
     <h3>Paramètres d’affichage et d’accessibilité</h3>
     <p class="muted">Thème clair/sombre/automatique, taille du texte, contraste élevé,
@@ -806,6 +834,16 @@ export function viewProfile(container, { navigate, applyPreferences }) {
 export function viewAbout(container) {
   container.innerHTML = `
   <h1>À propos de NOETIQ</h1>
+  <div class="card">
+    <h3>Outils avancés</h3>
+    <div class="wizard-choices">
+      <a class="wizard-choice" href="#/editeur"><strong>✏️ Éditeur d’exercices</strong><span>Crée tes propres questions.</span></a>
+      <a class="wizard-choice" href="#/statistiques"><strong>📊 Statistiques des exercices</strong><span>Réussite, temps, discrimination de tes exercices.</span></a>
+      <a class="wizard-choice" href="#/examinateur"><strong>🎓 Examinateur</strong><span>Préparer une passation pour quelqu’un d’autre (expérimental).</span></a>
+      <a class="wizard-choice" href="#/formes"><strong>🔀 Formes parallèles</strong><span>Retester sans répéter les mêmes questions.</span></a>
+      <a class="wizard-choice" href="#/premium"><strong>💎 Gratuit &amp; Premium</strong><span>Tout l’existant reste gratuit.</span></a>
+    </div>
+  </div>
   <div class="card">
     <h3>Ce que c’est</h3>
     <p>Une plateforme d’entraînement cognitif : raisonnement logique et visuel, raisonnement

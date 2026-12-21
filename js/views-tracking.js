@@ -14,7 +14,7 @@
 // comparabilityWarnings, compareSessions, multiCompare,
 // detectChanges, regularity) et psychometrics.js (version, normes).
 // Code défensif : champs variables ou absents tolérés.
-import { esc, icon, toast } from './ui.js';
+import { esc, icon, toast, tabsHTML, bindTabs } from './ui.js';
 import { loadHistory, loadProfile } from './storage.js';
 import { DOMAINS } from './scoring.js';
 import { radarSVG } from './results.js';
@@ -506,7 +506,7 @@ function comparisonHTML(a, b, child) {
 /* Vue                                                                 */
 /* ------------------------------------------------------------------ */
 
-export function viewTracking(container, { navigate } = {}) {
+export function viewTracking(container, { navigate, _activeTab } = {}) {
   const profile = loadProfile();
   const child = profile.mode === 'child';
   const history = loadHistory();
@@ -652,8 +652,8 @@ export function viewTracking(container, { navigate } = {}) {
     ${selectedEntries.length ? '<p style="margin:10px 0 0"><button type="button" class="btn small secondary" id="btn-clear-selection">Effacer la sélection</button></p>' : ''}
   </div>
 
-  ${selectedEntries.length === 2 ? comparisonHTML(selectedEntries[0], selectedEntries[1], child) : ''}
-
+  ${tabsHTML('suivi', 'Sections du suivi', [
+    { id: 'courbes', label: filtered.length ? 'Courbes' : 'Résultats', html: `
   ${filtered.length ? `
   <h2>${child ? 'Ton évolution' : 'Évolution sur les sessions affichées'}</h2>
   <div class="grid grid-2">
@@ -706,7 +706,8 @@ export function viewTracking(container, { navigate } = {}) {
     Élargis la période ou réinitialise les filtres pour revoir tout ton historique.</p>
     <button type="button" class="btn" id="btn-reset-filters-empty">Réinitialiser les filtres</button>
   </div>`}
-
+    ` },
+    ...(filtered.length ? [{ id: 'sessions', label: 'Sessions', html: `
   ${filtered.length ? `
   <h2>${child ? 'Tes parties, de la plus ancienne à la plus récente' : 'Timeline des sessions'}</h2>
   <p class="muted">${child
@@ -741,6 +742,11 @@ export function viewTracking(container, { navigate } = {}) {
     </li>`;
     }).join('')}
   </ol>` : ''}
+    ` }] : []),
+    ...(selectedEntries.length === 2
+      ? [{ id: 'comparaison', label: 'Comparaison', html: comparisonHTML(selectedEntries[0], selectedEntries[1], child) }]
+      : []),
+  ])}
 
   <div class="notice" style="margin-top:16px">
     <strong>${child ? 'À savoir :' : 'Avertissements :'}</strong> ${esc(normsNotice)}
@@ -752,8 +758,29 @@ export function viewTracking(container, { navigate } = {}) {
 
   /* ------------------------- Interactions ------------------------- */
 
+  bindTabs(container);
+  // Re-rendu (filtre, sélection…) : réactiver l'onglet où l'on était,
+  // sinon tabsHTML repartirait toujours sur le premier panneau.
+  // _activeTab ne vient que de rerender() ci-dessous (valeurs internes).
+  if (['courbes', 'sessions', 'comparaison'].includes(_activeTab)) {
+    const tabBtn = container.querySelector(
+      `[data-tabs] [role="tab"][data-tab="${_activeTab}"]`,
+    );
+    if (tabBtn && tabBtn.getAttribute('aria-selected') !== 'true') tabBtn.click();
+  }
+
   const rerender = (focusComparison = false) => {
-    viewTracking(container, { navigate });
+    const activeTabBtn = container.querySelector(
+      '[data-tabs] [role="tab"][aria-selected="true"]',
+    );
+    viewTracking(container, {
+      navigate,
+      // 2e session cochée : on bascule sur l'onglet Comparaison ;
+      // sinon on reste sur l'onglet courant.
+      _activeTab: focusComparison
+        ? 'comparaison'
+        : (activeTabBtn ? activeTabBtn.dataset.tab : undefined),
+    });
     if (focusComparison) {
       const title = container.querySelector('#comparaison-titre');
       if (title) {

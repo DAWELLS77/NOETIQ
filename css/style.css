@@ -825,3 +825,26 @@ html[data-theme="dark"] .tab-btn.active{color:#0b1526}
   .tab-panel[hidden]{display:block!important}
   .tab-panel{break-inside:auto}
 }
+
+/* ============================================================
+   Chantier C — bouton Pause dans la barre de test sticky.
+   La barre elle-même existait déjà (.test-sticky ci-dessus :
+   sticky sous l'en-tête, fond opaque, compteur + minuteur +
+   progression). Ajout : progression et bouton Pause sur une
+   même ligne, pour que Pause reste visible sans ajouter une
+   rangée entière à la barre collée. Cible tactile 44px
+   (.btn.small) ; marges resserrées pour compenser en partie
+   la hauteur du bouton et ne pas masquer la question sur
+   petit écran. Aucune règle existante n'est modifiée.
+   ============================================================ */
+.test-progress-row{display:flex;align-items:center;gap:10px;margin:8px 0 2px}
+.test-progress-row .progress{flex:1 1 auto;min-width:0;margin:0}
+.test-pause-btn{flex:none;min-height:44px;padding:8px 14px;white-space:nowrap}
+@media(max-width:560px){
+  .test-sticky{padding:6px 0 4px}
+  .test-progress-row{gap:8px;margin:6px 0 2px}
+  .test-pause-btn{padding:8px 12px}
+}
+@media print{
+  .test-pause-btn{display:none!important}
+}

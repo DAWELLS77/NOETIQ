@@ -531,9 +531,29 @@ console.log('== Menu vertical, aucun menu bas ==');
     'navigation basse supprimée partout');
   ok(indexHtml.includes('vertical-menu') && indexHtml.includes('menu-toggle'),
     'menu vertical + bouton Menu présents');
-  ok(nav.includes('Analyse cognitive') && nav.includes('#/analyse'),
-    'Analyse cognitive dans le menu');
+  ok((nav.match(/route:/g) || []).length <= 7
+    && nav.includes('#/analyse') && nav.includes('#/profil-cognitif'),
+    'menu regroupé ≤7 entrées, routes secondaires surlignées par le parent');
   ok(!/padding-bottom:\s*76px/.test(css), 'ancien padding bas supprimé (contenu non masqué)');
+  const viewsSrc = readFileSync(new URL('../js/views.js', import.meta.url), 'utf8');
+  ok(viewsSrc.includes('Tous les tests et parcours') && viewsSrc.includes('Commencer un test'),
+    'accueil simplifié : gros bouton + ancien contenu replié présent');
+  ok(viewsSrc.includes('Analyser tes résultats') && viewsSrc.includes('href="#/analyse"')
+    && viewsSrc.includes('href="#/profil-cognitif"') && viewsSrc.includes('href="#/suivi"')
+    && viewsSrc.includes('href="#/comportement"'),
+    'Résultats : cartes Analyse/Profil cognitif/Suivi/Comportement');
+  ok(viewsSrc.includes('Outils avancés') && viewsSrc.includes('href="#/editeur"')
+    && viewsSrc.includes('href="#/examinateur"') && viewsSrc.includes('href="#/premium"'),
+    'À propos : cartes outils avancés');
+  const profSrc = readFileSync(new URL('../js/views-profile.js', import.meta.url), 'utf8');
+  const trackSrc = readFileSync(new URL('../js/views-tracking.js', import.meta.url), 'utf8');
+  const expertSrc = readFileSync(new URL('../js/views-expert-report.js', import.meta.url), 'utf8');
+  ok(profSrc.includes('tabsHTML') && profSrc.includes('bindTabs'), 'profil cognitif en onglets');
+  ok(trackSrc.includes('tabsHTML') && trackSrc.includes('bindTabs'), 'suivi en onglets');
+  ok(expertSrc.includes('tabsHTML') && expertSrc.includes('bindTabs'), 'rapport expert en onglets');
+  const engineSrc = readFileSync(new URL('../js/test-engine.js', import.meta.url), 'utf8');
+  ok(engineSrc.includes('btn-pause') && css.includes('.test-sticky'),
+    'test : bouton Pause + barre sticky');
 }
 
 
@@ -668,10 +688,10 @@ console.log('== Garde-fous noms et navigation étapes 16-20 ==');
     ok(!content.includes('bottomnav'), `${f} : aucun menu bas`);
   }
   const nav = readFileSync(new URL('../js/navigation.js', import.meta.url), 'utf8');
-  // Étapes 41-44 : menu regroupé à 15 entrées ; Examinateur reste
-  // accessible via À propos (route toujours branchée ci-dessous).
-  for (const label of ['Profil cognitif', 'Suivi', 'Entraînement', 'Passation complète', 'Laboratoire cognitif']) {
-    ok(nav.includes(label), `menu vertical : ${label}`);
+  // Accessibilité 2026-12-20 : menu regroupé à 7 entrées ; les pages
+  // secondaires restent accessibles en ≤2 clics (cartes nommées).
+  for (const label of ['Accueil', 'Tests', 'Résultats', 'Entraînement', 'Profil', 'Paramètres', 'À propos']) {
+    ok(nav.includes(`label: '${label}'`), `menu vertical : ${label}`);
   }
   const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   for (const route of ['#/profil-cognitif', '#/suivi', '#/entrainement', '#/examinateur']) {
@@ -1281,16 +1301,16 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     '46 : export complet valide (laboratoire inclus)');
   // GitHub Pages : chemins relatifs + précache complet.
   const sw46 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw46.includes("CACHE_VERSION = 'v17'")
+  ok(sw46.includes("CACHE_VERSION = 'v18'")
     && ['passation','expert-report','lab','nonverbal','ergonomics',
       'supabase-config','auth','sync','views-account']
       .every((m) => sw46.includes(`./js/${m}.js`))
     && !/['"]\/js\//.test(sw46),
     '46 : PWA v11, nouveaux modules précachés, chemins relatifs');
   const nav46 = readFileSync(new URL('../js/navigation.js', import.meta.url), 'utf8');
-  ok((nav46.match(/route:/g) || []).length === 15
+  ok((nav46.match(/route:/g) || []).length <= 7
     && nav46.includes('#/passation') && nav46.includes('#/laboratoire') && nav46.includes('#/non-verbal'),
-    '46 : menu vertical 15 entrées avec nouvelles pages');
+    '46 : menu vertical regroupé, routes passation/labo/non verbal surlignées');
   console.log('  passation/rapport expert/laboratoire/non verbal/ergonomie/validation OK');
 }
 
@@ -1343,7 +1363,7 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     appSrc.includes('recordPartialOnExit: true'),
     'QA : routeur toast/tableaux + labo partiel branché');
   const navSrc = src('../js/navigation.js');
-  ok(navSrc.includes("label: 'Analyse comportementale'") &&
+  ok(navSrc.includes('#/comportement') &&
     navSrc.includes('syncMenuToggle') &&
     navSrc.includes("menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'"),
     'QA : menu harmonisé + aria-label synchronisé');
@@ -1569,7 +1589,7 @@ console.log('== Compte Google / Supabase (optionnel) ==');
 
   // 7) Service worker : précache compte + cross-origin non intercepté.
   const swAccount = src('../service-worker.js');
-  ok(swAccount.includes("CACHE_VERSION = 'v17'"), 'SW : version v17');
+  ok(swAccount.includes("CACHE_VERSION = 'v18'"), 'SW : version v18');
   for (const f of ['supabase-config', 'auth', 'sync', 'views-account']) {
     ok(swAccount.includes(`'./js/${f}.js'`), `SW : précache js/${f}.js`);
   }
@@ -1580,8 +1600,8 @@ console.log('== Compte Google / Supabase (optionnel) ==');
     swAccount.slice(swAccount.indexOf('APP_SHELL'), swAccount.indexOf('];'))),
     'SW : aucune URL Supabase/Google dans le précache');
 
-  // 8) Menu <= 15, route Compte branchée, accès hors menu.
-  ok(NAV_ITEMS.length <= 15, `menu : ${NAV_ITEMS.length} entrées (<= 15)`);
+  // 8) Menu <= 7, route Compte branchée, accès hors menu.
+  ok(NAV_ITEMS.length <= 7, `menu : ${NAV_ITEMS.length} entrées (<= 7)`);
   ok(NAV_ITEMS.some((i) => i.match('#/compte')),
     'menu : entrée Profil surlignée sur #/compte');
   const appSrc = src('../js/app.js');

@@ -6,25 +6,24 @@
 // de l'utilisateur.)
 import { icon } from './ui.js';
 
+// Menu principal plafonné à 7 entrées. Les pages secondaires n'ont pas
+// d'entrée propre : on y accède par des liens nommés depuis la page
+// principale de leur famille (voir views.js), et match() surligne
+// l'entrée parente correspondante :
+// - Tests : passation, laboratoire, non verbal, double tâche,
+//   mémoire & attention, formes parallèles, atelier matrices ;
+// - Résultats : rapport, rapport expert, comparer, analyse cognitive,
+//   profil cognitif, suivi, comportement ;
+// - Profil : compte ; Paramètres : confidentialité, données ;
+// - À propos : éditeur, statistiques, examinateur, premium.
 export const NAV_ITEMS = [
-  { route: '#/', label: 'Accueil', icon: 'home', match: (r) => r === '#/' || r === '' },
-  { route: '#/tests', label: 'Tests', icon: 'tests', match: (r) => r.startsWith('#/tests') || r.startsWith('#/test/') },
-  { route: '#/passation', label: 'Passation complète', icon: 'tests', match: (r) => r.startsWith('#/passation') },
-  { route: '#/laboratoire', label: 'Laboratoire cognitif', icon: 'grid', match: (r) => r.startsWith('#/laboratoire') },
-  { route: '#/non-verbal', label: 'Raisonnement non verbal', icon: 'brain', match: (r) => r.startsWith('#/non-verbal') },
-  { route: '#/resultats', label: 'Résultats', icon: 'chart', match: (r) => r.startsWith('#/resultats') || r.startsWith('#/rapport') || r.startsWith('#/comparer') },
-  { route: '#/analyse', label: 'Analyse cognitive', icon: 'brain', match: (r) => r.startsWith('#/analyse') },
-  { route: '#/comportement', label: 'Analyse comportementale', icon: 'clock', match: (r) => r.startsWith('#/comportement') },
-  { route: '#/profil-cognitif', label: 'Profil cognitif', icon: 'analysis', match: (r) => r.startsWith('#/profil-cognitif') },
-  { route: '#/suivi', label: 'Suivi & comparaison', icon: 'clock', match: (r) => r.startsWith('#/suivi') },
+  { route: '#/', label: 'Accueil', icon: 'home', match: (r) => r === '#/' || r === '#' || r === '' },
+  { route: '#/tests', label: 'Tests', icon: 'tests', match: (r) => r.startsWith('#/tests') || r.startsWith('#/test/') || r.startsWith('#/passation') || r.startsWith('#/laboratoire') || r.startsWith('#/non-verbal') || r.startsWith('#/double-tache') || r.startsWith('#/memoire-attention') || r.startsWith('#/formes') || r.startsWith('#/matrices') },
+  { route: '#/resultats', label: 'Résultats', icon: 'chart', match: (r) => r.startsWith('#/resultats') || r.startsWith('#/rapport/') || r.startsWith('#/rapport-expert/') || r.startsWith('#/comparer/') || r.startsWith('#/analyse') || r.startsWith('#/profil-cognitif') || r.startsWith('#/suivi') || r.startsWith('#/comportement') },
   { route: '#/entrainement', label: 'Entraînement', icon: 'play', match: (r) => r.startsWith('#/entrainement') },
-  { route: '#/double-tache', label: 'Double tâche (expérimental)', icon: 'grid', match: (r) => r.startsWith('#/double-tache') },
-  // Compte (#/compte) n'a pas d'entrée propre : le menu vertical est
-  // plafonné à 15 entrées. On y accède depuis le Profil cognitif, les
-  // Paramètres et le pied de page ; l'entrée Profil reste surlignée.
   { route: '#/profil', label: 'Profil', icon: 'user', match: (r) => r === '#/profil' || r === '#/compte' },
   { route: '#/parametres', label: 'Paramètres', icon: 'info', match: (r) => r.startsWith('#/parametres') || r.startsWith('#/confidentialite') || r.startsWith('#/donnees') },
-  { route: '#/apropos', label: 'À propos', icon: 'info', match: (r) => r.startsWith('#/apropos') },
+  { route: '#/apropos', label: 'À propos', icon: 'info', match: (r) => r.startsWith('#/apropos') || r.startsWith('#/editeur') || r.startsWith('#/statistiques') || r.startsWith('#/examinateur') || r.startsWith('#/premium') },
 ];
 
 let menuOpen = false;

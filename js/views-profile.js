@@ -10,7 +10,7 @@
 // chronological) et psychometrics.js (version de notation, statut des
 // normes). Le code est défensif : formes de champs variables, valeurs
 // manquantes et anciennes entrées d'historique sont tolérées.
-import { esc, icon } from './ui.js';
+import { esc, icon, tabsHTML, bindTabs } from './ui.js';
 import { loadHistory, loadProfile } from './storage.js';
 import { DOMAINS } from './scoring.js';
 import { radarSVG } from './results.js';
@@ -526,6 +526,8 @@ export function viewCognitiveProfile(container, { navigate } = {}) {
     : `Synthèse de tes ${sessions} session(s) d’évaluation. Toutes les comparaisons sont relatives à toi-même (ta propre moyenne, tes sessions précédentes), jamais à une population de référence.`}
   ${profile.nickname ? `Profil de <strong>${esc(profile.nickname)}</strong>.` : ''}</p>
 
+  ${tabsHTML('profil', 'Sections du profil cognitif', [
+    { id: 'ensemble', label: 'Vue d’ensemble', html: `
   <div class="grid grid-4">
     <div class="card"><div class="stat-num">${meanIndex === null ? '—' : Math.round(meanIndex)}</div>
       <p class="muted">Indice de performance <strong>expérimental</strong> moyen (0-100).
@@ -554,7 +556,8 @@ export function viewCognitiveProfile(container, { navigate } = {}) {
       ? `<span class="muted">Réussite la plus basse : ${Math.round(reg.min)} % · la plus haute : ${Math.round(reg.max)} %.</span>`
       : ''}</p>
   </div>
-
+    ` },
+    { id: 'graphiques', label: 'Graphiques', html: `
   <h2>${child ? 'Tes graphiques' : 'Graphiques'}</h2>
   <div class="grid grid-2">
     ${chartCard(
@@ -610,7 +613,8 @@ export function viewCognitiveProfile(container, { navigate } = {}) {
         : 'Part de chaque type d’erreur parmi les erreurs classées (classification heuristique, voir Analyse cognitive). Utile pour cibler l’entraînement ; ce n’est pas un diagnostic.',
     ) : ''}
   </div>
-
+    ` },
+    { id: 'domaines', label: 'Domaines', html: `
   <div class="grid grid-2" style="margin-top:16px">
     <div class="card">
       <h3>${child ? 'Ce que tu réussis le mieux (par rapport à toi)' : 'Performance relative — domaines forts'}</h3>
@@ -645,7 +649,8 @@ export function viewCognitiveProfile(container, { navigate } = {}) {
     </table></div>
     ${calibrated ? '' : `<p class="muted">${esc(normsNotice)}</p>`}
   </div>
-
+    ` },
+    { id: 'detail', label: 'Détail & difficultés', html: `
   ${subcategories.length ? `<div class="card" style="margin-top:16px">
     <h3>${child ? 'Détail par type d’exercice' : 'Résultats par sous-catégorie'}</h3>
     <p class="muted">${child
@@ -680,6 +685,8 @@ export function viewCognitiveProfile(container, { navigate } = {}) {
       : 'Aucune difficulté récurrente nette ne ressort de l’historique actuel.'}</p>`}
     <p class="no-print"><a class="btn secondary" href="#/analyse">Voir l’analyse des erreurs</a></p>
   </div>
+    ` },
+  ])}
 
   <div class="notice" style="margin-top:16px">
     <strong>${child ? 'À savoir :' : 'Avertissements :'}</strong>
@@ -690,6 +697,7 @@ export function viewCognitiveProfile(container, { navigate } = {}) {
     ${versionLabel ? `<br><span class="muted">${esc(versionLabel)}</span>` : ''}
   </div>`;
 
+  bindTabs(container);
   const printBtn = container.querySelector('#btn-print-profile');
   if (printBtn) printBtn.addEventListener('click', () => window.print());
   // navigate est fourni par le routeur ; les liens hash suffisent ici,

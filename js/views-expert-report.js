@@ -5,13 +5,18 @@
 //   - Synthétique : résumé, commentaires descriptifs, graphique
 //     comparatif des domaines, limites méthodologiques ;
 //   - Détaillé : les 12 sections numérotées, leurs tableaux, le
-//     graphique des domaines et les commentaires avec leur base.
+//     graphique des domaines et les commentaires avec leur base,
+//     répartis en 5 onglets nommés (composant tabsHTML/bindTabs de
+//     js/ui.js, comme le rapport de session) avec un sommaire qui
+//     nomme chaque partie et son onglet. À l'impression, le CSS
+//     existant masque la barre d'onglets et affiche tous les
+//     panneaux : rien n'est perdu sur papier.
 // Tout le contenu vient de js/expert-report.js (module pur) :
 // commentaires uniquement depuis les données observées, aucun QI,
 // aucun percentile, aucun vocabulaire clinique. Échappement
 // systématique et nombres coercés : l'entrée relue peut venir
 // d'une sauvegarde importée.
-import { esc, enhanceTables } from './ui.js';
+import { esc, enhanceTables, tabsHTML, bindTabs } from './ui.js';
 import { loadHistory } from './storage.js';
 import { formatDuration } from './timer.js';
 import { buildExpertReport } from './expert-report.js';
@@ -19,6 +24,30 @@ import { buildExpertReport } from './expert-report.js';
 const num = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
 const dur = (ms) => (ms === null || ms === undefined ? '—' : formatDuration(num(ms)));
 const pct = (v) => (v === null || v === undefined ? '—' : `${num(v)} %`);
+
+/* Regroupement des 12 parties en 5 onglets nommés (vue détaillée).
+   12 onglets aux titres longs obligeraient à faire défiler la barre
+   d'onglets en permanence sur mobile ; 5 groupes logiques suffisent.
+   Les groupes sont des plages CONTIGUËS de la numérotation d'origine
+   (1-3, 4-5, 6-8, 9-11, commentaires + 12) : l'ordre des parties —
+   donc l'ordre d'impression, où tous les panneaux s'affichent — est
+   strictement inchangé. Chaque partie garde son titre numéroté en
+   <h2> dans son panneau, et le sommaire au-dessus des onglets nomme
+   chaque partie avec son onglet : tout reste retrouvable par son nom.
+   Une section future inconnue de ce regroupement n'est jamais perdue :
+   elle part dans un onglet « Autres parties » (voir detailedHTML). */
+const EXPERT_TAB_GROUPS = [
+  { id: 'resume', label: 'Résumé',
+    sectionIds: ['identification', 'conditions', 'resume'] },
+  { id: 'domaines', label: 'Domaines',
+    sectionIds: ['domaines', 'sous-epreuves'] },
+  { id: 'reponses', label: 'Analyse des réponses',
+    sectionIds: ['precision', 'vitesse', 'erreurs'] },
+  { id: 'cognitif', label: 'Mémoire & raisonnement',
+    sectionIds: ['memoire', 'raisonnement', 'performances-temps'] },
+  { id: 'methode', label: 'Méthode & limites',
+    sectionIds: ['limites'] },
+];
 
 /* ---------- Graphique comparatif des domaines (SVG maison) ---------- */
 
@@ -162,18 +191,55 @@ export function viewExpertReport(container, { id = null } = {}) {
       (voir Limites méthodologiques, section suivante).</p>
       ${commentsHTML(comments)}
     </section>`;
-    const sectionsHTML = sections.map((section, i) => `
-    ${section.id === 'limites' ? commentsSection : ''}
+    // Carte d'une partie : markup inchangé par rapport à l'ancienne
+    // longue page (titre numéroté, lignes, graphique des domaines,
+    // tableau) — seul le conteneur change (panneau d'onglet).
+    const sectionCardHTML = (section, i) => `
     <section class="card" style="margin-top:16px">
       <h2>${i + 1}. ${esc(section.title)}</h2>
       ${linesHTML(section.lines)}
       ${section.id === 'domaines' ? domainBarsSVG(domainRows) : ''}
       ${rowsTableHTML(section.rows)}
-    </section>`).join('');
+    </section>`;
+    const byId = new Map(sections.map((s, i) => [s.id, { section: s, index: i }]));
+    const groupedIds = new Set(EXPERT_TAB_GROUPS.flatMap((g) => g.sectionIds));
+    const panels = EXPERT_TAB_GROUPS.map((group) => {
+      const found = group.sectionIds
+        .map((id) => byId.get(id)).filter(Boolean);
+      let html = found.map(({ section, index }) =>
+        `${section.id === 'limites' ? commentsSection : ''}${sectionCardHTML(section, index)}`).join('');
+      // Sans section Limites (donnée ancienne/partielle), les
+      // commentaires vivent quand même dans l'onglet Méthode.
+      if (group.id === 'methode' && !byId.has('limites')) html = commentsSection;
+      const titles = found.map(({ section, index }) => `${index + 1}. ${section.title}`);
+      if (group.id === 'methode') titles.unshift('Commentaires descriptifs et leur base');
+      return { id: group.id, label: group.label, html, titles };
+    }).filter((panel) => panel.html);
+    // Filet de sécurité « rien de perdu » : toute partie hors
+    // regroupement connu reste affichée, dans son propre onglet.
+    const ungrouped = sections
+      .map((section, index) => ({ section, index }))
+      .filter(({ section }) => !groupedIds.has(section.id));
+    if (ungrouped.length) {
+      panels.push({
+        id: 'autres',
+        label: 'Autres parties',
+        html: ungrouped.map(({ section, index }) => sectionCardHTML(section, index)).join(''),
+        titles: ungrouped.map(({ section, index }) => `${index + 1}. ${section.title}`),
+      });
+    }
+    // Sommaire : chaque partie nommée avec l'onglet qui la contient,
+    // généré depuis les panneaux réels (toujours exact, y compris
+    // en impression où il sert de table des matières).
+    const sommaire = `<p class="muted" style="margin-top:16px">
+      <strong>Sommaire (${sections.length} parties en ${panels.length} onglets) :</strong>
+      ${panels.map((panel) =>
+        `${esc(panel.label)} — ${panel.titles.map(esc).join(' ; ')}`).join(' · ')}.
+    </p>`;
     return `
     ${summaryCardsHTML(summary)}
-    ${sectionsHTML}
-    ${sections.some((s) => s.id === 'limites') ? '' : commentsSection}`;
+    ${sommaire}
+    ${tabsHTML('rapport-expert', 'Parties du rapport expert', panels)}`;
   }
 
   function render() {
@@ -199,6 +265,26 @@ export function viewExpertReport(container, { id = null } = {}) {
     </p>`;
 
     enhanceTables(container);
+    // Onglets de la vue détaillée (absents en vue synthétique :
+    // bindTabs est alors sans effet). À rebrancher à chaque rendu,
+    // le basculeur Détaillé/Synthétique recréant tout le HTML.
+    bindTabs(container);
+    const tabsEl = container.querySelector('[data-tabs]');
+    if (tabsEl) {
+      // Les tableaux d'un panneau masqué ne sont pas mesurables au
+      // premier rendu (indice « faire défiler » non posé) : on
+      // ré-améliore après activation d'un onglet. Écouteur posé sur
+      // l'élément d'onglets lui-même (recréé à chaque rendu, donc
+      // aucun empilement) et déclenché après celui de bindTabs,
+      // quand le nouveau panneau est déjà visible.
+      const refreshTables = (event) => {
+        if (event.target.closest && event.target.closest('[role="tab"]')) {
+          enhanceTables(container);
+        }
+      };
+      tabsEl.addEventListener('click', refreshTables);
+      tabsEl.addEventListener('keydown', refreshTables);
+    }
     const detailedButton = container.querySelector('#expert-mode-detaille');
     const syntheticButton = container.querySelector('#expert-mode-synthetique');
     if (detailedButton) {

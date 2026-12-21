@@ -217,6 +217,13 @@ export function viewTraining(container, ctx = {}) {
     : `<div class="card empty"><div class="icon">🏋️</div>
       <p><strong>Aucune série d’entraînement pour le moment.</strong><br>
       Commence par les exercices du jour ou un domaine à travailler.</p></div>`}
+
+  <div class="card" style="margin-top:16px">
+    <h3 style="margin-top:0">Laboratoire cognitif</h3>
+    <p class="muted">Six laboratoires d’exploration et défis spéciaux, séparés des
+    évaluations comme l’entraînement.</p>
+    <p><a class="btn secondary" href="#/laboratoire">Entrer au laboratoire</a></p>
+  </div>
   `;
 
   container.querySelector('#btn-daily').addEventListener('click', () => {

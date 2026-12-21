@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v17'; // onglets nommes rapport + analyse : forcer le rafraichissement
+const CACHE_VERSION = 'v18'; // accessibilite: accueil simple, menu 7, onglets partout, pause
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 

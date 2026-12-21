@@ -800,6 +800,19 @@ export class TestEngine {
         ? `<span class="badge ok badge-practice">${practiceExample ? 'Exemple non noté' : 'Entraînement — non noté'}</span>`
         : '';
 
+    /* Barre sticky (chantier C) : titre, compteur « Question X sur
+       N », minuteur, progression et bouton Pause restent collés
+       sous l'en-tête pendant le défilement (CSS .test-sticky).
+       « Pause » = la sauvegarde/reprise déjà existante (même
+       gestionnaire que « Quitter (reprendre plus tard) » en bas de
+       page, conservé) : session persistée, événement journal
+       « interruption » inchangé, reprise depuis la page Tests.
+       Pas de gel du chronomètre en pleine question : les pauses
+       chronomètre arrêté restent celles entre domaines, pour ne
+       pas changer les conditions de passation. En entraînement,
+       pas de bouton Pause : une série ne se reprend pas, seul
+       « Quitter la série » a un sens (ne pas promettre une reprise
+       impossible). */
     this.container.innerHTML = `
     ${this.passation ? phaseStepperHTML(practiceItem ? 'familiarisation' : 'evaluation') : ''}
     <div class="test-sticky">
@@ -816,8 +829,12 @@ export class TestEngine {
       </div>
       ${this.settings.showTimer ? `<div class="timer ${this.remainingSec <= 60 ? 'low' : ''}" id="total-timer" role="timer" aria-label="Temps restant">${this.remainingSec <= 60 ? '⚠ ' : ''}⏱ ${formatClock(this.remainingSec)}</div>` : '<div id="total-timer" hidden></div>'}
     </div>
-    <div class="progress" style="margin:10px 0 4px" role="progressbar" aria-label="Progression" aria-valuetext="${esc(progressLabel)}" aria-valuenow="${this.index + 1}" aria-valuemin="1" aria-valuemax="${total}">
+    <div class="test-progress-row">
+    <div class="progress" role="progressbar" aria-label="Progression" aria-valuetext="${esc(progressLabel)}" aria-valuenow="${this.index + 1}" aria-valuemin="1" aria-valuemax="${total}">
       <div style="width:${((this.index + 1) / total) * 100}%"></div>
+    </div>
+    ${this.training ? '' : `<button type="button" class="btn small secondary test-pause-btn" id="btn-pause"
+      aria-label="Mettre en pause : sauvegarder la session et reprendre plus tard">⏸ Pause</button>`}
     </div>
     </div>
     ${dots}
@@ -1026,8 +1043,9 @@ export class TestEngine {
     if (next) next.addEventListener('click', () => { if (!this.advancing && performance.now() - this.autoAdvancedAt > 700) this.goTo(this.index + 1); });
     const finish = $('#btn-finish');
     if (finish) finish.addEventListener('click', () => this.confirmFinish());
-    const quit = $('#btn-quit');
-    if (quit) quit.addEventListener('click', () => {
+    // « Quitter » (bas de page) et « Pause » (barre sticky) partagent
+    // exactement le même comportement : sauvegarde + reprise plus tard.
+    const quitOrPause = () => {
       this.recordResponseTime();
       this.closeVisit();
       if (this.recordBehavior) {
@@ -1046,7 +1064,11 @@ export class TestEngine {
           : 'Session sauvegardée : tu pourras la reprendre depuis la page Tests.');
       }
       if (this.onExit) this.onExit(partial);
-    });
+    };
+    const quit = $('#btn-quit');
+    if (quit) quit.addEventListener('click', quitOrPause);
+    const pause = $('#btn-pause');
+    if (pause) pause.addEventListener('click', quitOrPause);
     const validate = $('#btn-validate');
     if (validate) validate.addEventListener('click', () => this.validateAnswer(false));
     const trainingNext = $('#btn-training-next');
