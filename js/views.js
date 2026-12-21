@@ -1,6 +1,6 @@
 // Vues de l'application : accueil, tests, détail, résultats/historique,
 // rapport, comparaison, profil, à propos.
-import { esc, icon, figureSVG, toast } from './ui.js';
+import { esc, icon, figureSVG, toast, tabsHTML, bindTabs } from './ui.js';
 import {
   FAMILIES, PARCOURS, EVALUATIONS, DIFFICULTY_MODES, familyById, parcoursById,
   evaluationById, evaluationQuestionCount, modeConfig, difficultyModeConfig,
@@ -542,6 +542,7 @@ export function viewReport(container, { id }) {
     </p>
     ${(entry.kind === 'nonverbal' || entry.source === 'nonverbal') ? nonverbalReportHTML(entry) : ''}
     ${reportHTML(entry, { previous })}`;
+  bindTabs(container);
   container.querySelector('#btn-print').addEventListener('click', () => window.print());
   container.querySelector('#btn-pdf').addEventListener('click', () => {
     try { downloadReportPdf(entry); toast('Rapport PDF téléchargé (généré localement, sans serveur).'); }
@@ -587,14 +588,16 @@ export function viewAnalysis(container, { navigate }) {
   ${analysis.totalErrors} erreur(s) sur ${analysis.totalQuestions} questions
   (${analysis.errorRatePercent} % d’erreurs). Classification heuristique, à lire
   comme des pistes d’entraînement, jamais comme un diagnostic.</p>
-
+  ${tabsHTML('analyse', 'Sections de l’analyse cognitive', [
+    { id: 'ensemble', label: 'Vue d’ensemble', html: `
   <div class="grid grid-4">
     <div class="card"><div class="stat-num">${analysis.totalEvaluations}</div><p class="muted">Évaluations analysées</p></div>
     <div class="card"><div class="stat-num">${analysis.totalQuestions}</div><p class="muted">Questions</p></div>
     <div class="card"><div class="stat-num">${analysis.totalErrors}</div><p class="muted">Erreurs</p></div>
     <div class="card"><div class="stat-num">${analysis.errorRatePercent} %</div><p class="muted">Taux d’erreur</p></div>
   </div>
-
+    ` },
+    { id: 'erreurs', label: '❌ Erreurs', html: `
   <div class="card" style="margin-top:16px">
     <h3>Erreurs les plus fréquentes</h3>
     ${analysis.byErrorType.length ? analysis.byErrorType.map((t) => `
@@ -612,7 +615,19 @@ export function viewAnalysis(container, { navigate }) {
       </details>` : ''}`).join('')
       : '<p class="muted">Aucune erreur classée pour le moment.</p>'}
   </div>
-
+  <h2>Dernières erreurs et leurs corrections</h2>
+  ${analysis.recentErrors.length ? analysis.recentErrors.map((ex) => `
+    <div class="review-item wrong">
+      <p><span class="badge bad">${esc(ex.category || 'Erreur')}</span>
+      ${ex.level ? `<span class="badge">${esc(ex.level)}</span>` : ''}</p>
+      <p><strong>${esc(ex.prompt)}</strong></p>
+      <p>Ta réponse : <strong>${esc(ex.given)}</strong><br>
+      Bonne réponse : <strong>${esc(ex.expected)}</strong></p>
+      <p class="muted">${esc(ex.explanation || '')}</p>
+    </div>`).join('')
+    : '<div class="card empty"><p>Aucune erreur récente. Beau travail !</p></div>'}
+    ` },
+    { id: 'domaines', label: 'Domaines', html: `
   <div class="grid grid-2" style="margin-top:16px">
     <div class="card">
       <h3>Catégories les plus difficiles</h3>
@@ -636,7 +651,8 @@ export function viewAnalysis(container, { navigate }) {
       <p>${esc(analysis.trend && analysis.trend.message ? analysis.trend.message : 'Historique encore trop court pour une tendance.')}</p>
     </div>
   </div>
-
+    ` },
+    { id: 'recommandations', label: 'Recommandations', html: `
   <div class="card" style="margin-top:16px">
     <h3>Exercices recommandés</h3>
     ${analysis.recommendations.length ? analysis.recommendations.map((r) => `
@@ -647,22 +663,11 @@ export function viewAnalysis(container, { navigate }) {
       </div>`).join('')
       : '<p class="muted">Continue les parcours variés : aucune faiblesse nette ne ressort pour le moment.</p>'}
   </div>
-
-  <h2>Dernières erreurs et leurs corrections</h2>
-  ${analysis.recentErrors.length ? analysis.recentErrors.map((ex) => `
-    <div class="review-item wrong">
-      <p><span class="badge bad">${esc(ex.category || 'Erreur')}</span>
-      ${ex.level ? `<span class="badge">${esc(ex.level)}</span>` : ''}</p>
-      <p><strong>${esc(ex.prompt)}</strong></p>
-      <p>Ta réponse : <strong>${esc(ex.given)}</strong><br>
-      Bonne réponse : <strong>${esc(ex.expected)}</strong></p>
-      <p class="muted">${esc(ex.explanation || '')}</p>
-    </div>`).join('')
-    : '<div class="card empty"><p>Aucune erreur récente. Beau travail !</p></div>'}
-
+    ` },
+  ])}
   <div class="notice" style="margin-top:16px">${esc(ANALYSIS_DISCLAIMER)}</div>`;
+  bindTabs(container);
 }
-
 export function viewProfile(container, { navigate, applyPreferences }) {
   const profile = loadProfile();
   const cfg = modeConfig(profile.mode);

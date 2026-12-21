@@ -316,3 +316,68 @@ export function figureSVG(fig, size = 160) {
   inner = shapeGroup(fig, vb / 2, vb / 2, vb * 0.86);
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" style="max-width:100%;height:auto;display:block" role="img" aria-label="Figure">${inner}</svg>`;
 }
+
+/* ---------- Onglets nommés (accessibilité statistiques) ----------
+   Au lieu de défiler une longue page, chaque statistique vit dans
+   son propre onglet portant son nom : on clique, on voit.
+   - tabsHTML(prefix, label, tabs) : HTML pur (testable sans DOM).
+     tabs = [{ id, label, html }] ; le 1er panneau est visible,
+     les autres portent l'attribut hidden.
+   - bindTabs(root) : branche clic + clavier (flèches ←/→, Home,
+     End, activation automatique, tabindex itinérant) sur tous les
+     groupes [data-tabs] présents sous root. Sans risque si absent.
+   - Impression : voir css/style.css (@media print) — la barre
+     d'onglets disparaît et TOUS les panneaux s'affichent, donc
+     rien n'est perdu sur papier / PDF navigateur. */
+export function tabsHTML(prefix, label, tabs) {
+  const safePrefix = String(prefix || 'tabs').replace(/[^a-zA-Z0-9_-]/g, '-');
+  const list = (tabs || []).filter((t) => t && t.id && t.label);
+  if (!list.length) return '';
+  const buttons = list.map((t, i) => `
+      <button type="button" class="tab-btn${i === 0 ? ' active' : ''}" role="tab"
+        id="${safePrefix}-tab-${esc(t.id)}" data-tab="${esc(t.id)}"
+        aria-selected="${i === 0 ? 'true' : 'false'}"
+        aria-controls="${safePrefix}-panel-${esc(t.id)}"
+        tabindex="${i === 0 ? '0' : '-1'}">${esc(t.label)}</button>`).join('');
+  const panels = list.map((t, i) => `
+    <section class="tab-panel" role="tabpanel" tabindex="0"
+      id="${safePrefix}-panel-${esc(t.id)}" data-panel="${esc(t.id)}"
+      aria-labelledby="${safePrefix}-tab-${esc(t.id)}"${i === 0 ? '' : ' hidden'}>
+      ${t.html || ''}
+    </section>`).join('');
+  return `<div class="tabs" data-tabs>
+    <div class="tabs-bar" role="tablist" aria-label="${esc(label || 'Sections')}">${buttons}
+    </div>${panels}
+  </div>`;
+}
+
+export function bindTabs(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  root.querySelectorAll('[data-tabs]').forEach((group) => {
+    if (group.dataset.tabsBound) return;
+    group.dataset.tabsBound = '1';
+    const tabs = [...group.querySelectorAll('[role="tab"]')];
+    const panels = [...group.querySelectorAll('[role="tabpanel"]')];
+    const activate = (tab, focus = false) => {
+      tabs.forEach((t) => {
+        const selected = t === tab;
+        t.setAttribute('aria-selected', selected ? 'true' : 'false');
+        t.tabIndex = selected ? 0 : -1;
+        t.classList.toggle('active', selected);
+      });
+      panels.forEach((p) => { p.hidden = p.dataset.panel !== tab.dataset.tab; });
+      if (focus) tab.focus();
+    };
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => activate(tab));
+      tab.addEventListener('keydown', (event) => {
+        let next = null;
+        if (event.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+        else if (event.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+        else if (event.key === 'Home') next = tabs[0];
+        else if (event.key === 'End') next = tabs[tabs.length - 1];
+        if (next) { event.preventDefault(); activate(next, true); }
+      });
+    });
+  });
+}

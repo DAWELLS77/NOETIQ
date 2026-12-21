@@ -1,5 +1,5 @@
 // Rapports, graphique radar des 6 domaines, tableau de bord et comparaisons (étapes 7-8).
-import { esc, figureSVG } from './ui.js';
+import { esc, figureSVG, tabsHTML } from './ui.js';
 import { DOMAINS } from './scoring.js';
 import { formatDuration } from './timer.js';
 import { familyById } from './config.js';
@@ -94,9 +94,7 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
       Les effets d’apprentissage (familiarité avec les exercices), la fatigue et le contexte du jour influencent les résultats.</p>
     </div>`;
   }
-  const review = showReview && entry.details ? `
-    <h2>Corrigé détaillé</h2>
-    ${entry.details.map((d, i) => `<div class="review-item ${d.correct ? 'correct' : 'wrong'}">
+  const reviewItem = (d, i) => `<div class="review-item ${d.correct ? 'correct' : 'wrong'}">
       <p><span class="badge ${d.correct ? 'ok' : 'bad'}">${d.correct ? '✓ Correct' : '✗ Incorrect'}</span>
       <span class="badge">${esc(d.level)}</span> <span class="badge">${esc(d.category)}</span>
       ${typeof d.responseMs === 'number' ? `<span class="muted">· ${formatDuration(d.responseMs)}</span>` : ''}</p>
@@ -105,7 +103,14 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
       <p>Ta réponse : <strong>${esc(d.given)}</strong><br>
       Bonne réponse : <strong>${esc(d.expected)}</strong></p>
       <p class="muted">${esc(d.explanation)}</p>
-    </div>`).join('')}` : '';
+    </div>`;
+  const details = showReview && Array.isArray(entry.details) ? entry.details : null;
+  const reviewOk = details
+    ? details.map((d, i) => (d.correct ? reviewItem(d, i) : '')).join('') : '';
+  const reviewKo = details
+    ? details.map((d, i) => (d.correct ? '' : reviewItem(d, i))).join('') : '';
+  const okCount = details ? details.filter((d) => d.correct).length : 0;
+  const koCount = details ? details.length - okCount : 0;
 
   return `
   <article class="report">
@@ -128,6 +133,8 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
       : 'inconnus (évaluation antérieure à l’enregistrement des réglages)'}.
     Ils font partie des conditions de passation et sont pris en compte dans les avertissements de comparabilité du Suivi.</p>
 
+    ${tabsHTML('rapport', 'Sections du rapport', [
+      { id: 'resume', label: 'Résumé', html: `
     <div class="grid grid-4">
       <div class="card"><div class="stat-num">${num(entry.correct)}/${num(entry.total)}</div><p class="muted">Bonnes réponses</p></div>
       <div class="card"><div class="stat-num">${num(entry.wrong)}</div><p class="muted">Mauvaises réponses</p></div>
@@ -136,27 +143,28 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
         <p class="muted">Indice de performance <strong>expérimental</strong> (0-100, pondéré par difficulté).
         Ce n’est <strong>pas un QI</strong> : aucune norme calibrée n’est utilisée.</p></div>
     </div>
-
-    <div class="grid grid-2" style="margin-top:16px">
+    <div style="margin-top:16px">
       <div class="card">
-        <h3>Profil cognitif — 6 domaines</h3>
-        ${radarSVG(entry.profile)}
-        <p class="muted">Pourcentages de réussite par domaine dans cette évaluation.
-        Un domaine « non testé » n’a pas été couvert par ce parcours.</p>
-      </div>
-      <div class="card">
-        <h3>Temps de réponse</h3>
-        <p>Temps moyen par question : <strong>${entry.avgMs !== null && entry.avgMs !== undefined ? formatDuration(entry.avgMs) : '—'}</strong></p>
-        ${entry.speed ? `<p>Précision sur les questions chronométrées : <strong>${entry.speed.accuracy !== null ? Math.round(entry.speed.accuracy * 100) + ' %' : '—'}</strong><br>
-        Temps moyen des bonnes réponses : <strong>${entry.speed.avgCorrectMs !== null && entry.speed.avgCorrectMs !== undefined ? formatDuration(entry.speed.avgCorrectMs) : '—'}</strong></p>
-        <p class="muted">Vitesse et précision sont rapportées séparément : aller vite ne vaut que si les réponses restent justes.</p>` : ''}
         <h3>Points forts observés</h3>
         <p>${strengths.length ? strengths.map(esc).join(', ') : 'Aucun domaine au-dessus de 70 % cette fois — c’est un point de départ, pas un verdict.'}</p>
         <h3>Domaines à travailler</h3>
         <p>${toWork.length ? toWork.map(esc).join(', ') : 'Aucun domaine faible détecté dans cette évaluation.'}</p>
       </div>
     </div>
-
+    <div class="notice" style="margin-top:16px">
+      <strong>Lecture honnête de ce rapport :</strong> évaluation expérimentale d’entraînement.
+      Elle ne remplace pas un examen psychologique professionnel et ne produit pas de QI clinique.
+      L’architecture prévoit l’intégration future de normes validées, de scores standardisés et
+      d’intervalles de confiance ; en attendant, seuls des indicateurs de performance sont affichés.
+    </div>
+      ` },
+      { id: 'domaines', label: 'Domaines', html: `
+      <div class="card">
+        <h3>Profil cognitif — 6 domaines</h3>
+        ${radarSVG(entry.profile)}
+        <p class="muted">Pourcentages de réussite par domaine dans cette évaluation.
+        Un domaine « non testé » n’a pas été couvert par ce parcours.</p>
+      </div>
     <div class="card" style="margin-top:16px">
       <h3>Résultats par domaine</h3>
       ${indicatorRows(entry.byDomain, (id) => (DOMAINS.find((d) => d.id === id) || {}).name || id)}
@@ -167,16 +175,29 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
       ${entry.bySubcategory ? `<h3>Résultats par sous-catégorie</h3>
       ${indicatorRows(entry.bySubcategory, (id) => id)}` : ''}
     </div>
-
+      ` },
+      { id: 'reussites', label: `✅ Réussites${details ? ` (${okCount})` : ''}`, html: `
+        <h2>Corrigé détaillé — réussites</h2>
+        ${details ? (reviewOk || '<div class="card empty"><p>Aucune réponse correcte dans cette évaluation.</p></div>')
+          : '<div class="card empty"><p>Corrigé non disponible pour cette évaluation.</p></div>'}
+      ` },
+      { id: 'erreurs', label: `❌ Erreurs${details ? ` (${koCount})` : ''}`, html: `
+        <h2>Corrigé détaillé — erreurs</h2>
+        ${details ? (reviewKo || '<div class="card empty"><p>Aucune erreur : sans faute, beau travail !</p></div>')
+          : '<div class="card empty"><p>Corrigé non disponible pour cette évaluation.</p></div>'}
+      ` },
+      { id: 'graphiques', label: 'Graphiques', html: `
+      <div class="card">
+        <h3>Temps de réponse</h3>
+        <p>Temps moyen par question : <strong>${entry.avgMs !== null && entry.avgMs !== undefined ? formatDuration(entry.avgMs) : '—'}</strong></p>
+        ${entry.speed ? `<p>Précision sur les questions chronométrées : <strong>${entry.speed.accuracy !== null ? Math.round(entry.speed.accuracy * 100) + ' %' : '—'}</strong><br>
+        Temps moyen des bonnes réponses : <strong>${entry.speed.avgCorrectMs !== null && entry.speed.avgCorrectMs !== undefined ? formatDuration(entry.speed.avgCorrectMs) : '—'}</strong></p>
+        <p class="muted">Vitesse et précision sont rapportées séparément : aller vite ne vaut que si les réponses restent justes.</p>` : ''}
+      </div>
     ${comparison}
     ${behaviorReportSectionHTML(entry)}
-    <div class="notice" style="margin-top:16px">
-      <strong>Lecture honnête de ce rapport :</strong> évaluation expérimentale d’entraînement.
-      Elle ne remplace pas un examen psychologique professionnel et ne produit pas de QI clinique.
-      L’architecture prévoit l’intégration future de normes validées, de scores standardisés et
-      d’intervalles de confiance ; en attendant, seuls des indicateurs de performance sont affichés.
-    </div>
-    ${review}
+      ` },
+    ])}
   </article>`;
 }
 

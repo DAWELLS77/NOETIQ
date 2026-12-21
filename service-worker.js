@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v16'; // guide Tests en etapes + liens parcours + pronoms il/elle : forcer le rafraichissement
+const CACHE_VERSION = 'v17'; // onglets nommes rapport + analyse : forcer le rafraichissement
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 

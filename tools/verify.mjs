@@ -14,7 +14,7 @@ import { classifyError, analyzeHistory, ERROR_TYPES } from '../js/analysis.js';
 import { reportHTML } from '../js/results.js';
 import { checkAnswer, summarize, parseNumeric, textMatches, DOMAINS } from '../js/scoring.js';
 import { FAMILIES, PARCOURS, EVALUATIONS, LEVELS } from '../js/config.js';
-import { figureSVG } from '../js/ui.js';
+import { figureSVG, tabsHTML } from '../js/ui.js';
 import { radarSVG } from '../js/results.js';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import {
@@ -1281,7 +1281,7 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     '46 : export complet valide (laboratoire inclus)');
   // GitHub Pages : chemins relatifs + précache complet.
   const sw46 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw46.includes("CACHE_VERSION = 'v16'")
+  ok(sw46.includes("CACHE_VERSION = 'v17'")
     && ['passation','expert-report','lab','nonverbal','ergonomics',
       'supabase-config','auth','sync','views-account']
       .every((m) => sw46.includes(`./js/${m}.js`))
@@ -1569,7 +1569,7 @@ console.log('== Compte Google / Supabase (optionnel) ==');
 
   // 7) Service worker : précache compte + cross-origin non intercepté.
   const swAccount = src('../service-worker.js');
-  ok(swAccount.includes("CACHE_VERSION = 'v16'"), 'SW : version v16');
+  ok(swAccount.includes("CACHE_VERSION = 'v17'"), 'SW : version v17');
   for (const f of ['supabase-config', 'auth', 'sync', 'views-account']) {
     ok(swAccount.includes(`'./js/${f}.js'`), `SW : précache js/${f}.js`);
   }
@@ -1647,6 +1647,80 @@ console.log('== Compte Google / Supabase (optionnel) ==');
     && src('../js/views-privacy.js').includes('resetSyncState()'),
     'contrat : « Tout effacer » efface session + consentement locaux');
   console.log('  compte : config vide locale, PKCE, callback, fusion, RLS, SW, enfant OK');
+}
+
+
+console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
+{
+  const entry = {
+    id: 'tabs-test', title: 'Parcours Express', date: '2026-12-20T10:00:00',
+    mode: 'adult', durationMs: 300000, correct: 1, wrong: 1, total: 2,
+    percent: 50, experimentalIndex: 50, avgMs: 5000, speed: null,
+    profile: [], strengths: [], toWork: [],
+    byDomain: {}, byLevel: {}, byFamily: {}, bySubcategory: {},
+    details: [
+      { correct: true, level: 'Facile', category: 'Logique',
+        prompt: 'Question réussie unique ?', given: 'A', expected: 'A',
+        explanation: 'Explication réussite.', responseMs: 3000 },
+      { correct: false, level: 'Facile', category: 'Numérique',
+        prompt: 'Question ratée unique ?', given: 'B', expected: 'C',
+        explanation: 'Explication erreur.', responseMs: 7000 },
+    ],
+  };
+  const html = reportHTML(entry, {});
+  for (const label of ['Résumé', 'Domaines', '✅ Réussites (1)',
+    '❌ Erreurs (1)', 'Graphiques']) {
+    ok(html.includes(`>${label}</button>`), `rapport : onglet « ${label} » présent`);
+  }
+  ok(html.includes('role="tablist"') && html.includes('role="tab"')
+    && html.includes('role="tabpanel"') && html.includes('aria-selected="true"'),
+    'rapport : rôles ARIA tablist/tab/tabpanel + aria-selected');
+  const panel = (id) => {
+    const start = html.indexOf(`id="rapport-panel-${id}"`);
+    const next = html.indexOf('id="rapport-panel-', start + 10);
+    return start < 0 ? '' : html.slice(start, next < 0 ? undefined : next);
+  };
+  ok(panel('reussites').includes('Question réussie unique')
+    && !panel('reussites').includes('Question ratée unique'),
+    'rapport : onglet Réussites = correct uniquement');
+  ok(panel('erreurs').includes('Question ratée unique')
+    && panel('erreurs').includes('Bonne réponse')
+    && !panel('erreurs').includes('Question réussie unique'),
+    'rapport : onglet Erreurs = incorrect uniquement, avec correction');
+  for (const key of ['Bonnes réponses', 'Indice de performance',
+    'pas un QI', 'Points forts observés', 'Domaines à travailler',
+    'Lecture honnête de ce rapport', 'Profil cognitif — 6 domaines',
+    'Résultats par domaine', 'Performance par niveau de difficulté',
+    'Résultats par module', 'Résultats par sous-catégorie',
+    'Temps de réponse', 'Corrigé détaillé']) {
+    ok(html.includes(key), `rapport : aucun contenu perdu (« ${key} »)`);
+  }
+  const generic = tabsHTML('x', 'Test', [
+    { id: 'a', label: 'A', html: '<p>un</p>' },
+    { id: 'b', label: 'B', html: '<p>deux</p>' },
+  ]);
+  ok(generic.includes('aria-controls="x-panel-a"')
+    && generic.includes('aria-labelledby="x-tab-b"')
+    && /id="x-panel-b"[^>]* hidden/.test(generic),
+    'composant onglets : aria-controls/labelledby + panneau masqué');
+  const css = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+  ok(css.includes('.tab-panel[hidden]{display:block!important}')
+    && css.includes('.tabs-bar{display:none!important}'),
+    'impression : barre masquée, tous les panneaux affichés');
+  const views = readFileSync(new URL('../js/views.js', import.meta.url), 'utf8');
+  for (const label of ['Vue d’ensemble', '❌ Erreurs', 'Domaines',
+    'Recommandations']) {
+    ok(views.includes(`label: '${label}'`), `analyse : onglet « ${label} »`);
+  }
+  for (const key of ['Erreurs les plus fréquentes',
+    'Catégories les plus difficiles', 'Catégories les plus réussies',
+    'Tendance', 'Exercices recommandés',
+    'Dernières erreurs et leurs corrections', 'ANALYSIS_DISCLAIMER']) {
+    ok(views.includes(key), `analyse : aucun contenu perdu (« ${key} »)`);
+  }
+  ok((views.match(/bindTabs\(container\)/g) || []).length >= 2,
+    'onglets branchés dans rapport et analyse');
+  console.log('  onglets rapport/analyse, corrigé séparé, impression OK');
 }
 
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);
