@@ -848,3 +848,246 @@ html[data-theme="dark"] .tab-btn.active{color:#0b1526}
 @media print{
   .test-pause-btn{display:none!important}
 }
+
+/* Étapes 55-56 — Tests authentiques / comparaison entre instruments.
+   Cartes à texte long (fiches documentaires, raisons de
+   non-disponibilité) : jamais de débordement horizontal sur mobile,
+   badges d'origine qui se replient, tableaux déjà défilants via
+   .table-wrap. Impression : les onglets nommés affichent déjà tous
+   leurs panneaux (règle @media print des onglets ci-dessus), les
+   cartes ne sont pas coupées au milieu quand c'est évitable. */
+.authentic-card{overflow-wrap:anywhere;min-width:0}
+.authentic-card .badge{white-space:normal;text-align:left}
+@media(max-width:560px){
+  .authentic-card{padding:14px}
+  .authentic-card .btn{width:100%;justify-content:center;text-align:center}
+}
+@media print{
+  .authentic-card{break-inside:avoid}
+}
+
+/* Étape 58 — Ma collection : 500 succès, XP, notifications.
+   Mobile d'abord (menu vertical inchangé, aucune barre du bas).
+   Rareté jamais par la seule couleur : libellé + symbole (◆ ★ ✦ ♛ ✧)
+   + style de bordure distinct par rareté. Animations coupées par les
+   règles globales prefers-reduced-motion / body.reduced-motion. */
+.collection-head{display:grid;gap:18px}
+@media(min-width:700px){.collection-head{grid-template-columns:1fr 1fr}}
+.collection-categories{display:grid;gap:4px 22px}
+@media(min-width:700px){.collection-categories{grid-template-columns:1fr 1fr}}
+.collection-grid{display:grid;gap:14px;grid-template-columns:1fr}
+@media(min-width:640px){.collection-grid{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:960px){.collection-grid{grid-template-columns:repeat(3,1fr)}}
+.achievement-card{display:flex;flex-direction:column;gap:6px;min-width:0;overflow-wrap:anywhere}
+.achievement-card h3{margin:0}
+.achievement-card p{margin:0}
+.achievement-card-head{display:flex;gap:12px;align-items:center}
+.achievement-icon{flex:none;width:52px;height:52px;border-radius:14px;display:grid;
+  place-items:center;font-size:1.7em;background:var(--blue-soft)}
+.achievement-card.is-locked .achievement-icon{filter:grayscale(1);opacity:.55}
+.achievement-card.is-secret .achievement-icon{background:var(--line)}
+.achievement-card-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px!important}
+.achievement-category{font-size:.9em;font-weight:700}
+.achievement-unlocked{color:var(--ok);font-weight:700}
+.rarity-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;
+  border-radius:999px;font-size:.78em;font-weight:800;border:2px solid var(--line);
+  background:var(--card);color:var(--ink)}
+.rarity-commun{border-style:solid}
+.rarity-rare{border-style:dashed}
+.rarity-epique{border-style:double;border-width:4px}
+.rarity-legendaire{border-style:solid;border-color:var(--warn);background:var(--warn-bg)}
+.rarity-mythique{border-style:double;border-width:4px;border-color:var(--warn);
+  background:var(--warn-bg)}
+.rarity-border-commun{border-left:5px solid var(--line)}
+.rarity-border-rare{border-left:5px dashed var(--blue)}
+.rarity-border-epique{border-left:7px double var(--blue)}
+.rarity-border-legendaire{border-left:5px solid var(--warn)}
+.rarity-border-mythique{border-left:7px double var(--warn)}
+.achievement-notifications{position:fixed;left:50%;transform:translateX(-50%);
+  bottom:18px;z-index:90;width:min(480px,calc(100vw - 24px));pointer-events:none}
+.achievement-notification{pointer-events:auto;display:flex;gap:12px;align-items:center;
+  background:var(--card);color:var(--ink);border:1px solid var(--line);
+  border-radius:16px;box-shadow:0 10px 34px rgba(16,36,62,.28);padding:14px 16px;
+  animation:achievement-pop .45s cubic-bezier(.2,1.4,.4,1)}
+@keyframes achievement-pop{
+  from{opacity:0;transform:translateY(24px) scale(.96)}
+  to{opacity:1;transform:none}}
+.achievement-notification-icon{flex:none;width:52px;height:52px;border-radius:14px;
+  display:grid;place-items:center;font-size:1.7em;background:var(--blue-soft)}
+.achievement-notification-body{flex:1;min-width:0}
+.achievement-notification-title{margin:0;font-weight:800;color:var(--navy)}
+.achievement-notification-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:5px 0 0}
+.achievement-notification-close{flex:none;min-width:44px;min-height:44px;border-radius:10px;
+  border:1px solid var(--line);background:var(--card);color:var(--ink);
+  font:inherit;font-weight:800;cursor:pointer}
+@media print{
+  .achievement-notifications{display:none!important}
+  .achievement-card{break-inside:avoid}
+}
+
+/* ============================================================
+   Étape 57 — Refonte UX/UI gaming premium (sobre).
+   Direction artistique : sombre élégant par défaut (noir profond,
+   argent, bleu NOETIQ — identité du logo conservée), thème clair
+   toujours disponible, aucun effet lumineux excessif, aucune
+   couleur criarde, aucun décor inutile. Contrastes WCAG AA
+   vérifiés par calcul (voir tools/verify.mjs, section étape 57) :
+   texte principal ≥ 13:1, texte secondaire ≥ 5,3:1 (clair) /
+   ≥ 9:1 (sombre), liens et boutons ≥ 4,5:1 dans les deux thèmes.
+   Menu VERTICAL inchangé (5 sections), jamais de barre du bas.
+   Animations courtes et légères, toutes coupées par
+   prefers-reduced-motion et par le réglage « animations réduites »
+   (body.reduced-motion) ; aucune animation dans les épreuves
+   chronométrées (conditions de passation inchangées).
+   ============================================================ */
+:root{
+  --bg:#eef1f7; --bg-2:#e3eaf6; --muted:#54637c; --ok:#14713a;
+  --radius:14px; --shadow:0 4px 18px rgba(16,36,62,.09);
+  --accent-grad:linear-gradient(135deg,#2563eb,#1b3a63);
+}
+html[data-theme="dark"]{
+  --navy:#e2ebfa; --navy-2:#b3c9ee; --blue:#7db1ff; --blue-soft:#1b3054;
+  --bg:#070d18; --bg-2:#0a1424; --card:#101b2e; --surface-soft:#0c1626;
+  --input-bg:#0c1626; --ink:#edf2fa; --muted:#aebdd4; --line:#2a4066;
+  --shadow:0 6px 22px rgba(0,0,0,.42);
+  --accent-grad:linear-gradient(135deg,#7db1ff,#4f83d8);
+}
+body{background:linear-gradient(180deg,var(--bg-2),var(--bg) 340px) var(--bg)}
+img{max-width:100%;height:auto}
+h1{font-size:clamp(1.55em,5.5vw,2.05em);letter-spacing:-.01em}
+.container{padding-bottom:48px}
+.card{border-radius:var(--radius);box-shadow:var(--shadow)}
+.grid-2{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.grid-3{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.grid-4{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+
+/* En-tête + menu vertical (5 sections) */
+.topbar{background:linear-gradient(90deg,#081426,#10243e 55%,#0a1a30);
+  border-bottom:1px solid rgba(141,180,245,.35)}
+html[data-theme="dark"] .topbar{background:linear-gradient(90deg,#050a13,#0a1424 55%,#081426)}
+.brand-name{letter-spacing:.14em}
+.vertical-menu-item{transition:background .15s ease}
+.vertical-menu-item:hover{background:var(--blue-soft)}
+.vertical-menu-item.active{box-shadow:inset 4px 0 0 var(--blue);font-weight:800}
+.topnav a.active{box-shadow:inset 0 -3px 0 var(--blue)}
+
+/* Boutons : dégradé bleu sobre, grandes zones tactiles */
+.btn{background:var(--accent-grad);border-radius:12px;
+  transition:filter .15s ease,transform .15s ease}
+.btn:hover{background:var(--accent-grad);filter:brightness(1.1)}
+html[data-theme="dark"] .btn{color:#070d18}
+html[data-theme="dark"] .btn:hover{background:var(--accent-grad)}
+.btn.secondary{background:var(--card)}
+.btn.secondary:hover{background:var(--blue-soft);filter:none}
+.btn.danger{background:var(--bad)}
+.btn-start{width:min(540px,100%);min-height:64px;padding:18px 34px;
+  font-size:1.22rem;text-transform:uppercase;letter-spacing:.06em;
+  border-radius:16px;box-shadow:0 10px 26px rgba(37,99,235,.28)}
+
+/* Accueil essentiel */
+.home-hero{max-width:740px;margin:0 auto;text-align:center}
+.home-logo{width:min(190px,52vw);border-radius:22px}
+.home-greeting{font-weight:700;color:var(--navy-2);margin:14px 0 0;
+  text-transform:uppercase;letter-spacing:.08em;font-size:.92em}
+.home-hero .lead{margin-left:auto;margin-right:auto}
+.home-progress{text-align:left;margin:20px 0}
+.home-progress-head{display:flex;flex-wrap:wrap;gap:6px 14px;
+  align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.home-progress-head strong{font-size:1.3em;color:var(--navy)}
+.home-actions{margin:22px 0 12px}
+.home-actions-secondary{display:flex;gap:12px;flex-wrap:wrap;
+  justify-content:center;margin:0}
+.home-actions-secondary .btn{flex:1 1 200px;min-height:56px;font-size:1.05rem}
+
+/* Hubs de section : liens nommés vers chaque page secondaire */
+.hub-grid{display:grid;gap:12px;margin:14px 0 8px;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.hub-link{display:flex;flex-direction:column;gap:3px;min-height:56px;
+  padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);
+  background:var(--card);color:var(--ink);text-decoration:none;
+  box-shadow:var(--shadow);transition:border-color .15s ease,transform .15s ease}
+.hub-link strong{color:var(--navy)}
+.hub-link span{color:var(--muted);font-size:.92em}
+.hub-link:hover,.hub-link:focus-visible{border-color:var(--blue);
+  transform:translateY(-1px)}
+
+/* Assistant Tests + cartes : variables de thème (correction des
+   anciennes variables --border/--surface inexistantes) */
+.wizard-progress{background:var(--line)}
+.wizard-progress span{background:var(--accent-grad)}
+.wizard-choice{border:1px solid var(--line);background:var(--card);
+  border-radius:var(--radius);min-height:56px;
+  transition:border-color .15s ease,transform .15s ease}
+.wizard-choice:hover,.wizard-choice:focus-visible{border-color:var(--blue);
+  transform:translateY(-1px)}
+.family-card{transition:border-color .15s ease,transform .15s ease}
+.family-card:hover{border-color:var(--blue)}
+
+/* Progression : dégradé bleu, transition douce */
+.progress>div{background:var(--accent-grad)}
+
+/* Animations : apparition progressive des cartes, réaction neutre
+   à une réponse (coche de sélection, sans révéler correct/incorrect),
+   panneaux d'onglets. Rapides (≤ .45 s), jamais en chronométré. */
+@keyframes card-in{from{opacity:0;transform:translateY(8px)}
+  to{opacity:1;transform:none}}
+.container .card,.container .hub-link,.container .wizard-choice{
+  animation:card-in .35s ease both}
+.container .grid>.card:nth-child(2),.container .hub-grid>.hub-link:nth-child(2){animation-delay:.04s}
+.container .grid>.card:nth-child(3),.container .hub-grid>.hub-link:nth-child(3){animation-delay:.08s}
+.container .grid>.card:nth-child(4),.container .hub-grid>.hub-link:nth-child(4){animation-delay:.12s}
+.container .grid>.card:nth-child(n+5),.container .hub-grid>.hub-link:nth-child(n+5){animation-delay:.16s}
+.tab-panel{animation:card-in .25s ease both}
+@keyframes choice-check{from{transform:scale(.6);opacity:0}
+  to{transform:scale(1);opacity:1}}
+.choice.selected::after{animation:choice-check .2s ease both}
+.choice{transition:border-color .15s ease,background .15s ease,transform .1s ease}
+.choice:active{transform:scale(.995)}
+/* Conditions de passation : pas d'animation d'entrée sur les cartes
+   de question (aucune des 5 dispositions), et rien ne bouge pendant
+   une épreuve chronométrée, y compris la carte qui la contient.
+   Seule la coche neutre de sélection réagit, hors chronométré. */
+.container .card.layout-textuelle,.container .card.layout-matrices,
+.container .card.layout-spatiale,.container .card.layout-memoire,
+.container .card.layout-chronometree{animation:none}
+.container:has(.layout-chronometree) .card,
+.container:has(.layout-chronometree) .hub-link{animation:none}
+.card.layout-chronometree,.layout-chronometree .choice{animation:none!important;transition:none!important}
+/* Réduction des animations : réglage utilisateur OU système. */
+@media(prefers-reduced-motion:reduce){
+  .container .card,.container .hub-link,.container .wizard-choice,
+  .tab-panel,.choice.selected::after,.achievement-notification{
+    animation:none!important}
+  .hub-link:hover,.wizard-choice:hover,.choice:active{transform:none}
+  .progress>div{transition:none}
+}
+body.reduced-motion .container .card,
+body.reduced-motion .container .hub-link,
+body.reduced-motion .container .wizard-choice,
+body.reduced-motion .tab-panel,
+body.reduced-motion .choice.selected::after,
+body.reduced-motion .achievement-notification{animation:none!important}
+body.reduced-motion .hub-link:hover,
+body.reduced-motion .wizard-choice:hover,
+body.reduced-motion .choice:active{transform:none}
+body.reduced-motion .progress>div{transition:none}
+
+/* Petit écran : aucun débordement, actions pleine largeur */
+@media(max-width:560px){
+  .home-actions-secondary .btn{flex-basis:100%}
+  .btn-start{font-size:1.1rem;padding:16px 20px}
+  .hub-grid{grid-template-columns:minmax(0,1fr)}
+}
+/* Impression : toujours clair, sans animations ni dégradés de fond */
+@media print{
+  body{background:#fff}
+  .container .card,.container .hub-link,.tab-panel{animation:none}
+  .btn{background:#fff}
+  html[data-theme="dark"]{
+    --bg:#ffffff;--bg-2:#ffffff;--card:#ffffff;--muted:#5b6b85;--ok:#15803d;
+  }
+}
+/* Mode enfant : dégradé d'accent ludique, contrastes conservés */
+body.child-mode{--accent-grad:linear-gradient(135deg,#6d28d9,#9d174d)}
+html[data-theme="dark"] body.child-mode{--accent-grad:linear-gradient(135deg,#7c3aed,#be185d)}
+html[data-theme="dark"] body.child-mode .btn{color:#fff}

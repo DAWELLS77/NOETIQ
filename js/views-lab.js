@@ -21,6 +21,9 @@ import {
   labById, labChallengeById, labPool, buildLabSeries, buildChallenge,
   labStats,
 } from './lab.js';
+import {
+  evaluateAchievementsNow, setAchievementsInTest,
+} from './views-achievements.js';
 
 const SERIES_SIZES = [4, 6, 8, 10];
 
@@ -165,6 +168,9 @@ function launchLabSeries(container, ctx, {
     onDone: (summary) => {
       const entry = record(summary);
       if (entry) renderLabSummary(container, entry, { backHref, backLabel });
+      // Étape 58 : succès évalués après la série, jamais pendant.
+      setAchievementsInTest(false);
+      try { evaluateAchievementsNow({ route: '#/laboratoire' }); } catch { /* silencieux */ }
     },
     /* Correction QA : quitter après des réponses enregistre les
        exercices faits (historique + statistiques) au lieu de tout
@@ -175,6 +181,8 @@ function launchLabSeries(container, ctx, {
       const entry = record(summary);
       if (entry && !silent) {
         renderLabSummary(container, entry, { backHref, backLabel });
+        setAchievementsInTest(false);
+        try { evaluateAchievementsNow({ route: '#/laboratoire' }); } catch { /* silencieux */ }
       }
     },
   });
@@ -240,7 +248,7 @@ export function viewLab(container, ctx = {}) {
     }).join('')}
   </div>
 
-  <h2>Défis spéciaux</h2>
+  <h2 id="defis-speciaux">Défis spéciaux</h2>
   <p class="lead">Des formats imposés, en mode chronométré : matrices
   successives, mémoire croissante, règle à découvrir, figure à
   reconstruire, correspondances rapides, perception éclair.</p>

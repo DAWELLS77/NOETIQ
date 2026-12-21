@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v19'; // etapes 48-51: notation justifiee, instruments, scientifique, graphiques
+const CACHE_VERSION = 'v20'; // etape 57 : refonte UX/UI 5 sections, page Defis, sombre premium par defaut
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
@@ -63,7 +63,14 @@ const APP_SHELL = [
   './js/scientific-dashboard.js',
   './js/views-instruments.js',
   './js/instruments.js',
+  './js/test-bank.js',
+  './js/questionnaire-import.js',
+  './js/views-import.js',
   './js/scoring-engine.js',
+  './js/authentic-tests.js',
+  './js/views-authentic.js',
+  './js/instrument-comparison.js',
+  './js/views-comparison.js',
   './js/pwa.js',
   './js/questions.js',
   './js/results.js',
@@ -120,6 +127,9 @@ const APP_SHELL = [
   './js/auth.js',
   './js/sync.js',
   './js/views-account.js',
+  './js/achievements.js',
+  './js/views-achievements.js',
+  './js/views-defis.js',
 ];
 
 /* URL absolues (résolues par rapport au scope du SW) des fichiers du

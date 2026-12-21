@@ -38,7 +38,10 @@ export const TEXT_SIZE_PX = {
 };
 
 export const DEFAULT_SETTINGS = {
-  theme: 'auto', // auto (prefers-color-scheme) | light | dark
+  // Étape 57 : sombre premium par défaut pour les NOUVEAUX réglages.
+  // Un choix déjà enregistré (clair ou automatique) est toujours
+  // respecté : normalizeSettings ne remplace que l'absent/invalide.
+  theme: 'dark', // dark (défaut) | light | auto (prefers-color-scheme)
   textSize: 'normal',
   highContrast: false,
   simpleLanguage: false, // consignes/intro/aides en langage simple
@@ -143,7 +146,7 @@ export function applySettings(settings = loadSettings()) {
       clean.reducedMotion || systemPrefersReducedMotion());
   }
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0b1526' : '#10243e');
+  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#070d18' : '#10243e');
   return { ...clean, resolvedTheme: resolved };
 }
 

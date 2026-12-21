@@ -34,6 +34,9 @@ import { viewLab, viewLabDetail } from './views-lab.js';
 import { viewNonverbal } from './views-nonverbal.js';
 import { viewAccount } from './views-account.js';
 import { viewCognitiveEvaluations } from './views-instruments.js';
+import { viewImport } from './views-import.js';
+import { viewAuthenticTests } from './views-authentic.js';
+import { viewInstrumentComparison } from './views-comparison.js';
 import { viewScientificDashboard } from './scientific-dashboard.js';
 import { handleAuthCallback } from './auth.js';
 import { syncAfterEvaluation } from './sync.js';
@@ -45,6 +48,11 @@ import { loadCustomStore } from './custom-questions.js';
 import { banks } from './questions.js';
 import { sessionLaunchPlan, buildExaminerQuestions, markSessionDone } from './examiner.js';
 import { toast, hideToast, enhanceTables } from './ui.js';
+import {
+  viewCollection, evaluateAchievementsNow, flushPendingNotifications,
+  setAchievementsInTest,
+} from './views-achievements.js';
+import { viewDefis } from './views-defis.js';
 import './pwa.js'; // PWA : service worker + notification de mise à jour (étape 24)
 
 const container = document.getElementById('contenu');
@@ -205,6 +213,7 @@ function startTest({ session = null, testId = null, family = null, parcours = nu
     return;
   }
   activeEngine = engine;
+  setAchievementsInTest(true);
   renderNavigation('#/tests');
   engine.start();
   container.focus({ preventScroll: true });
@@ -259,6 +268,7 @@ function startExaminerSession(session) {
     onExit: () => { activeEngine = null; navigate('#/examinateur'); },
   });
   activeEngine = engine;
+  setAchievementsInTest(true);
   renderNavigation('#/examinateur');
   engine.start();
   container.focus({ preventScroll: true });
@@ -287,6 +297,7 @@ function startParallelForm({ formId, evaluationId, mode }) {
     onExit: () => { activeEngine = null; navigate('#/formes'); },
   });
   activeEngine = engine;
+  setAchievementsInTest(true);
   renderNavigation('#/formes');
   engine.start();
   container.focus({ preventScroll: true });
@@ -311,6 +322,7 @@ function startMemoryAttention() {
     onExit: () => { activeEngine = null; navigate('#/memoire-attention'); },
   });
   activeEngine = engine;
+  setAchievementsInTest(true);
   renderNavigation('#/memoire-attention');
   engine.start();
   container.focus({ preventScroll: true });
@@ -332,6 +344,7 @@ function startDualTask() {
     onExit: () => { activeEngine = null; navigate('#/double-tache'); },
   });
   activeEngine = engine;
+  setAchievementsInTest(true);
   renderNavigation('#/double-tache');
   engine.start();
   container.focus({ preventScroll: true });
@@ -371,6 +384,7 @@ function startPassation({ configId, evaluationId, lockAnswers, comprehension }) 
     onExit: () => { activeEngine = null; navigate('#/passation'); },
   });
   activeEngine = engine;
+  setAchievementsInTest(true);
   renderNavigation('#/passation');
   engine.start();
   container.focus({ preventScroll: true });
@@ -403,6 +417,7 @@ function startLabSeries({ title, testId, questions, timeLimitMin, onDone, onPart
   });
   engine.onPartialExit = typeof onPartial === 'function' ? onPartial : null;
   activeEngine = engine;
+  setAchievementsInTest(true);
   renderNavigation('#/laboratoire');
   engine.start();
   container.focus({ preventScroll: true });
@@ -428,6 +443,7 @@ function startNonverbal() {
     onExit: () => { activeEngine = null; navigate('#/non-verbal'); },
   });
   activeEngine = engine;
+  setAchievementsInTest(true);
   renderNavigation('#/non-verbal');
   engine.start();
   container.focus({ preventScroll: true });
@@ -436,12 +452,36 @@ function startNonverbal() {
 
 function render() {
   stopEngine();
+  // Étape 58 : un rendu de page = hors test (stopEngine ci-dessus).
+  // On évalue les succès sur les données réelles avant l'affichage
+  // (rétroactif au premier passage), notifications après le rendu.
+  // XP « évaluation terminée » seulement sur le rapport d'une
+  // évaluation très récente (≤ 10 min), une fois par jour.
+  setAchievementsInTest(false);
+  // Étape 57 : lien profond de section (#/entrainement?section=…) —
+  // la route de base pilote le rendu et le surlignage du menu, le
+  // paramètre ne fait que défiler jusqu'à la section nommée après
+  // le rendu. Aucune autre sémantique (données, moteur) n'en dépend.
+  const rawRoute = location.hash || '#/';
+  const [route, rawQuery] = rawRoute.split('?');
+  const sectionId = rawQuery
+    ? new URLSearchParams(rawQuery).get('section') : null;
+  let achievementAction = null;
+  if (route.startsWith('#/rapport/') || route.startsWith('#/rapport-expert/')) {
+    const entryId = route.split('/')[2];
+    const entry = loadHistory().find((e) => e.id === entryId);
+    if (entry && Date.now() - Date.parse(entry.date) <= 10 * 60 * 1000) {
+      achievementAction = 'evaluation';
+    }
+  }
+  try {
+    evaluateAchievementsNow({ action: achievementAction, route, notify: false });
+  } catch { /* la gamification ne doit jamais bloquer l'app */ }
   applyPreferences();
-  const route = location.hash || '#/';
   // Correction QA : un toast ne survit pas au changement de page
   // (sauf celui émis à l'instant par l'action qui a navigué, le
   // temps de le lire — voir ui.js).
-  if (route !== lastRoute) hideToast({ keepFresh: true });
+  if (rawRoute !== lastRoute) hideToast({ keepFresh: true });
   renderNavigation(route);
   const ctx = {
     navigate, startTest, applyPreferences, startExaminerSession,
@@ -468,7 +508,9 @@ function render() {
   else if (route === '#/analyse') viewAnalysis(container, ctx);
   else if (route === '#/profil-cognitif') viewCognitiveProfile(container, ctx);
   else if (route === '#/suivi') viewTracking(container, ctx);
+  else if (route === '#/defis') viewDefis(container, ctx);
   else if (route === '#/entrainement') viewTraining(container, ctx);
+  else if (route === '#/collection') viewCollection(container, ctx);
   else if (route === '#/examinateur') viewExaminer(container, ctx);
   else if (route === '#/editeur') viewEditor(container, ctx);
   else if (route === '#/matrices') viewMatrixWorkshop(container, ctx);
@@ -492,6 +534,14 @@ function render() {
   else if (route === '#/confidentialite') viewPrivacy(container, ctx);
   else if (route === '#/donnees') viewDataManagement(container, ctx);
   else if (route === '#/evaluations-cognitives') viewCognitiveEvaluations(container, ctx);
+  else if (route === '#/tests-authentiques') viewAuthenticTests(container, ctx);
+  else if (route === '#/comparaison-instruments') viewInstrumentComparison(container, ctx);
+  else if (route === '#/importer') viewImport(container, ctx);
+  else if (route.startsWith('#/importer/')) {
+    // Étape 55 : passation directe d'un questionnaire importé validé
+    // depuis « Tests authentiques » (présentation + familiarisation).
+    viewImport(container, { ...ctx, playId: decodeURIComponent(route.slice('#/importer/'.length)) });
+  }
   else if (route === '#/scientifique') viewScientificDashboard(container, ctx);
   else if (route === '#/apropos') viewAbout(container);
   else {
@@ -499,14 +549,19 @@ function render() {
       <p><strong>Page introuvable.</strong></p>
       <a class="btn" href="#/">Retour à l’accueil</a></div>`;
   }
+  // Étape 58 : notifications de succès, après le rendu et hors test.
+  try { flushPendingNotifications(); } catch { /* silencieux */ }
   // Tableaux larges : signaler le défilement horizontal (petit écran).
   enhanceTables(container);
-  window.scrollTo({ top: 0 });
+  const sectionTarget = sectionId
+    ? document.getElementById(sectionId) : null;
+  if (sectionTarget) sectionTarget.scrollIntoView();
+  else window.scrollTo({ top: 0 });
   // Accessibilité SPA : à chaque changement de page, le focus clavier
   // part du contenu (pas à chaque re-rendu de la même page, pour ne
   // pas perdre sa place dans un formulaire).
-  if (route !== lastRoute) {
-    lastRoute = route;
+  if (rawRoute !== lastRoute) {
+    lastRoute = rawRoute;
     container.focus({ preventScroll: true });
   }
 }

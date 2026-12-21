@@ -61,11 +61,13 @@ export function viewSettings(container, { applyPreferences } = {}) {
     <section class="card settings-group">
       <h3>Thème</h3>
       <div class="radio-row" role="radiogroup" aria-label="Thème">
-        ${radio('theme', 'auto', 'Automatique (système)', s.theme)}
+        ${radio('theme', 'dark', 'Sombre (défaut)', s.theme)}
         ${radio('theme', 'light', 'Clair', s.theme)}
-        ${radio('theme', 'dark', 'Sombre', s.theme)}
+        ${radio('theme', 'auto', 'Automatique (système)', s.theme)}
       </div>
-      <p class="muted">« Automatique » suit le réglage clair/sombre de ton appareil
+      <p class="muted">Le thème sombre est le défaut pour les nouveaux réglages ;
+      le thème clair reste disponible et ton choix enregistré est toujours respecté.
+      « Automatique » suit le réglage clair/sombre de ton appareil
       (<code>prefers-color-scheme</code>) et s’ajuste en direct s’il change.</p>
     </section>
 
@@ -171,6 +173,8 @@ const KEY_DESCRIPTIONS = {
   normTable: 'Table de normes psychométriques importée manuellement (aucune par défaut).',
   customQuestions: 'Questions personnalisées de l’éditeur (jamais synchronisées).',
   labHistory: 'Historique du laboratoire cognitif (séparé des évaluations).',
+  importedQuestionnaires: 'Questionnaires importés par l’utilisateur, leurs résultats et passation en cours (local uniquement, jamais synchronisés).',
+  achievements: 'Collection de succès : succès débloqués et dates, XP, niveau, pages visitées (repère de motivation, séparé des résultats).',
   schemaVersion: 'Version du schéma de données (migration).',
 };
 
@@ -270,7 +274,8 @@ export function viewPrivacy(container) {
       consentement à tout moment : les synchronisations s’arrêtent.</li>
       <li><strong>Ce qui est envoyé :</strong> l’historique des évaluations,
       le profil local, l’historique d’entraînement, l’historique du
-      laboratoire cognitif, ainsi que les données associées (réglages
+      laboratoire cognitif, ta collection de succès (succès débloqués, XP,
+      pages visitées), ainsi que les données associées (réglages
       d’affichage, historique d’utilisation des questions, sessions
       examinateur — pseudonymes et observations compris — et table de
       normes importée le cas échéant). Le test en cours et les questions
@@ -358,8 +363,8 @@ export function viewDataManagement(container, { navigate, applyPreferences } = {
   <section class="card settings-group">
     <h3>Sauvegarde complète (export JSON)</h3>
     <p class="muted">Un seul fichier versionné (schéma v${SCHEMA_VERSION}) contenant profil,
-    paramètres, historique, session en cours, entraînement, sessions examinateur et normes
-    importées. <strong>En clair, sans chiffrement</strong> : conserve-le comme un document privé.</p>
+    paramètres, historique, session en cours, entraînement, laboratoire, collection
+    de succès, sessions examinateur et normes importées. <strong>En clair, sans chiffrement</strong> : conserve-le comme un document privé.</p>
     <p><button type="button" class="btn" id="btn-backup">Télécharger la sauvegarde JSON</button></p>
   </section>
 
@@ -389,7 +394,8 @@ export function viewDataManagement(container, { navigate, applyPreferences } = {
   <section class="card settings-group">
     <h3>Suppression complète</h3>
     <p class="muted">Efface définitivement toutes les clés NOETIQ de ce navigateur
-    (profil, paramètres, historiques, session en cours, sessions examinateur, normes),
+    (profil, paramètres, historiques, session en cours, collection de succès,
+    sessions examinateur, normes),
     ainsi que la session du compte et le consentement de synchronisation :
     l’appareil est déconnecté et rien ne repartira tout seul vers le serveur.
     Irréversible sans sauvegarde. Cela n’efface ni les fichiers déjà exportés,
@@ -453,7 +459,7 @@ export function viewDataManagement(container, { navigate, applyPreferences } = {
       ${c.history} évaluation(s), ${c.trainingHistory} entraînement(s),
       ${c.examinerSessions} session(s) examinateur${c.hasProfile ? ', un profil' : ''}
       ${c.hasSettings ? ', des paramètres' : ''}${c.hasSession ? ', une session en cours' : ''}
-      ${c.hasNormTable ? ', une table de normes' : ''}.
+      ${c.hasNormTable ? ', une table de normes' : ''}${c.achievements ? `, ${c.achievements} succès de collection` : ''}.
       ${check.warnings.length ? `<ul class="data-list">${check.warnings.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
       <p>Confirmer remplacera les données actuelles de cet appareil.</p>
       <p style="display:flex;gap:10px;flex-wrap:wrap">

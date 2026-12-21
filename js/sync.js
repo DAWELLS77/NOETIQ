@@ -27,6 +27,8 @@ import { getSession, getCurrentUser, refreshSession } from './auth.js';
 import {
   exportAllData, validateBackup, importBackup, loadProfile,
 } from './storage.js';
+// Étape 58 : fusion de la collection de succès (union, sans doublon).
+import { mergeAchievementStates } from './achievements.js';
 
 const STATE_KEY = 'noetiq-sync-state';
 const TABLE_PATH = '/rest/v1/noetiq_data';
@@ -283,7 +285,11 @@ function isEmptyProfile(profile) {
  *   - questionUsage : maximum par question ;
  *   - session (test en cours) : la locale gagne toujours ; à défaut,
  *     la distante (un test en cours ne doit jamais être écrasé) ;
- *   - normTable : celle de la sauvegarde la plus récente non vide.
+ *   - normTable : celle de la sauvegarde la plus récente non vide ;
+ *   - achievements (étape 58) : union des succès débloqués (date la
+ *     plus ancienne), XP d'action fusionnée jour par jour sans
+ *     double comptage ; absente des deux côtés = null (anciennes
+ *     sauvegardes inchangées).
  */
 export function mergeBackups(local, remote) {
   const localData = backupData(local);
@@ -342,6 +348,10 @@ export function mergeBackups(local, remote) {
         if (!isPlainObject(remoteData.normTable)) return clone(localData.normTable);
         return clone(remoteIsNewer ? remoteData.normTable : localData.normTable);
       })(),
+      achievements: (isPlainObject(localData.achievements)
+        || isPlainObject(remoteData.achievements))
+        ? mergeAchievementStates(localData.achievements, remoteData.achievements)
+        : null,
     },
   };
 }
@@ -375,6 +385,7 @@ export function buildSyncPayload() {
       trainingState: data.trainingState ?? null,
       examinerSessions: Array.isArray(data.examinerSessions) ? data.examinerSessions : [],
       labHistory: Array.isArray(data.labHistory) ? data.labHistory : [],
+      achievements: isPlainObject(data.achievements) ? data.achievements : null,
       normTable: data.normTable ?? null,
     },
   };

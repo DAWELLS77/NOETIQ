@@ -1,6 +1,6 @@
 // Vues de l'application : accueil, tests, détail, résultats/historique,
 // rapport, comparaison, profil, à propos.
-import { esc, icon, figureSVG, toast, tabsHTML, bindTabs } from './ui.js';
+import { esc, icon, toast, tabsHTML, bindTabs } from './ui.js';
 import {
   FAMILIES, PARCOURS, EVALUATIONS, DIFFICULTY_MODES, familyById, parcoursById,
   evaluationById, evaluationQuestionCount, modeConfig, difficultyModeConfig,
@@ -10,7 +10,9 @@ import { analyzeHistory, ANALYSIS_DISCLAIMER } from './analysis.js';
 import {
   loadProfile, saveProfile, loadHistory, deleteHistoryEntry,
   loadSession, clearSession, exportAllData, storageAvailable,
+  loadAchievements,
 } from './storage.js';
+import { computeAchievementSummary } from './achievements.js';
 import { loadSettings } from './settings.js';
 import { downloadReportPdf } from './pdf-report.js';
 import { isDualTaskEntry, dualTaskReportHTML, dualTaskReportFromEntry } from './views-dual-task.js';
@@ -141,30 +143,44 @@ export function viewHome(container, { navigate }) {
   const simple = loadSettings().simpleLanguage;
   const history = loadHistory();
   const stats = dashboardStats(history);
-  const demoCells = [
-    { kind: 'shape', shape: 'circle', count: 1 }, { kind: 'shape', shape: 'circle', count: 2 }, { kind: 'shape', shape: 'circle', count: 3 },
-    { kind: 'shape', shape: 'square', count: 1 }, { kind: 'shape', shape: 'square', count: 2 }, { kind: 'shape', shape: 'square', count: 3 },
-    { kind: 'shape', shape: 'triangle', count: 1 }, { kind: 'shape', shape: 'triangle', count: 2 }, null,
-  ];
+  const collection = computeAchievementSummary(loadAchievements());
+  const { level } = collection;
+  const hour = new Date().getHours();
+  const greeting = profile.nickname
+    ? `Bon retour, ${esc(profile.nickname)} !`
+    : (hour >= 18 || hour < 5 ? 'Bonsoir !' : 'Bonjour !');
+  const last = stats ? stats.last : null;
   container.innerHTML = `
-  <section class="hero">
-    <div>
-      <img class="hero-logo" src="icons/logo-noetiq.png" alt="Logo NOETIQ" width="320" height="320">
-      <h1>Entraîne ton cerveau, mesure tes progrès.</h1>
-      <p class="lead">${simple
-        ? 'Des exercices pour entraîner ta réflexion, ta mémoire et ta rapidité. Tu peux voir tes résultats et tes progrès.'
-        : 'Raisonnement logique et visuel, numérique, verbal, mémoire de travail et vitesse de traitement : des exercices originaux, un profil cognitif en 6 domaines et un historique pour suivre ton évolution.'}</p>
-      <p style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
-        <a class="btn" href="#/tests" style="font-size:1.2rem;padding:18px 34px;min-height:60px">${icon('play', 22)} Commencer un test</a>
-        <a class="btn secondary" href="#/apropos">Comment ça marche ?</a>
-      </p>
-      ${profile.nickname ? `<p class="muted">Bon retour, <strong>${esc(profile.nickname)}</strong> !</p>` : ''}
+  <section class="home-hero">
+    <img class="hero-logo home-logo" src="icons/logo-noetiq.png" alt="Logo NOETIQ" width="320" height="320">
+    <p class="home-greeting">${greeting}</p>
+    <h1>Entraîne ton cerveau, mesure tes progrès.</h1>
+    <p class="lead">${simple
+      ? 'Des exercices pour entraîner ta réflexion, ta mémoire et ta rapidité.'
+      : 'Raisonnement, mémoire et vitesse : des exercices originaux et un profil cognitif en 6 domaines.'}</p>
+
+    <div class="card home-progress">
+      <div class="home-progress-head">
+        <strong>Niveau ${level.level}</strong>
+        <span class="muted">${collection.xp} XP · encore ${level.xpToNextLevel} XP pour le niveau ${level.level + 1}</span>
+      </div>
+      <div class="progress" role="progressbar" aria-label="Progression vers le niveau ${level.level + 1}"
+        aria-valuenow="${level.progressPercent}" aria-valuemin="0" aria-valuemax="100">
+        <div style="width:${level.progressPercent}%"></div></div>
+      <p class="muted" style="margin:8px 0 0">💎 Ma collection : ${collection.unlockedCount}/${collection.totalCount} succès débloqués
+      (repère de motivation gratuit, sans valeur psychométrique).</p>
+      ${last ? `<p style="margin:8px 0 0">Dernier résultat : <strong>${esc(last.title)}</strong>
+        — ${last.percent} % de réussite.
+        <a href="#/rapport/${esc(last.id)}">Ouvrir le rapport</a></p>` : ''}
     </div>
-    <div class="matrix-demo" aria-hidden="true">
-      ${demoCells.map((c) => c
-        ? `<div class="cell">${figureSVG(c, 72)}</div>`
-        : '<div class="cell missing">?</div>').join('')}
-    </div>
+
+    <p class="home-actions">
+      <a class="btn btn-start" href="#/tests">${icon('play', 24)} Commencer un test</a>
+    </p>
+    <p class="home-actions-secondary">
+      <a class="btn secondary" href="#/defis">${icon('target', 20)} Défis</a>
+      <a class="btn secondary" href="#/collection">${icon('star', 20)} Succès / Collection</a>
+    </p>
   </section>
 
   <div style="margin:22px 0">${modeSelector(profile)}</div>
@@ -175,34 +191,37 @@ export function viewHome(container, { navigate }) {
     indicateurs de performance expérimentaux, sans normes calibrées.
   </div>
 
-  ${stats ? `<h2>Ton tableau de bord</h2>
-  <div class="grid grid-4">
-    <div class="card"><div class="stat-num">${stats.totalTests}</div><p class="muted">Évaluations terminées</p></div>
-    <div class="card"><div class="stat-num">${stats.avgPercent} %</div><p class="muted">Réussite moyenne</p></div>
-    <div class="card"><div class="stat-num">${stats.best} %</div><p class="muted">Meilleure réussite</p></div>
-    <div class="card"><div class="stat-num">${stats.last.percent} %</div><p class="muted">Dernière évaluation<br>${esc(stats.last.title)}</p></div>
-  </div>
-  <div class="grid grid-2" style="margin-top:16px">
-    <div class="card"><h3>Progression par famille</h3>
-      ${FAMILIES.map((f) => {
-        const v = stats.familyProgress[f.id];
-        return `<p style="margin:10px 0 4px"><strong>${esc(f.short)}</strong>
-          <span class="muted">${v === undefined ? 'pas encore testé' : v + ' %'}</span></p>
-          <div class="progress" role="progressbar" aria-label="${esc(f.short)}" aria-valuenow="${Math.max(0, Math.min(100, Number(v) || 0))}" aria-valuemin="0" aria-valuemax="100"><div style="width:${Math.max(0, Math.min(100, Number(v) || 0))}%"></div></div>`;
-      }).join('')}
+  <details class="card" style="margin-top:22px">
+    <summary><strong>Voir mon tableau de bord</strong></summary>
+    ${stats ? `
+    <div class="grid grid-4" style="margin-top:16px">
+      <div class="card"><div class="stat-num">${stats.totalTests}</div><p class="muted">Évaluations terminées</p></div>
+      <div class="card"><div class="stat-num">${stats.avgPercent} %</div><p class="muted">Réussite moyenne</p></div>
+      <div class="card"><div class="stat-num">${stats.best} %</div><p class="muted">Meilleure réussite</p></div>
+      <div class="card"><div class="stat-num">${stats.last.percent} %</div><p class="muted">Dernière évaluation<br>${esc(stats.last.title)}</p></div>
     </div>
-    <div class="card"><h3>Dernier profil cognitif</h3>
-      <div style="text-align:center">${radarSVG(stats.last.profile, null, 300)}</div>
-      ${stats.weakest ? `<p>Prochaine étape suggérée : travailler <strong>${esc(stats.weakest.name)}</strong>
-        (${stats.weakest.percent} % à la dernière évaluation).</p>` : ''}
-      <p><a class="btn secondary" href="#/resultats">Voir l’historique complet</a></p>
-    </div>
-  </div>` : `<div class="card empty" style="margin-top:22px">
-      <div class="icon">🧭</div>
-      <p><strong>Aucune évaluation pour le moment.</strong><br>
-      Lance un premier parcours Découverte pour obtenir ton profil cognitif de départ.</p>
-      <a class="btn" href="#/test/parcours-decouverte">Lancer le parcours Découverte</a>
-    </div>`}
+    <div class="grid grid-2" style="margin-top:16px">
+      <div class="card"><h3>Progression par famille</h3>
+        ${FAMILIES.map((f) => {
+          const v = stats.familyProgress[f.id];
+          return `<p style="margin:10px 0 4px"><strong>${esc(f.short)}</strong>
+            <span class="muted">${v === undefined ? 'pas encore testé' : v + ' %'}</span></p>
+            <div class="progress" role="progressbar" aria-label="${esc(f.short)}" aria-valuenow="${Math.max(0, Math.min(100, Number(v) || 0))}" aria-valuemin="0" aria-valuemax="100"><div style="width:${Math.max(0, Math.min(100, Number(v) || 0))}%"></div></div>`;
+        }).join('')}
+      </div>
+      <div class="card"><h3>Dernier profil cognitif</h3>
+        <div style="text-align:center">${radarSVG(stats.last.profile, null, 300)}</div>
+        ${stats.weakest ? `<p>Prochaine étape suggérée : travailler <strong>${esc(stats.weakest.name)}</strong>
+          (${stats.weakest.percent} % à la dernière évaluation).</p>` : ''}
+        <p><a class="btn secondary" href="#/resultats">Voir l’historique complet</a></p>
+      </div>
+    </div>` : `<div class="card empty" style="margin-top:16px">
+        <div class="icon">🧭</div>
+        <p><strong>Aucune évaluation pour le moment.</strong><br>
+        Lance un premier parcours Découverte pour obtenir ton profil cognitif de départ.</p>
+        <a class="btn" href="#/test/parcours-decouverte">Lancer le parcours Découverte</a>
+      </div>`}
+  </details>
 
   <details class="card" style="margin-top:22px">
     <summary><strong>Tous les tests et parcours</strong></summary>
@@ -253,6 +272,10 @@ export function viewTests(container, { navigate, startTest }) {
           <strong>🧪 Explorer et m’entraîner</strong>
           <span>Laboratoire, entraînement, non verbal — sans évaluation.</span>
         </button>
+        <a class="wizard-choice" href="#/tests-authentiques">
+          <strong>🏛️ Tests authentiques</strong>
+          <span>Tous les instruments par catégorie : originaux NOETIQ, questionnaires importés validés, fiches documentaires non intégrées (WAIS, Raven…) avec leur origine.</span>
+        </a>
       </div>`;
     } else if (goal === 'eval') {
       body = `
@@ -305,7 +328,20 @@ export function viewTests(container, { navigate, startTest }) {
       <div class="wizard-progress"><span style="width:${step === 1 ? 50 : 100}%"></span></div>
       ${body}
     </div>
-    <details class="card">
+    <h2>Explorer aussi</h2>
+    <div class="hub-grid">
+      <a class="hub-link" href="#/passation"><strong>Passation complète</strong><span>Expérience structurée en 5 phases, rapport expert</span></a>
+      <a class="hub-link" href="#/tests-authentiques"><strong>Tests authentiques</strong><span>Instruments par catégorie, origine étiquetée</span></a>
+      <a class="hub-link" href="#/importer"><strong>Importer un questionnaire</strong><span>Questionnaire que tu possèdes ou es autorisé à utiliser</span></a>
+      <a class="hub-link" href="#/non-verbal"><strong>Raisonnement non verbal</strong><span>Figures et matrices, consignes très courtes</span></a>
+      <a class="hub-link" href="#/memoire-attention"><strong>Mémoire &amp; attention</strong><span>Rappel différé, attention sélective et soutenue</span></a>
+      <a class="hub-link" href="#/formes"><strong>Formes parallèles</strong><span>Formes A-D pour limiter la mémorisation</span></a>
+      <a class="hub-link" href="#/matrices"><strong>Atelier matrices</strong><span>Matrices visuelles originales vérifiées</span></a>
+      <a class="hub-link" href="#/double-tache"><strong>Double tâche (expérimental)</strong><span>Faire deux choses à la fois, mesuré séparément</span></a>
+      <a class="hub-link" href="#/evaluations-cognitives"><strong>Évaluations cognitives</strong><span>Banque de tests : instruments réels, licences, limites</span></a>
+      <a class="hub-link" href="#/defis"><strong>Défis</strong><span>Défi du jour, entraînement et laboratoire</span></a>
+    </div>
+    <details class="card" style="margin-top:16px">
       <summary><strong>Tous les tests et réglages avancés</strong></summary>
       ${difficultySelector(profile)}
       <h2>Passation, laboratoire, non verbal</h2>
@@ -313,6 +349,12 @@ export function viewTests(container, { navigate, startTest }) {
         <div class="card"><h3>Passation complète</h3><p class="muted">Expérience structurée en 5 phases, rapport expert.</p><p><a class="btn" href="#/passation">Configurer la passation</a></p></div>
         <div class="card"><h3>Laboratoire cognitif</h3><p class="muted">Six laboratoires d’exploration, séparés des évaluations.</p><p><a class="btn" href="#/laboratoire">Entrer au laboratoire</a></p></div>
         <div class="card"><h3>Raisonnement non verbal</h3><p class="muted">Figures et matrices, analysé séparément.</p><p><a class="btn" href="#/non-verbal">Découvrir le parcours</a></p></div>
+      </div>
+      <h2>Tests authentiques et questionnaires importés</h2>
+      <div class="grid grid-3">
+        <div class="card"><h3>Tests authentiques</h3><p class="muted">Instruments par catégorie (abstrait, verbal, numérique, spatial, mémoire, batteries) : originaux NOETIQ expérimentaux, importés validés, documentaires non intégrés étiquetés.</p><p><a class="btn" href="#/tests-authentiques">Ouvrir les tests authentiques</a></p></div>
+        <div class="card"><h3>Importer un questionnaire</h3><p class="muted">Questionnaire que tu possèdes ou es autorisé à utiliser, stocké localement et distinct des exercices NOETIQ.</p><p><a class="btn" href="#/importer">Importer un questionnaire</a></p></div>
+        <div class="card"><h3>Comparer entre instruments</h3><p class="muted">Résultats réels côte à côte, sans scores bruts comparés directement ni moyenne de QI.</p><p><a class="btn" href="#/comparaison-instruments">Comparer entre instruments</a></p></div>
       </div>
       <h2>Autres batteries et ateliers</h2>
       <div class="grid grid-3">
@@ -457,6 +499,7 @@ export function viewResults(container, { navigate }) {
     <div class="card"><h3>Analyse cognitive</h3><p class="muted">Tes erreurs classées par type, catégorie et domaine, avec exercices recommandés.</p><p><a class="btn secondary" href="#/analyse">Ouvrir l’analyse cognitive</a></p></div>
     <div class="card"><h3>Profil cognitif</h3><p class="muted">Radar, évolution et répartition par domaine, relatifs à toi-même.</p><p><a class="btn secondary" href="#/profil-cognitif">Ouvrir le profil cognitif</a></p></div>
     <div class="card"><h3>Suivi &amp; comparaison</h3><p class="muted">Comparer tes sessions dans le temps, avec avertissements de comparabilité.</p><p><a class="btn secondary" href="#/suivi">Ouvrir le suivi</a></p></div>
+    <div class="card"><h3>Comparaison entre instruments</h3><p class="muted">Performances entre instruments différents (NOETIQ expérimental, questionnaires importés) : jamais de scores bruts comparés directement, pas d’équivalence supposée, pas de moyenne de QI.</p><p><a class="btn secondary" href="#/comparaison-instruments">Comparer entre instruments</a></p></div>
     <div class="card"><h3>Analyse comportementale</h3><p class="muted">Temps, changements de réponse et conditions de passation, sans caméra ni micro.</p><p><a class="btn secondary" href="#/comportement">Ouvrir l’analyse comportementale</a></p></div>
   </div>`;
   if (!history.length) {
@@ -499,6 +542,7 @@ export function viewResults(container, { navigate }) {
     <div class="meta-row">
       <span class="badge ${e.percent >= 70 ? 'ok' : e.percent >= 40 ? 'warn' : 'bad'}">${e.percent >= 70 ? '✓' : e.percent >= 40 ? '●' : '▲'} ${e.correct}/${e.total} · ${e.percent} %</span>
       <a class="btn small secondary" href="#/rapport/${esc(e.id)}">Ouvrir le rapport</a>
+      <a class="btn small secondary" href="#/rapport-expert/${esc(e.id)}">Rapport expert</a>
       <button type="button" class="btn small danger" data-delete="${esc(e.id)}">Supprimer</button>
     </div>
   </div>`).join('')}
@@ -697,6 +741,27 @@ export function viewProfile(container, { navigate, applyPreferences }) {
   <p class="lead">Ces informations restent sur ton appareil (localStorage), rien n’est envoyé sur un serveur.
   ${profile.mode === 'child' ? 'Pour le parcours enfant, aucune donnée personnelle n’est nécessaire : un surnom suffit.' : ''}</p>
   ${!storageAvailable() ? '<div class="notice">Le stockage local est bloqué par le navigateur : les données ne seront conservées que pendant cette session.</div>' : ''}
+  <h2>Mes résultats</h2>
+  <div class="hub-grid">
+    <a class="hub-link" href="#/resultats"><strong>Résultats et historique</strong><span>Toutes tes évaluations et rapports</span></a>
+    <a class="hub-link" href="#/analyse"><strong>Analyse cognitive</strong><span>Erreurs classées et exercices recommandés</span></a>
+    <a class="hub-link" href="#/profil-cognitif"><strong>Profil cognitif</strong><span>Radar et évolution par domaine</span></a>
+    <a class="hub-link" href="#/suivi"><strong>Suivi &amp; comparaison</strong><span>Sessions comparées dans le temps</span></a>
+    <a class="hub-link" href="#/comportement"><strong>Analyse comportementale</strong><span>Temps, changements et conditions de passation</span></a>
+    <a class="hub-link" href="#/comparaison-instruments"><strong>Comparaison entre instruments</strong><span>Résultats entre instruments, sans moyenne de QI</span></a>
+  </div>
+  <h2>Compte, réglages et outils</h2>
+  <div class="hub-grid">
+    ${profile.mode === 'child' ? '' : '<a class="hub-link" href="#/compte"><strong>Compte &amp; synchronisation</strong><span>Compte Google facultatif (adultes)</span></a>'}
+    <a class="hub-link" href="#/parametres"><strong>Paramètres</strong><span>Thème, texte, contraste, animations, chronomètre</span></a>
+    <a class="hub-link" href="#/confidentialite"><strong>Confidentialité</strong><span>Ce qui est stocké, où, et comment l’effacer</span></a>
+    <a class="hub-link" href="#/donnees"><strong>Gestion des données</strong><span>Sauvegarde, restauration, suppression</span></a>
+    <a class="hub-link" href="#/editeur"><strong>Éditeur d’exercices</strong><span>Crée tes propres questions</span></a>
+    <a class="hub-link" href="#/statistiques"><strong>Statistiques des exercices</strong><span>Réussite, temps et discrimination locales</span></a>
+    <a class="hub-link" href="#/examinateur"><strong>Examinateur</strong><span>Préparer une passation sous pseudonyme</span></a>
+    <a class="hub-link" href="#/premium"><strong>Gratuit &amp; Premium</strong><span>Tout l’existant reste gratuit</span></a>
+    <a class="hub-link" href="#/apropos"><strong>À propos de NOETIQ</strong><span>Ce que c’est, ce que ce n’est pas, limites</span></a>
+  </div>
   <div style="margin:16px 0">${modeSelector(profile)}</div>
   ${difficultySelector(profile)}
   <form class="card" id="profile-form">
@@ -844,6 +909,10 @@ export function viewAbout(container) {
       <a class="wizard-choice" href="#/premium"><strong>💎 Gratuit &amp; Premium</strong><span>Tout l’existant reste gratuit.</span></a>
       <a class="wizard-choice" href="#/evaluations-cognitives"><strong>🧭 Évaluations cognitives</strong><span>Instruments réels, licences, ce qui est intégré ou non — et pourquoi aucun QI clinique.</span></a>
       <a class="wizard-choice" href="#/scientifique"><strong>🔬 Tableau de bord scientifique</strong><span>Préparer la validation : échantillon local, indicateurs descriptifs, rien de validé pour l’instant.</span></a>
+      <a class="wizard-choice" href="#/evaluations-cognitives"><strong>🗂️ Banque de tests</strong><span>Inventaire documenté des véritables instruments (WAIS, WISC, Raven, Mensa, ICAR, Sandia…) : ce qui est détenu, autorisé ou interdit, et pourquoi.</span></a>
+      <a class="wizard-choice" href="#/tests-authentiques"><strong>🏛️ Tests authentiques</strong><span>Tous les instruments par catégorie, origine étiquetée : originaux NOETIQ expérimentaux, questionnaires importés validés, fiches documentaires non intégrées et pourquoi.</span></a>
+      <a class="wizard-choice" href="#/comparaison-instruments"><strong>⚖️ Comparaison entre instruments</strong><span>Résultats réels entre instruments, règles strictes : pas de bruts comparés directement, pas d’équivalence, pas de moyenne de QI.</span></a>
+      <a class="wizard-choice" href="#/importer"><strong>📥 Importer un questionnaire</strong><span>Questionnaire que tu possèdes ou es autorisé à utiliser (JSON, CSV, PDF, DOCX, image) : correction, validation locale, passation, QI uniquement par table normative importée.</span></a>
     </div>
   </div>
   <div class="card">

@@ -542,3 +542,532 @@ export function scoreReport(entry, options = {}) {
     disclaimer: PSYCHOMETRICS_DISCLAIMER,
   };
 }
+
+/* ================================================================== */
+/* Étape 54 — Moteur de calcul du véritable QI (questionnaires        */
+/* importés, étape 53)                                                 */
+/*                                                                     */
+/* Conversion UNIQUEMENT par une table normative officielle           */
+/* autorisée, importée avec le questionnaire (droits déclarés par     */
+/* l'utilisateur, provenance conservée), correspondant à la version   */
+/* du questionnaire et à la tranche d'âge de la personne.             */
+/*                                                                     */
+/* RÈGLES NON NÉGOCIABLES :                                            */
+/*   - jamais de formule arbitraire : le QI, le percentile, le score   */
+/*     standardisé et les indices par domaine sont LUS dans la table  */
+/*     importée (ligne correspondant au score), jamais déduits d'une  */
+/*     courbe, d'un pourcentage ou de l'indice expérimental NOETIQ ;  */
+/*   - jamais un score brut présenté comme un QI, jamais une          */
+/*     estimation expérimentale présentée comme un QI clinique ;      */
+/*   - refus explicite, avec raisons précises, dès qu'une donnée      */
+/*     indispensable manque (table, source, licence/droits, version,  */
+/*     population normative, description de conversion, échelle QI    */
+/*     déclarée, tranche d'âge, ligne de table) ;                     */
+/*   - hors bornes de la table : refus, sauf si la table déclare      */
+/*     explicitement outOfRange: 'borne-documentee' (alors la ligne   */
+/*     extrême est utilisée et le résultat est signalé « borné ») ;   */
+/*   - intervalle de confiance : lu dans la ligne (ciLow/ciHigh), ou  */
+/*     calculé uniquement si la table fournit l'erreur-type de mesure */
+/*     (sem) et le niveau de confiance : QI ± z × sem, avec les z     */
+/*     usuels documentés (90 % → 1,645 ; 95 % → 1,96 ; 99 % → 2,576).*/
+/*     Sans ces données : pas d'intervalle inventé ;                  */
+/*   - NOETIQ ne peut vérifier ni l'authenticité ni l'applicabilité   */
+/*     d'une table importée : le statut le dit (« provenance          */
+/*     déclarée »), ce n'est jamais présenté comme un bilan clinique  */
+/*     ni comme un QI « validé par NOETIQ ».                          */
+/*                                                                     */
+/* Arrondis documentés : QI, score standardisé, indices par domaine   */
+/* et bornes d'intervalle arrondis à l'entier le plus proche ;        */
+/* percentile arrondi à une décimale. Les valeurs lues dans la table  */
+/* sont conservées telles quelles dans `tableRow`.                    */
+/* ================================================================== */
+
+export const IMPORTED_IQ_STATUS =
+  'QI calculé selon la table importée (provenance déclarée, non vérifiée par NOETIQ)';
+
+/** Les six niveaux de score, à ne jamais confondre (gelés). */
+export const SCORE_LEVELS = Object.freeze([
+  {
+    id: 'brut', label: 'Score brut',
+    definition: 'Nombre de bonnes réponses (et pourcentage de réussite). Comptage observé, sans aucune conversion : ce n’est pas un QI.',
+  },
+  {
+    id: 'pondere', label: 'Score pondéré',
+    definition: 'Somme des points selon le barème du questionnaire (points par bonne réponse, pénalité éventuelle, points par question). Toujours un comptage, pas un QI.',
+  },
+  {
+    id: 'standardise', label: 'Score standardisé',
+    definition: 'Valeur lue dans la table normative importée pour le score obtenu et la tranche d’âge. Absent si la table ne le fournit pas.',
+  },
+  {
+    id: 'percentile', label: 'Percentile',
+    definition: 'Rang en pourcentage dans la population normative, lu dans la table importée. Jamais déduit du QI par une courbe supposée.',
+  },
+  {
+    id: 'qi', label: 'QI total',
+    definition: 'Valeur lue dans la table normative officielle autorisée importée, pour la version du questionnaire et la tranche d’âge correspondantes, sur l’échelle déclarée par la table (par exemple moyenne 100, écart-type 15). Sans table complète : refus, jamais de formule de remplacement.',
+  },
+  {
+    id: 'intervalle-confiance', label: 'Intervalle de confiance',
+    definition: 'Fourchette d’incertitude de mesure fournie par la table (bornes par ligne) ou calculée depuis l’erreur-type de mesure (sem) et le niveau déclarés par la table. Absent si la table ne fournit ni l’un ni l’autre.',
+  },
+]);
+
+const Z_BY_CONFIDENCE_LEVEL = Object.freeze({ 90: 1.645, 95: 1.96, 99: 2.576 });
+
+function roundInt(v) { return isFiniteNumber(v) ? Math.round(v) : null; }
+function round1(v) { return isFiniteNumber(v) ? Math.round(v * 10) / 10 : null; }
+function round2(v) { return isFiniteNumber(v) ? Math.round(v * 100) / 100 : null; }
+
+function validateConversionRows(rows, path, valueField, errors) {
+  if (!Array.isArray(rows) || !rows.length) {
+    errors.push(`${path} : tableau de lignes de conversion non vide attendu.`);
+    return;
+  }
+  let previous = null;
+  rows.forEach((row, i) => {
+    const p = `${path}[${i}]`;
+    if (!isPlainObject(row)) {
+      errors.push(`${p} : objet attendu.`);
+      return;
+    }
+    if (!isFiniteNumber(row.rawMin) || !isFiniteNumber(row.rawMax)) {
+      errors.push(`${p} : rawMin et rawMax (nombres) sont indispensables.`);
+    } else if (row.rawMin > row.rawMax) {
+      errors.push(`${p} : rawMin (${row.rawMin}) est supérieur à rawMax (${row.rawMax}).`);
+    }
+    if (!isFiniteNumber(row[valueField])) {
+      errors.push(`${p} : « ${valueField} » (nombre) est indispensable dans chaque ligne.`);
+    }
+    if (row.percentile !== undefined &&
+        (!isFiniteNumber(row.percentile) || row.percentile < 0 || row.percentile > 100)) {
+      errors.push(`${p} : percentile doit être un nombre entre 0 et 100.`);
+    }
+    if (row.standardized !== undefined && !isFiniteNumber(row.standardized)) {
+      errors.push(`${p} : standardized doit être un nombre.`);
+    }
+    const hasLow = row.ciLow !== undefined;
+    const hasHigh = row.ciHigh !== undefined;
+    if (hasLow !== hasHigh) {
+      errors.push(`${p} : ciLow et ciHigh doivent être fournis ensemble, ou pas du tout.`);
+    } else if (hasLow && (!isFiniteNumber(row.ciLow) || !isFiniteNumber(row.ciHigh) ||
+        row.ciLow > row.ciHigh)) {
+      errors.push(`${p} : bornes d’intervalle invalides (ciLow ≤ ciHigh attendu).`);
+    }
+    if (previous && isFiniteNumber(row.rawMin) && isFiniteNumber(previous.rawMax)) {
+      if (row.rawMin <= previous.rawMax) {
+        errors.push(`${p} : lignes qui se chevauchent ou non triées par score croissant (rawMin ${row.rawMin} ≤ rawMax précédent ${previous.rawMax}).`);
+      }
+      if (isFiniteNumber(row[valueField]) && isFiniteNumber(previous[valueField]) &&
+          row[valueField] < previous[valueField]) {
+        errors.push(`${p} : « ${valueField} » décroît quand le score augmente (${previous[valueField]} → ${row[valueField]}) : table incohérente.`);
+      }
+    }
+    if (isPlainObject(row)) previous = row;
+  });
+}
+
+/**
+ * Valide une table normative importée (étape 53) pour une conversion
+ * en QI. Ne vérifie ni l'authenticité ni les droits réels : elle
+ * vérifie que toutes les données indispensables sont présentes et
+ * cohérentes. Renvoie { ok, errors, warnings } ; ne lève jamais.
+ *
+ * Forme attendue :
+ * {
+ *   version,               // doit correspondre à la version du questionnaire
+ *   source,                // source officielle de la table
+ *   normativePopulation,   // population d'étalonnage décrite
+ *   conversionDescription, // comment la conversion est documentée
+ *   scoreBasis: 'brut' | 'pondere',
+ *   iqScale: { mean, sd }, // échelle QI déclarée (ex. 100 / 15)
+ *   outOfRange?: 'refus' | 'borne-documentee',   // défaut : refus
+ *   sem?: nombre > 0, confidenceLevel?: 90 | 95 | 99,
+ *   ageBrackets: [{
+ *     id, label, minAge, maxAge,
+ *     rows: [{ rawMin, rawMax, iq, percentile?, standardized?,
+ *              ciLow?, ciHigh? }],
+ *     domainRows?: { "<domaine>": [{ rawMin, rawMax, index,
+ *                                    percentile? }] }
+ *   }]
+ * }
+ */
+export function validateImportedNormTable(table, options = {}) {
+  const opts = isPlainObject(options) ? options : {};
+  const errors = [];
+  const warnings = [];
+  if (!isPlainObject(table)) {
+    return {
+      ok: false,
+      errors: ['Aucune table normative importée : sans table officielle autorisée, aucun QI, percentile ni score standardisé ne peut être calculé.'],
+      warnings,
+    };
+  }
+  if (!nonEmptyString(table.version)) {
+    errors.push('Table normative : « version » manquante (la table doit correspondre à la version du questionnaire).');
+  } else if (nonEmptyString(opts.expectedVersion) &&
+      table.version.trim() !== opts.expectedVersion.trim()) {
+    errors.push(`Table normative : version « ${table.version} » différente de la version du questionnaire « ${opts.expectedVersion} » : conversion refusée.`);
+  }
+  if (!nonEmptyString(table.source)) {
+    errors.push('Table normative : « source » manquante (provenance officielle de la table indispensable).');
+  }
+  if (!nonEmptyString(table.normativePopulation)) {
+    errors.push('Table normative : « normativePopulation » manquante (population d’étalonnage indispensable pour interpréter un QI).');
+  }
+  if (!nonEmptyString(table.conversionDescription)) {
+    errors.push('Table normative : « conversionDescription » manquante (la conversion doit être documentée, jamais improvisée).');
+  }
+  if (!['brut', 'pondere'].includes(table.scoreBasis)) {
+    errors.push('Table normative : « scoreBasis » doit valoir « brut » ou « pondere » (quel score entre dans la table).');
+  }
+  if (!isPlainObject(table.iqScale) || !isFiniteNumber(table.iqScale.mean) ||
+      !isFiniteNumber(table.iqScale.sd) || table.iqScale.sd <= 0) {
+    errors.push('Table normative : « iqScale » { mean, sd } avec sd > 0 est indispensable (échelle QI déclarée par la table).');
+  }
+  if (table.outOfRange !== undefined &&
+      !['refus', 'borne-documentee'].includes(table.outOfRange)) {
+    errors.push('Table normative : « outOfRange » doit valoir « refus » ou « borne-documentee ».');
+  }
+  if (table.sem !== undefined && (!isFiniteNumber(table.sem) || table.sem <= 0)) {
+    errors.push('Table normative : « sem » (erreur-type de mesure) doit être un nombre > 0.');
+  }
+  if (table.confidenceLevel !== undefined &&
+      !Object.prototype.hasOwnProperty.call(Z_BY_CONFIDENCE_LEVEL, table.confidenceLevel)) {
+    errors.push('Table normative : « confidenceLevel » doit valoir 90, 95 ou 99.');
+  }
+  if ((table.sem === undefined) !== (table.confidenceLevel === undefined)) {
+    warnings.push('Table normative : sem sans niveau de confiance (ou l’inverse) : aucun intervalle ne sera calculé depuis sem.');
+  }
+  if (!Array.isArray(table.ageBrackets) || !table.ageBrackets.length) {
+    errors.push('Table normative : « ageBrackets » (tranches d’âge avec leurs lignes) est indispensable.');
+  } else {
+    const seenIds = new Set();
+    table.ageBrackets.forEach((bracket, i) => {
+      const p = `ageBrackets[${i}]`;
+      if (!isPlainObject(bracket)) {
+        errors.push(`${p} : objet attendu.`);
+        return;
+      }
+      if (!nonEmptyString(bracket.id)) {
+        errors.push(`${p} : « id » de tranche manquant.`);
+      } else if (seenIds.has(bracket.id)) {
+        errors.push(`${p} : id de tranche en double (« ${bracket.id} »).`);
+      } else {
+        seenIds.add(bracket.id);
+      }
+      if (!isFiniteNumber(bracket.minAge) || !isFiniteNumber(bracket.maxAge) ||
+          bracket.minAge < 0 || bracket.minAge > bracket.maxAge) {
+        errors.push(`${p} : minAge/maxAge invalides (0 ≤ minAge ≤ maxAge attendu).`);
+      }
+      validateConversionRows(bracket.rows, `${p}.rows`, 'iq', errors);
+      if (bracket.domainRows !== undefined) {
+        if (!isPlainObject(bracket.domainRows)) {
+          errors.push(`${p}.domainRows : objet { domaine: lignes } attendu.`);
+        } else {
+          for (const [domain, rows] of Object.entries(bracket.domainRows)) {
+            validateConversionRows(rows, `${p}.domainRows.${domain}`, 'index', errors);
+          }
+        }
+      }
+    });
+    // Tranches qui se chevauchent : ambiguïté → refus.
+    const sorted = table.ageBrackets
+      .filter((b) => isPlainObject(b) && isFiniteNumber(b.minAge) && isFiniteNumber(b.maxAge))
+      .sort((a, b) => a.minAge - b.minAge);
+    for (let i = 1; i < sorted.length; i += 1) {
+      if (sorted[i].minAge <= sorted[i - 1].maxAge) {
+        errors.push(`Table normative : tranches d’âge qui se chevauchent (« ${sorted[i - 1].id} » et « ${sorted[i].id} ») : conversion ambiguë refusée.`);
+      }
+    }
+  }
+  return { ok: errors.length === 0, errors, warnings };
+}
+
+/**
+ * Scores brut et pondéré d'un questionnaire importé, selon son barème
+ * déclaré. answers : tableau d'index de choix (ou null = sans réponse),
+ * aligné sur questionnaire.questions. Aucune conversion ici.
+ */
+export function computeImportedScores(questionnaire, answers) {
+  const questions = isPlainObject(questionnaire) && Array.isArray(questionnaire.questions)
+    ? questionnaire.questions : [];
+  const scoring = isPlainObject(questionnaire?.scoring) ? questionnaire.scoring : {};
+  const pointsPerCorrect = isFiniteNumber(scoring.pointsPerCorrect)
+    ? scoring.pointsPerCorrect : 1;
+  const pointsPerWrong = isFiniteNumber(scoring.pointsPerWrong)
+    ? scoring.pointsPerWrong : 0;
+  const pointsPerBlank = isFiniteNumber(scoring.pointsPerBlank)
+    ? scoring.pointsPerBlank : 0;
+  const given = Array.isArray(answers) ? answers : [];
+  let correct = 0;
+  let wrong = 0;
+  let blank = 0;
+  let weighted = 0;
+  let weightedMax = 0;
+  const byDomain = {};
+  const details = questions.map((q, index) => {
+    const domain = nonEmptyString(q?.domain) ? q.domain : 'Sans domaine';
+    const possible = isFiniteNumber(q?.points) ? q.points : pointsPerCorrect;
+    const answer = given[index];
+    const isBlank = answer === null || answer === undefined;
+    const isCorrect = !isBlank && Number.isInteger(answer) && answer === q?.answer;
+    const earned = isBlank ? pointsPerBlank : (isCorrect ? possible : pointsPerWrong);
+    if (isBlank) blank += 1;
+    else if (isCorrect) correct += 1;
+    else wrong += 1;
+    weighted += earned;
+    weightedMax += possible;
+    if (!byDomain[domain]) {
+      byDomain[domain] = { domain, correct: 0, wrong: 0, blank: 0, total: 0, weighted: 0, weightedMax: 0 };
+    }
+    const d = byDomain[domain];
+    d.total += 1;
+    if (isBlank) d.blank += 1;
+    else if (isCorrect) d.correct += 1;
+    else d.wrong += 1;
+    d.weighted = round2(d.weighted + earned);
+    d.weightedMax = round2(d.weightedMax + possible);
+    return {
+      index,
+      domain,
+      given: isBlank ? null : answer,
+      expected: Number.isInteger(q?.answer) ? q.answer : null,
+      correct: isCorrect,
+      blank: isBlank,
+      pointsEarned: round2(earned),
+      pointsPossible: round2(possible),
+    };
+  });
+  const total = questions.length;
+  return {
+    correct,
+    wrong,
+    blank,
+    total,
+    percent: total > 0 ? round1((correct / total) * 100) : null,
+    weighted: round2(weighted),
+    weightedMax: round2(weightedMax),
+    byDomain,
+    details,
+    scoring: { pointsPerCorrect, pointsPerWrong, pointsPerBlank },
+  };
+}
+
+function lookupRow(rows, value, outOfRange) {
+  const row = rows.find((r) => value >= r.rawMin && value <= r.rawMax);
+  if (row) return { row, bounded: false };
+  if (outOfRange === 'borne-documentee' && rows.length) {
+    const boundedRow = value < rows[0].rawMin ? rows[0] : rows[rows.length - 1];
+    return { row: boundedRow, bounded: true };
+  }
+  return { row: null, bounded: false };
+}
+
+/**
+ * Conversion d'un résultat de questionnaire importé, uniquement par
+ * sa table normative importée. Entrée :
+ * { questionnaire, answers } ou { questionnaire, scores },
+ * plus { ageYears } et/ou { ageBracketId }, { date } optionnel.
+ * Renvoie toujours un objet structuré (jamais d'exception) :
+ * - ok: true → iq, percentile/standardized/intervalle/indices si la
+ *   table les fournit (sinon null + raison), provenance complète ;
+ * - ok: false → iq: null et reasons précises du refus ; les scores
+ *   brut et pondéré restent rapportés tels quels, jamais comme un QI.
+ */
+export function convertWithImportedTable(input = {}) {
+  const opts = isPlainObject(input) ? input : {};
+  const questionnaire = isPlainObject(opts.questionnaire) ? opts.questionnaire : {};
+  const metadata = isPlainObject(questionnaire.metadata) ? questionnaire.metadata : {};
+  const scores = isPlainObject(opts.scores) && isFiniteNumber(opts.scores.correct)
+    ? opts.scores
+    : computeImportedScores(questionnaire, opts.answers);
+  const date = nonEmptyString(opts.date) && Number.isFinite(Date.parse(opts.date))
+    ? opts.date : new Date().toISOString();
+  const base = {
+    raw: {
+      correct: scores.correct, wrong: scores.wrong, blank: scores.blank,
+      total: scores.total, percent: scores.percent,
+    },
+    weighted: scores.weighted,
+    weightedMax: scores.weightedMax,
+    byDomain: scores.byDomain,
+    date,
+    questionnaireVersion: nonEmptyString(metadata.version) ? metadata.version : null,
+  };
+  const refuse = (reasons) => ({
+    ...base,
+    ok: false,
+    status: RESULT_STATUS.RAW,
+    iq: null,
+    standardized: null,
+    percentile: null,
+    confidenceInterval: null,
+    domainIndices: null,
+    scoreUsed: null,
+    ageBracket: null,
+    bounded: false,
+    reasons,
+    provenance: null,
+    disclaimer:
+      'Aucun QI n’est calculé : sans table normative officielle autorisée ' +
+      'complète, correspondant à la version et à la tranche d’âge, NOETIQ ' +
+      'rapporte uniquement le score brut et le score pondéré. Aucune ' +
+      'formule arbitraire ne remplace la table.',
+  });
+
+  const reasons = [];
+  if (!nonEmptyString(metadata.version)) {
+    reasons.push('Version du questionnaire inconnue : impossible de vérifier que la table correspond à cette version.');
+  }
+  if (!nonEmptyString(metadata.licence)) {
+    reasons.push('Licence / droits du questionnaire non déclarés : une conversion en QI exige une table officielle autorisée, droits documentés.');
+  }
+  const table = questionnaire.normativeTable;
+  const validation = validateImportedNormTable(table, {
+    expectedVersion: nonEmptyString(metadata.version) ? metadata.version : undefined,
+  });
+  reasons.push(...validation.errors);
+  if (reasons.length) return refuse(reasons);
+
+  // Tranche d'âge : par âge en années, ou par id explicite cohérent.
+  const ageYears = isFiniteNumber(opts.ageYears) ? opts.ageYears : null;
+  let bracket = null;
+  if (nonEmptyString(opts.ageBracketId)) {
+    bracket = table.ageBrackets.find((b) => b.id === opts.ageBracketId) || null;
+    if (!bracket) {
+      return refuse([`Tranche d’âge « ${opts.ageBracketId} » absente de la table importée (tranches disponibles : ${table.ageBrackets.map((b) => b.id).join(', ')}).`]);
+    }
+    if (ageYears !== null && (ageYears < bracket.minAge || ageYears > bracket.maxAge)) {
+      return refuse([`Âge ${ageYears} ans hors de la tranche « ${bracket.id} » (${bracket.minAge}-${bracket.maxAge} ans) : incohérence, conversion refusée.`]);
+    }
+  } else if (ageYears !== null) {
+    bracket = table.ageBrackets.find(
+      (b) => ageYears >= b.minAge && ageYears <= b.maxAge) || null;
+    if (!bracket) {
+      return refuse([`Âge ${ageYears} ans hors des tranches de la table importée (${table.ageBrackets.map((b) => `${b.minAge}-${b.maxAge} ans`).join(', ')}) : aucune extrapolation, conversion refusée.`]);
+    }
+  } else {
+    return refuse(['Âge (en années) ou tranche d’âge non renseigné : la conversion exige la tranche d’âge correspondante de la table.']);
+  }
+
+  const scoreUsedValue = table.scoreBasis === 'pondere' ? scores.weighted : scores.correct;
+  const { row, bounded } = lookupRow(bracket.rows, scoreUsedValue, table.outOfRange);
+  if (!row) {
+    const min = bracket.rows[0].rawMin;
+    const max = bracket.rows[bracket.rows.length - 1].rawMax;
+    return refuse([
+      `Score ${table.scoreBasis} ${scoreUsedValue} hors des bornes de la table pour la tranche « ${bracket.id} » (${min} à ${max}) : refus sans extrapolation (la table ne déclare pas de borne documentée).`,
+    ]);
+  }
+
+  const iq = roundInt(row.iq);
+  const percentile = isFiniteNumber(row.percentile) ? round1(row.percentile) : null;
+  const standardized = isFiniteNumber(row.standardized) ? roundInt(row.standardized) : null;
+
+  let confidenceInterval = null;
+  let confidenceIntervalReason = null;
+  if (isFiniteNumber(row.ciLow) && isFiniteNumber(row.ciHigh)) {
+    confidenceInterval = {
+      low: roundInt(row.ciLow),
+      high: roundInt(row.ciHigh),
+      level: isFiniteNumber(table.confidenceLevel) ? table.confidenceLevel : null,
+      method: 'Bornes lues dans la ligne de la table importée.',
+    };
+  } else if (isFiniteNumber(table.sem) && table.sem > 0 &&
+      Object.prototype.hasOwnProperty.call(Z_BY_CONFIDENCE_LEVEL, table.confidenceLevel)) {
+    const margin = Z_BY_CONFIDENCE_LEVEL[table.confidenceLevel] * table.sem;
+    confidenceInterval = {
+      low: roundInt(row.iq - margin),
+      high: roundInt(row.iq + margin),
+      level: table.confidenceLevel,
+      method: `QI ± ${Z_BY_CONFIDENCE_LEVEL[table.confidenceLevel]} × sem (${table.sem}), sem et niveau fournis par la table importée.`,
+    };
+  } else {
+    confidenceIntervalReason =
+      'La table ne fournit ni bornes d’intervalle par ligne, ni erreur-type de mesure (sem) avec niveau de confiance : aucun intervalle inventé.';
+  }
+
+  let domainIndices = null;
+  let domainIndicesReason = null;
+  if (isPlainObject(bracket.domainRows) && Object.keys(bracket.domainRows).length) {
+    domainIndices = {};
+    for (const [domain, rows] of Object.entries(bracket.domainRows)) {
+      const domainScore = scores.byDomain?.[domain];
+      if (!domainScore) {
+        domainIndices[domain] = {
+          index: null, percentile: null,
+          reason: `Aucune question du domaine « ${domain} » dans ce questionnaire.`,
+        };
+        continue;
+      }
+      const value = table.scoreBasis === 'pondere' ? domainScore.weighted : domainScore.correct;
+      const found = lookupRow(rows, value, table.outOfRange);
+      domainIndices[domain] = found.row
+        ? {
+          index: roundInt(found.row.index),
+          percentile: isFiniteNumber(found.row.percentile)
+            ? round1(found.row.percentile) : null,
+          scoreUsed: value,
+          bounded: found.bounded,
+          reason: null,
+        }
+        : {
+          index: null, percentile: null, scoreUsed: value,
+          reason: `Score du domaine « ${domain} » (${value}) hors des bornes de la table : indice refusé sans extrapolation.`,
+        };
+    }
+  } else {
+    domainIndicesReason = 'La table importée ne fournit pas d’indices par domaine.';
+  }
+
+  return {
+    ...base,
+    ok: true,
+    status: IMPORTED_IQ_STATUS,
+    iq,
+    standardized,
+    standardizedReason: standardized === null
+      ? 'La ligne de la table ne fournit pas de score standardisé distinct du QI.'
+      : null,
+    percentile,
+    percentileReason: percentile === null
+      ? 'La ligne de la table ne fournit pas de percentile ; il n’est pas déduit du QI par une courbe supposée.'
+      : null,
+    confidenceInterval,
+    confidenceIntervalReason,
+    domainIndices,
+    domainIndicesReason,
+    scoreUsed: { basis: table.scoreBasis, value: scoreUsedValue },
+    ageBracket: {
+      id: bracket.id,
+      label: nonEmptyString(bracket.label) ? bracket.label : bracket.id,
+      minAge: bracket.minAge,
+      maxAge: bracket.maxAge,
+    },
+    ageYears,
+    bounded,
+    boundedNote: bounded
+      ? 'Score hors bornes : ligne extrême utilisée parce que la table déclare outOfRange: « borne-documentee ». Résultat borné, à interpréter avec prudence.'
+      : null,
+    tableRow: { ...row },
+    reasons: [],
+    warnings: validation.warnings,
+    provenance: {
+      source: table.source,
+      version: table.version,
+      normativePopulation: table.normativePopulation,
+      conversionDescription: table.conversionDescription,
+      licence: metadata.licence,
+      questionnaireSource: nonEmptyString(metadata.source) ? metadata.source : null,
+      iqScale: { mean: table.iqScale.mean, sd: table.iqScale.sd },
+      scoreBasis: table.scoreBasis,
+    },
+    disclaimer:
+      'QI lu dans la table normative importée avec le questionnaire, pour ' +
+      'la version et la tranche d’âge correspondantes. Provenance et ' +
+      'droits déclarés par l’utilisateur, non vérifiés par NOETIQ : ce ' +
+      'n’est ni un bilan clinique supervisé, ni une validation par ' +
+      'NOETIQ. Pour un bilan réel : psychologue qualifié.',
+  };
+}

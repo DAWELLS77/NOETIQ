@@ -111,7 +111,7 @@ import {
   pullFromServer, deleteServerData, syncAfterEvaluation,
 } from '../js/sync.js';
 import { viewAccount } from '../js/views-account.js';
-import { NAV_ITEMS } from '../js/navigation.js';
+import { NAV_ITEMS, ROUTE_PATHS } from '../js/navigation.js';
 import { Countdown, formatClock } from '../js/timer.js';
 
 let failures = 0;
@@ -531,9 +531,9 @@ console.log('== Menu vertical, aucun menu bas ==');
     'navigation basse supprimée partout');
   ok(indexHtml.includes('vertical-menu') && indexHtml.includes('menu-toggle'),
     'menu vertical + bouton Menu présents');
-  ok((nav.match(/route:/g) || []).length <= 7
+  ok(NAV_ITEMS.length === 5
     && nav.includes('#/analyse') && nav.includes('#/profil-cognitif'),
-    'menu regroupé ≤7 entrées, routes secondaires surlignées par le parent');
+    'étape 57 : menu vertical 5 sections, routes secondaires surlignées par la section parente');
   ok(!/padding-bottom:\s*76px/.test(css), 'ancien padding bas supprimé (contenu non masqué)');
   const viewsSrc = readFileSync(new URL('../js/views.js', import.meta.url), 'utf8');
   ok(viewsSrc.includes('Tous les tests et parcours') && viewsSrc.includes('Commencer un test'),
@@ -688,9 +688,9 @@ console.log('== Garde-fous noms et navigation étapes 16-20 ==');
     ok(!content.includes('bottomnav'), `${f} : aucun menu bas`);
   }
   const nav = readFileSync(new URL('../js/navigation.js', import.meta.url), 'utf8');
-  // Accessibilité 2026-12-20 : menu regroupé à 7 entrées ; les pages
-  // secondaires restent accessibles en ≤2 clics (cartes nommées).
-  for (const label of ['Accueil', 'Tests', 'Résultats', 'Entraînement', 'Profil', 'Paramètres', 'À propos']) {
+  // Étape 57 : menu regroupé à 5 sections ; les pages secondaires
+  // restent accessibles en ≤2 clics (cartes nommées, ROUTE_PATHS).
+  for (const label of ['Accueil', 'Tests', 'Défis', 'Collection', 'Profil']) {
     ok(nav.includes(`label: '${label}'`), `menu vertical : ${label}`);
   }
   const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
@@ -1301,16 +1301,16 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     '46 : export complet valide (laboratoire inclus)');
   // GitHub Pages : chemins relatifs + précache complet.
   const sw46 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw46.includes("CACHE_VERSION = 'v19'")
+  ok(sw46.includes("CACHE_VERSION = 'v20'")
     && ['passation','expert-report','lab','nonverbal','ergonomics',
       'supabase-config','auth','sync','views-account']
       .every((m) => sw46.includes(`./js/${m}.js`))
     && !/['"]\/js\//.test(sw46),
     '46 : PWA v11, nouveaux modules précachés, chemins relatifs');
   const nav46 = readFileSync(new URL('../js/navigation.js', import.meta.url), 'utf8');
-  ok((nav46.match(/route:/g) || []).length <= 7
+  ok(NAV_ITEMS.length === 5
     && nav46.includes('#/passation') && nav46.includes('#/laboratoire') && nav46.includes('#/non-verbal'),
-    '46 : menu vertical regroupé, routes passation/labo/non verbal surlignées');
+    '46+57 : menu vertical 5 sections, routes passation/labo/non verbal surlignées');
   console.log('  passation/rapport expert/laboratoire/non verbal/ergonomie/validation OK');
 }
 
@@ -1589,7 +1589,7 @@ console.log('== Compte Google / Supabase (optionnel) ==');
 
   // 7) Service worker : précache compte + cross-origin non intercepté.
   const swAccount = src('../service-worker.js');
-  ok(swAccount.includes("CACHE_VERSION = 'v19'"), 'SW : version v19');
+  ok(swAccount.includes("CACHE_VERSION = 'v20'"), 'SW : version v20 (étape 57)');
   for (const f of ['supabase-config', 'auth', 'sync', 'views-account']) {
     ok(swAccount.includes(`'./js/${f}.js'`), `SW : précache js/${f}.js`);
   }
@@ -1600,8 +1600,10 @@ console.log('== Compte Google / Supabase (optionnel) ==');
     swAccount.slice(swAccount.indexOf('APP_SHELL'), swAccount.indexOf('];'))),
     'SW : aucune URL Supabase/Google dans le précache');
 
-  // 8) Menu <= 7, route Compte branchée, accès hors menu.
-  ok(NAV_ITEMS.length <= 7, `menu : ${NAV_ITEMS.length} entrées (<= 7)`);
+  // 8) Menu 5 sections (étape 57), route Compte branchée, accès hors menu.
+  ok(NAV_ITEMS.length === 5, `menu : ${NAV_ITEMS.length} entrées (= 5 sections)`);
+  ok(NAV_ITEMS.some((i) => i.route === '#/collection' && i.match('#/collection')),
+    'menu : entrée Collection (étape 58)');
   ok(NAV_ITEMS.some((i) => i.match('#/compte')),
     'menu : entrée Profil surlignée sur #/compte');
   const appSrc = src('../js/app.js');
@@ -1790,6 +1792,899 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
     'étape 49 : INSTRUMENTS.md documente licences et orientation');
   console.log('  étapes 48-51 notation/instruments/scientifique/graphiques OK');
 }
+
+// --- Étapes 52-54 : banque de tests, import, moteur QI par table ---
+{
+  const tb = await import('../js/test-bank.js');
+  const qi = await import('../js/questionnaire-import.js');
+  const se = await import('../js/scoring-engine.js');
+  const zlib = await import('node:zlib');
+
+  // Étape 52 : inventaire complet, honnête, rien de protégé détenu.
+  const bankIds = tb.TEST_BANK.map((e) => e.id);
+  for (const id of ['wais-iv', 'wais-5', 'wisc-v', 'raven-cpm', 'raven-spm',
+    'raven-apm', 'raven-2', 'mensa-iq-challenge', 'icar60', 'icar16',
+    'sandia-matrices', 'mars-ib', 'hagen-hmt', 'noetiq-evaluations',
+    'noetiq-matrices-originales', 'noetiq-entrainement']) {
+    ok(bankIds.includes(id), `étape 52 : fiche banque « ${id} » présente`);
+  }
+  for (const entry of tb.TEST_BANK) {
+    for (const [key] of tb.TEST_BANK_FIELDS) {
+      ok(entry[key] !== undefined && entry[key] !== '',
+        `étape 52 : ${entry.id}.${key} documenté`);
+    }
+    ok(['A', 'B', 'C', 'D', 'E'].includes(entry.legalClass),
+      `étape 52 : ${entry.id} classe juridique A-E`);
+    if (!entry.integratedInNoetiq) {
+      ok(/non détenus|non autorisés|non reproduites|non détenu/i.test(
+        `${entry.itemsStatus} ${entry.instructionsStatus}`),
+        `étape 52 : ${entry.id} items non détenus/non autorisés dits honnêtement`);
+      ok(entry.integrableNow === false,
+        `étape 52 : ${entry.id} non intégrable immédiatement`);
+    }
+  }
+  const sandia = tb.testBankById('sandia-matrices');
+  ok(/non détenus/i.test(sandia.itemsStatus) && /originales/.test(sandia.itemsStatus),
+    'étape 52 : Sandia non détenu, matrices NOETIQ originales dites');
+  ok(tb.testBankSummary().integrated === 3,
+    'étape 52 : seuls les 3 contenus originaux NOETIQ sont intégrés');
+  const banqueMd = readFileSync(new URL('../BANQUE-TESTS.md', import.meta.url), 'utf8');
+  ok(/WAIS-IV/.test(banqueMd) && /Raven’s 2/.test(banqueMd) && /ICAR60/.test(banqueMd)
+    && /non détenus/i.test(banqueMd) && /psychologue qualifié/.test(banqueMd),
+    'étape 52 : BANQUE-TESTS.md inventaire documenté');
+  const viewsInst = readFileSync(new URL('../js/views-instruments.js', import.meta.url), 'utf8');
+  ok(viewsInst.includes('Banque de tests') && viewsInst.includes('#/importer'),
+    'étape 52 : banque présentée dans Évaluations cognitives, lien import');
+  const appSrc = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  ok(appSrc.includes('#/importer') && appSrc.includes('viewImport'),
+    'étape 53 : route #/importer câblée');
+  const viewsSrc52 = readFileSync(new URL('../js/views.js', import.meta.url), 'utf8');
+  ok(viewsSrc52.includes('#/importer') && viewsSrc52.includes('Banque de tests'),
+    'étapes 52-53 : accès depuis À propos / outils avancés');
+  const swSrc = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+  ok(swSrc.includes("CACHE_VERSION = 'v20'")
+    && swSrc.includes('./js/test-bank.js')
+    && swSrc.includes('./js/questionnaire-import.js')
+    && swSrc.includes('./js/views-import.js'),
+    'étapes 52-54 : nouveaux modules précachés, CACHE_VERSION v20 (étape 57)');
+
+  // Étape 53 : JSON strict, manques signalés, jamais inventés.
+  const demoMeta = {
+    name: 'Questionnaire de démonstration synthétique', author: 'Auteur fictif',
+    version: '1.0', source: 'Document fictif de test',
+    licence: 'Droits fictifs déclarés pour le test', ageMin: 16, ageMax: 65,
+    durationMin: 10, instructions: 'Choisis la bonne réponse.',
+  };
+  const demoQuestions = [
+    { prompt: 'Combien font 2 + 2 ?', choices: ['3', '4'], answer: 1, explanation: '2 + 2 = 4.', domain: 'Numérique' },
+    { prompt: 'Quelle couleur obtient-on en mélangeant bleu et jaune (peinture) ?', choices: ['Vert', 'Orange'], answer: 'Vert', explanation: 'Bleu + jaune = vert.', domain: 'Raisonnement' },
+  ];
+  const parsedJson = qi.parseQuestionnaireJSON(JSON.stringify({
+    format: 'noetiq-questionnaire', metadata: demoMeta,
+    scoring: { pointsPerCorrect: 2, pointsPerWrong: -1, pointsPerBlank: 0 },
+    questions: demoQuestions,
+  }));
+  ok(parsedJson.ok && qi.canPublish(parsedJson.questionnaire).ok
+    && parsedJson.questionnaire.questions[1].answer === 0,
+    'étape 53 : JSON valide, réponse texte exact convertie en index');
+  const missingLicence = qi.parseQuestionnaireJSON(JSON.stringify({
+    metadata: { ...demoMeta, licence: '' }, questions: demoQuestions,
+  }));
+  ok(!qi.canPublish(missingLicence.questionnaire).ok
+    && missingLicence.issues.some((i) => i.path === 'metadata.licence'),
+    'étape 53 : licence manquante bloque la publication');
+  const missingAnswer = qi.parseQuestionnaireJSON(JSON.stringify({
+    metadata: demoMeta,
+    questions: [{ prompt: 'Sans réponse ?', choices: ['A', 'B'] }],
+  }));
+  ok(missingAnswer.questionnaire.questions[0].answer === null
+    && !qi.canPublish(missingAnswer.questionnaire).ok,
+    'étape 53 : réponse manquante signalée, jamais inventée');
+  ok(!qi.parseQuestionnaireJSON('{json cassé').ok,
+    'étape 53 : JSON illisible refusé avec erreur');
+  const badAnswer = qi.parseQuestionnaireJSON(JSON.stringify({
+    metadata: demoMeta,
+    questions: [{ prompt: 'Q ?', choices: ['A', 'B'], answer: 5 }],
+  }));
+  ok(!qi.canPublish(badAnswer.questionnaire).ok,
+    'étape 53 : réponse hors des choix bloquante');
+
+  // Étape 53 : CSV, métadonnées #, erreurs ligne par ligne.
+  const parsedCsv = qi.parseQuestionnaireCSV(qi.CSV_EXAMPLE);
+  ok(parsedCsv.questionnaire.questions.length === 1
+    && parsedCsv.questionnaire.questions[0].answer === 1
+    && parsedCsv.questionnaire.metadata.licence !== '',
+    'étape 53 : CSV exemple analysé (réponse 1-based)');
+  const csvErrors = qi.parseQuestionnaireCSV([
+    '# nom=Test', '# auteur=A', '# version=1', '# source=S', '# licence=L',
+    'enonce;choix1;choix2;reponse',
+    'Question sans réponse;Oui;Non;',
+    ';Oui;Non;1',
+    'Question ok;Oui;Non;9',
+  ].join('\n'));
+  ok(csvErrors.issues.some((i) => /ligne 7/.test(i.path + i.message))
+    && csvErrors.issues.some((i) => /ligne 8/.test(i.path + i.message))
+    && csvErrors.issues.some((i) => /ligne 9/.test(i.path + i.message))
+    && !qi.canPublish(csvErrors.questionnaire).ok,
+    'étape 53 : erreurs CSV précises ligne par ligne');
+  const csvQuoted = qi.parseQuestionnaireCSV(
+    'enonce,choix1,choix2,reponse\n"Que vaut ""x, y"" ?",a,b,2');
+  ok(csvQuoted.questionnaire.questions[0].prompt.includes('x, y')
+    && csvQuoted.questionnaire.questions[0].answer === 1,
+    'étape 53 : CSV virgule + guillemets analysé');
+
+  // Étape 53 : texte extrait, DOCX et PDF best-effort.
+  const extracted = qi.parseExtractedText([
+    '1. Capitale de la France ?', 'A) Paris', 'B) Lyon',
+    'Réponse : A', 'Explication : Paris est la capitale.',
+    '2. Combien font 3 + 3 ?', 'A) 5', 'B) 6', 'Réponse : B',
+  ].join('\n'));
+  ok(extracted.questions.length === 2 && extracted.questions[0].answer === 0
+    && extracted.questions[1].answer === 1,
+    'étape 53 : découpage du texte extrait (questions/choix/réponses)');
+  const zipOf = (name, data, method) => {
+    const nameB = Buffer.from(name);
+    const comp = method === 8 ? zlib.deflateRawSync(data) : data;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(comp.length, 18); local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameB.length, 26);
+    const cen = Buffer.alloc(46);
+    cen.writeUInt32LE(0x02014b50, 0); cen.writeUInt16LE(method, 10);
+    cen.writeUInt32LE(comp.length, 20); cen.writeUInt32LE(data.length, 24);
+    cen.writeUInt16LE(nameB.length, 28); cen.writeUInt32LE(0, 42);
+    const cd = Buffer.concat([cen, nameB]);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(1, 8);
+    eocd.writeUInt16LE(1, 10); eocd.writeUInt32LE(cd.length, 12);
+    eocd.writeUInt32LE(30 + nameB.length + comp.length, 16);
+    return Buffer.concat([local, nameB, comp, cd, eocd]);
+  };
+  const docxXml = '<w:document xmlns:w="x"><w:body>'
+    + '<w:p><w:r><w:t>1. Question DOCX ?</w:t></w:r></w:p>'
+    + '<w:p><w:r><w:t>A) Oui &amp; non</w:t></w:r></w:p>'
+    + '<w:p><w:r><w:t>B) Non</w:t></w:r></w:p></w:body></w:document>';
+  for (const method of [0, 8]) {
+    const z = zipOf('word/document.xml', Buffer.from(docxXml), method);
+    const docx = await qi.extractDocxText(
+      z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength));
+    ok(docx.ok && docx.text.includes('Question DOCX') && docx.text.includes('Oui & non'),
+      `étape 53 : extraction DOCX (méthode zip ${method})`);
+  }
+  const pdfContent = 'BT /F1 12 Tf (1. Question PDF ?) Tj T* '
+    + '(A\\) choix un) Tj T* (B\\) choix deux) Tj ET';
+  for (const compress of [false, true]) {
+    const body = compress ? zlib.deflateSync(Buffer.from(pdfContent)) : Buffer.from(pdfContent);
+    const pdf = Buffer.concat([
+      Buffer.from(`%PDF-1.4\n1 0 obj<</Length ${body.length}${compress ? '/Filter/FlateDecode' : ''}>>stream\n`),
+      body, Buffer.from('\nendstream endobj\n%%EOF'),
+    ]);
+    const res = await qi.extractPdfText(
+      pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength));
+    ok(res.ok && res.text.includes('Question PDF') && res.text.includes('choix deux'),
+      `étape 53 : extraction PDF (${compress ? 'Flate' : 'clair'})`);
+  }
+  const scanned = await qi.extractPdfText(
+    new TextEncoder().encode('%PDF-1.4\n1 0 obj<</Length 4>>stream\nxxxx\nendstream\n%%EOF').buffer);
+  ok(!scanned.ok && /OCR/.test(scanned.error),
+    'étape 53 : PDF sans texte = refus honnête, aucun OCR prétendu');
+  ok(qi.validateImageDataUrl('data:image/png;base64,iVBORw0KGgo=').ok
+    && !qi.validateImageDataUrl('data:text/html;base64,PHNjcmlwdD4=').ok,
+    'étape 53 : image data URL validée par type');
+
+  // Étape 53 : stockage local, brouillon → validé, session, résultat.
+  const upserted = qi.upsertImportedQuestionnaire(parsedJson.questionnaire);
+  ok(upserted.ok && upserted.questionnaire.status === 'brouillon',
+    'étape 53 : questionnaire stocké localement en brouillon');
+  const validated = qi.setImportedStatus(upserted.questionnaire.id, 'valide');
+  ok(validated.ok && validated.questionnaire.status === 'valide',
+    'étape 53 : publication locale après validation');
+  const blocked = qi.upsertImportedQuestionnaire(missingLicence.questionnaire);
+  ok(!qi.setImportedStatus(blocked.questionnaire.id, 'valide').ok,
+    'étape 53 : validation bloquée si licence manquante');
+  qi.saveImportedSession({
+    questionnaireId: upserted.questionnaire.id, index: 1,
+    answers: [1, null], ageYears: 30, startedAt: '2026-12-21T00:00:00.000Z',
+    elapsedSec: 42,
+  });
+  ok(qi.loadImportedStore().session?.index === 1,
+    'étape 53 : passation sauvegardée et reprenable');
+  const recorded = qi.recordImportedResult({
+    id: 'resultat-test-52-54', questionnaireId: upserted.questionnaire.id,
+    date: '2026-12-21T00:00:00.000Z', ageYears: 30,
+    scores: { correct: 2, total: 2 }, conversion: { ok: false, iq: null },
+  });
+  ok(recorded.ok && qi.loadImportedStore().session === null
+    && qi.loadImportedStore().results.length >= 1,
+    'étape 53 : résultat importé enregistré, session close');
+  qi.deleteImportedQuestionnaire(blocked.questionnaire.id);
+  qi.deleteImportedQuestionnaire(upserted.questionnaire.id);
+  ok(!qi.loadImportedStore().questionnaires.some(
+    (q) => q.id === upserted.questionnaire.id),
+    'étape 53 : suppression locale effective');
+
+  // Étape 54 : table SYNTHÉTIQUE de démonstration (aucune vraie norme).
+  const syntheticTable = {
+    version: '1.0',
+    source: 'TABLE SYNTHÉTIQUE DE DÉMONSTRATION — aucune vraie norme',
+    normativePopulation: 'Population fictive de démonstration',
+    conversionDescription: 'Démonstration : ligne du score pondéré dans la tranche.',
+    scoreBasis: 'pondere', iqScale: { mean: 100, sd: 15 },
+    sem: 3, confidenceLevel: 95,
+    ageBrackets: [{
+      id: '16-65', label: '16 à 65 ans (fictif)', minAge: 16, maxAge: 65,
+      rows: [
+        { rawMin: -2, rawMax: 0, iq: 85, percentile: 16 },
+        { rawMin: 1, rawMax: 2, iq: 100, percentile: 50, standardized: 100 },
+        { rawMin: 3, rawMax: 4, iq: 115.4, percentile: 84.14 },
+      ],
+      domainRows: {
+        Numérique: [{ rawMin: -2, rawMax: 4, index: 112, percentile: 79 }],
+      },
+    }],
+  };
+  const demoQ = {
+    metadata: demoMeta,
+    scoring: { pointsPerCorrect: 2, pointsPerWrong: -1, pointsPerBlank: 0 },
+    // Questions normalisées par l'import (réponse texte → index).
+    questions: parsedJson.questionnaire.questions,
+    normativeTable: syntheticTable,
+  };
+  const scores54 = se.computeImportedScores(demoQ, [1, 0]);
+  ok(scores54.correct === 2 && scores54.weighted === 4 && scores54.percent === 100,
+    'étape 54 : brut et pondéré distingués (2/2, pondéré 4)');
+  const conv = se.convertWithImportedTable(
+    { questionnaire: demoQ, answers: [1, 0], ageYears: 30, date: '2026-12-21' });
+  ok(conv.ok && conv.iq === 115 && conv.percentile === 84.1
+    && conv.standardized === null && Boolean(conv.standardizedReason),
+    'étape 54 : QI lu dans la table synthétique, arrondi entier, percentile 1 décimale');
+  ok(conv.confidenceInterval?.low === 110 && conv.confidenceInterval?.high === 121
+    && conv.confidenceInterval?.level === 95,
+    'étape 54 : intervalle QI ± 1,96 × sem de la table (115,4 ± 5,88 → 110-121)');
+  ok(conv.domainIndices?.Numérique?.index === 112
+    && conv.provenance.source.includes('SYNTHÉTIQUE')
+    && conv.ageBracket.id === '16-65' && conv.scoreUsed.basis === 'pondere',
+    'étape 54 : indice par domaine + provenance + tranche + base de score');
+  const convMid = se.convertWithImportedTable(
+    { questionnaire: demoQ, answers: [1, 1], ageYears: 16 });
+  ok(convMid.ok && convMid.iq === 100 && convMid.standardized === 100,
+    'étape 54 : borne d’âge incluse, score standardisé lu dans la ligne');
+  // Refus explicites, jamais de formule arbitraire.
+  const refusSansTable = se.convertWithImportedTable({
+    questionnaire: { ...demoQ, normativeTable: null }, answers: [1, 0], ageYears: 30,
+  });
+  ok(!refusSansTable.ok && refusSansTable.iq === null
+    && refusSansTable.raw.correct === 2 && refusSansTable.reasons.length > 0,
+    'étape 54 : refus sans table, brut rapporté sans être un QI');
+  ok(!se.convertWithImportedTable({ questionnaire: demoQ, answers: [1, 0] }).ok,
+    'étape 54 : refus sans âge/tranche');
+  const refusAge = se.convertWithImportedTable(
+    { questionnaire: demoQ, answers: [1, 0], ageYears: 10 });
+  ok(!refusAge.ok && /hors des tranches/.test(refusAge.reasons.join(' ')),
+    'étape 54 : âge hors tranche refusé sans extrapolation');
+  const refusVersion = se.convertWithImportedTable({
+    questionnaire: { ...demoQ, metadata: { ...demoMeta, version: '2.0' } },
+    answers: [1, 0], ageYears: 30,
+  });
+  ok(!refusVersion.ok && /version/.test(refusVersion.reasons.join(' ')),
+    'étape 54 : version table ≠ questionnaire refusée');
+  const refusLicence = se.convertWithImportedTable({
+    questionnaire: { ...demoQ, metadata: { ...demoMeta, licence: '' } },
+    answers: [1, 0], ageYears: 30,
+  });
+  ok(!refusLicence.ok && /Licence/.test(refusLicence.reasons.join(' ')),
+    'étape 54 : droits non déclarés refusés');
+  const incompleteTable = { ...syntheticTable, normativePopulation: '' };
+  ok(!se.validateImportedNormTable(incompleteTable).ok
+    && !se.convertWithImportedTable({
+      questionnaire: { ...demoQ, normativeTable: incompleteTable },
+      answers: [1, 0], ageYears: 30,
+    }).ok,
+    'étape 54 : table incomplète refusée');
+  const overlapping = JSON.parse(JSON.stringify(syntheticTable));
+  overlapping.ageBrackets[0].rows[1].rawMin = 0;
+  ok(!se.validateImportedNormTable(overlapping).ok,
+    'étape 54 : lignes qui se chevauchent refusées');
+  const decreasing = JSON.parse(JSON.stringify(syntheticTable));
+  decreasing.ageBrackets[0].rows[2].iq = 90;
+  ok(!se.validateImportedNormTable(decreasing).ok,
+    'étape 54 : QI décroissant avec le score refusé (table incohérente)');
+  // Hors bornes : refus par défaut, borne seulement si déclarée.
+  const narrowTable = JSON.parse(JSON.stringify(syntheticTable));
+  narrowTable.ageBrackets[0].rows = [
+    { rawMin: 0, rawMax: 2, iq: 100, ciLow: 94, ciHigh: 106 },
+  ];
+  delete narrowTable.sem; delete narrowTable.confidenceLevel;
+  const refusBornes = se.convertWithImportedTable({
+    questionnaire: { ...demoQ, normativeTable: narrowTable },
+    answers: [1, 0], ageYears: 30,
+  });
+  ok(!refusBornes.ok && /hors des bornes/.test(refusBornes.reasons.join(' ')),
+    'étape 54 : score hors bornes refusé par défaut');
+  const boundedTable = { ...narrowTable, outOfRange: 'borne-documentee' };
+  const bounded = se.convertWithImportedTable({
+    questionnaire: { ...demoQ, normativeTable: boundedTable },
+    answers: [1, 0], ageYears: 30,
+  });
+  ok(bounded.ok && bounded.iq === 100 && bounded.bounded === true
+    && bounded.confidenceInterval?.low === 94,
+    'étape 54 : borne documentée déclarée par la table, signalée, IC lu en ligne');
+  ok(se.SCORE_LEVELS.length === 6
+    && se.classifyResult({ experimentalIndex: 80 }) === 'Estimation expérimentale',
+    'étape 54 : six niveaux distingués, indice expérimental jamais un QI');
+  console.log('  étapes 52-54 banque/import/moteur QI OK');
+}
+
+
+// --- Étapes 55-56 : tests authentiques + comparaison inter-instruments ---
+{
+  const at = await import('../js/authentic-tests.js');
+  const ic = await import('../js/instrument-comparison.js');
+  const qi55 = await import('../js/questionnaire-import.js');
+  const se55 = await import('../js/scoring-engine.js');
+
+  // Étape 55 : catégories exigées présentes, fiches complètes étiquetées.
+  const imported55 = {
+    id: 'importe-demo55', status: 'valide',
+    metadata: {
+      name: 'Questionnaire importé démo', author: 'Organisme démo',
+      version: '1.0', source: 'Document démo', licence: 'Droits démo déclarés',
+      ageMin: 16, ageMax: 65, durationMin: 10, instructions: 'Consignes démo.',
+    },
+    questions: [{ prompt: 'Q ?', choices: ['A', 'B'], answer: 0, domain: 'Compréhension verbale' }],
+    practiceQuestions: [{ prompt: 'Exemple ?', choices: ['A', 'B'], answer: 1, domain: 'Exemple' }],
+    normativeTable: null,
+  };
+  const draft55 = { ...imported55, id: 'importe-brouillon55', status: 'brouillon' };
+  const catalog = at.buildAuthenticCatalog({
+    mode: 'adult', importedQuestionnaires: [imported55, draft55],
+  });
+  for (const catId of ['abstrait', 'verbal', 'numerique', 'spatial', 'memoire', 'batteries']) {
+    const cat = catalog.categories.find((c) => c.id === catId);
+    ok(cat && cat.entries.length > 0, `étape 55 : catégorie « ${catId} » présente et alimentée`);
+  }
+  for (const entry of catalog.entries) {
+    for (const field of ['name', 'organism', 'description', 'exerciseCount',
+      'duration', 'ages', 'resultType', 'scientificStatus', 'legalLabel', 'originLabel']) {
+      ok(entry[field] !== undefined && entry[field] !== '',
+        `étape 55 : ${entry.id}.${field} documenté`);
+    }
+    ok(Array.isArray(entry.domains) && entry.domains.length > 0,
+      `étape 55 : ${entry.id} domaines évalués documentés`);
+    ok(['Original NOETIQ — expérimental', 'Questionnaire importé par l’utilisateur',
+      'Documentaire — non intégré'].includes(entry.originLabel),
+      `étape 55 : ${entry.id} étiquetage d’origine visible`);
+  }
+  // Contenu réel : NOETIQ lié aux flux existants, importé validé seul
+  // listé (brouillon exclu), documentaires marqués non intégrés.
+  ok(catalog.entries.some((e) => e.originKind === 'noetiq-original' && e.href === '#/test/eval-standard')
+    && catalog.entries.some((e) => e.originKind === 'noetiq-original' && e.href === '#/test/verbal')
+    && catalog.entries.some((e) => e.originKind === 'noetiq-original' && e.href === '#/test/parcours-complete'),
+    'étape 55 : parcours/évaluations/familles NOETIQ liés à leurs pages existantes');
+  const importedEntries = catalog.entries.filter((e) => e.originKind === 'importe');
+  ok(importedEntries.length === 1 && importedEntries[0].href === '#/importer/importe-demo55'
+    && importedEntries[0].categories.includes('verbal'),
+    'étape 55 : seul le questionnaire importé validé est listé, lien vers sa passation');
+  const documentary = catalog.entries.filter((e) => e.originKind === 'documentaire');
+  ok(documentary.length === 13
+    && documentary.every((e) => !e.integrated && /Non intégré — pourquoi/.test(e.whyNotIntegrated)),
+    'étape 55 : 13 fiches documentaires « non intégré — pourquoi »');
+  for (const name of ['WAIS', 'WISC', 'Raven', 'Mensa', 'ICAR', 'Sandia', 'MaRs-IB', 'Hagen']) {
+    ok(documentary.some((e) => e.name.includes(name)),
+      `étape 55 : fiche documentaire ${name} présente`);
+  }
+  const mensa55 = documentary.find((e) => e.name.includes('Mensa'));
+  ok(mensa55.externalUrl === 'https://www.mensa.org/mensa-iq-challenge' && !mensa55.href,
+    'étape 55 : Mensa en lien externe seulement, aucun faux test officiel');
+  ok(!catalog.entries.some((e) => e.integrated && e.originKind === 'documentaire'),
+    'étape 55 : aucun instrument documentaire présenté comme intégré');
+
+  // Familiarisation : practiceQuestions validées, jamais notées.
+  const withPractice = qi55.validateQuestionnaire({
+    format: 'noetiq-questionnaire',
+    metadata: imported55.metadata,
+    scoring: { pointsPerCorrect: 1, pointsPerWrong: 0, pointsPerBlank: 0 },
+    questions: imported55.questions,
+    practiceQuestions: imported55.practiceQuestions,
+  });
+  ok(withPractice.ok && withPractice.questionnaire.practiceQuestions.length === 1,
+    'étape 55 : questions d’exemple de familiarisation acceptées au schéma');
+  const scores55 = se55.computeImportedScores(withPractice.questionnaire, [0]);
+  ok(scores55.total === 1 && scores55.correct === 1,
+    'étape 55 : les exemples de familiarisation ne sont ni comptés ni notés');
+  const badPractice = qi55.validateQuestionnaire({
+    metadata: imported55.metadata, questions: imported55.questions,
+    practiceQuestions: [{ prompt: 'Exemple sans réponse ?', choices: ['A', 'B'] }],
+  });
+  ok(!qi55.canPublish(badPractice.questionnaire).ok,
+    'étape 55 : exemple invalide signalé, jamais inventé');
+
+  // Câblage routes / accès / menu / précache, CACHE_VERSION inchangée.
+  const app55 = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  ok(app55.includes('#/tests-authentiques') && app55.includes('#/comparaison-instruments')
+    && app55.includes('#/importer/'),
+    'étapes 55-56 : routes authentiques/comparaison/passation importée câblées');
+  const nav55 = readFileSync(new URL('../js/navigation.js', import.meta.url), 'utf8');
+  ok(nav55.includes('#/comparaison-instruments') && !/bottom|barre du bas/i.test(nav55.replace(/ancienne barre de navigation basse a été supprimée/, '')),
+    'étapes 55-57 : surlignage menu (section Profil), aucune barre du bas');
+  const views55 = readFileSync(new URL('../js/views.js', import.meta.url), 'utf8');
+  ok((views55.match(/#\/tests-authentiques/g) || []).length >= 2
+    && (views55.match(/#\/comparaison-instruments/g) || []).length >= 2,
+    'étapes 55-56 : accès depuis Tests, Résultats et À propos/Outils avancés');
+  const viewsImport55 = readFileSync(new URL('../js/views-import.js', import.meta.url), 'utf8');
+  ok(viewsImport55.includes('Familiarisation') && viewsImport55.includes('non noté')
+    && viewsImport55.includes('temps restant') && viewsImport55.includes('Durée déclarée écoulée'),
+    'étape 55 : familiarisation non notée + chronomètre conforme à la durée déclarée');
+  const sw55 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+  ok(sw55.includes("CACHE_VERSION = 'v20'")
+    && sw55.includes('./js/authentic-tests.js') && sw55.includes('./js/views-authentic.js')
+    && sw55.includes('./js/instrument-comparison.js') && sw55.includes('./js/views-comparison.js'),
+    'étapes 55-56 : nouveaux modules précachés, CACHE_VERSION v20 (étape 57)');
+  const css55 = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+  ok(css55.includes('.authentic-card') && css55.includes('.tab-panel[hidden]{display:block!important}'),
+    'étapes 55-56 : cartes mobile sans débordement, impression tout visible');
+
+  // Étape 56 : cas vide honnête (< 2 instruments).
+  const empty56 = ic.buildInstrumentComparison({ history: [], importedStore: { questionnaires: [], results: [] } });
+  ok(!empty56.comparable && empty56.instrumentCount === 0 && /Aucun résultat/.test(empty56.emptyReason),
+    'étape 56 : cas vide honnête sans aucun résultat');
+  const history56 = [
+    { id: 'h1', testId: 'eval-standard', title: 'Évaluation standard', date: '2026-12-20T10:00:00.000Z',
+      correct: 20, total: 24, wrong: 4, percent: 83, experimentalIndex: 85,
+      profile: [{ id: 'verbal', name: 'Compréhension verbale', correct: 3, total: 4, percent: 75 },
+        { id: 'memory', name: 'Mémoire de travail', correct: 4, total: 4, percent: 100 }] },
+    { id: 'h2', testId: 'eval-standard', title: 'Évaluation standard', date: '2026-12-19T10:00:00.000Z',
+      correct: 18, total: 24, wrong: 6, percent: 75, experimentalIndex: 76, profile: [] },
+  ];
+  const single56 = ic.buildInstrumentComparison({ history: history56, importedStore: { questionnaires: [], results: [] } });
+  ok(!single56.comparable && single56.instrumentCount === 1 && /au moins deux instruments/.test(single56.emptyReason),
+    'étape 56 : un seul instrument = pas de comparaison, raison honnête');
+
+  // Étape 56 : deux instruments, règles strictes appliquées.
+  const store56 = {
+    questionnaires: [{ id: 'importe-demo55', metadata: { name: 'Questionnaire importé démo' } }],
+    results: [{
+      id: 'r1', questionnaireId: 'importe-demo55', date: '2026-12-21T10:00:00.000Z',
+      scores: { correct: 8, total: 10, percent: 80, weighted: 8, weightedMax: 10,
+        byDomain: {
+          'Compréhension verbale': { domain: 'Compréhension verbale', correct: 4, total: 5 },
+          'Domaine propre à l’importé': { domain: 'Domaine propre à l’importé', correct: 4, total: 5 },
+        } },
+      conversion: { ok: true, iq: 110, percentile: 75, standardized: null,
+        standardizedReason: 'Non fourni par la table démo.',
+        confidenceInterval: { low: 104, high: 116, level: 95 },
+        provenance: { normativePopulation: 'Population démo déclarée', source: 'Source démo déclarée' } },
+    }],
+  };
+  const comparison56 = ic.buildInstrumentComparison({ history: history56, importedStore: store56 });
+  ok(comparison56.comparable && comparison56.instrumentCount === 2 && comparison56.totalResults === 3,
+    'étape 56 : deux instruments réels, historique complet préservé (3 résultats)');
+  const serialized56 = JSON.stringify(comparison56);
+  ok(!/"(rawDifference|rawDiff|averageIq|meanIq|iqAverage|moyenneIq|globalDifference)"/.test(serialized56),
+    'étape 56 : aucun écart brut global, aucune moyenne de QI dans la structure');
+  ok(comparison56.rules.some((r) => /scores bruts globaux/.test(r))
+    && comparison56.rules.some((r) => /moyenne de QI/.test(r))
+    && comparison56.rules.some((r) => /équivalence/.test(r)),
+    'étape 56 : règles strictes affichées (bruts, équivalence, moyenne de QI)');
+  const noetiqInst = comparison56.instruments.find((i) => i.originKind === 'noetiq-original');
+  const importedInst = comparison56.instruments.find((i) => i.originKind === 'importe');
+  ok(noetiqInst.latest.statusKind === 'experimental' && !noetiqInst.latest.iq.available
+    && Boolean(noetiqInst.latest.iq.reason) && !noetiqInst.latest.percentile.available
+    && !noetiqInst.latest.standardized.available && !noetiqInst.latest.confidenceInterval.available,
+    'étape 56 : NOETIQ expérimental, normatif « non disponible » avec raisons');
+  ok(importedInst.latest.statusKind === 'importe-declare' && importedInst.latest.iq.value === 110
+    && importedInst.latest.percentile.value === 75
+    && importedInst.latest.confidenceInterval.value.low === 104
+    && !importedInst.latest.standardized.available,
+    'étape 56 : QI/percentile/IC importés-déclarés affichés, standardisé absent dit');
+  ok(comparison56.warnings.some((w) => /Populations normatives différentes/.test(w))
+    && comparison56.warnings.some((w) => /jamais moyenné/.test(w)),
+    'étape 56 : populations différentes et non-moyenne signalées');
+  // Différences par domaine : libellé identique seulement.
+  ok(comparison56.domainComparisons.length === 1
+    && comparison56.domainComparisons[0].label === 'Compréhension verbale'
+    && comparison56.domainComparisons[0].percentSpreadPoints === 5
+    && /descriptif/.test(comparison56.domainComparisons[0].warning),
+    'étape 56 : différence par domaine à libellé identique, avec avertissement');
+  ok(!comparison56.domainComparisons.some((g) => /propre/.test(g.label) || /Mémoire/.test(g.label)),
+    'étape 56 : aucun rapprochement de domaines aux libellés différents');
+  console.log('  étapes 55-56 tests authentiques/comparaison inter-instruments OK');
+}
+
+
+// --- Étape 58 : système gamifié de 500 succès ---
+{
+  const ach = await import('../js/achievements.js');
+  const storage58 = await import('../js/storage.js');
+  const sync58 = await import('../js/sync.js');
+
+  // Exactement 500, ids/noms uniques, 15 catégories équilibrées.
+  ok(ach.ACHIEVEMENTS.length === 500,
+    `étape 58 : exactement 500 succès (${ach.ACHIEVEMENTS.length})`);
+  ok(new Set(ach.ACHIEVEMENTS.map((a) => a.id)).size === 500,
+    'étape 58 : ids uniques et stables');
+  ok(new Set(ach.ACHIEVEMENTS.map((a) => a.name)).size === 500,
+    'étape 58 : noms français uniques (base + palier)');
+  ok(ach.ACHIEVEMENT_CATEGORIES.length === 15,
+    'étape 58 : 15 catégories');
+  const expectedCats = ['Premiers pas', 'Raisonnement logique', 'Raisonnement numérique',
+    'Raisonnement verbal', 'Raisonnement spatial', 'Mémoire', 'Attention',
+    'Vitesse de traitement', 'Persévérance', 'Régularité', 'Défis quotidiens',
+    'Défis hebdomadaires', 'Progression personnelle', 'Maîtrise des exercices',
+    'Collection et exploration'];
+  ok(JSON.stringify(ach.ACHIEVEMENT_CATEGORIES.map((c) => c.name)) === JSON.stringify(expectedCats),
+    'étape 58 : les 15 catégories exigées, dans l’ordre');
+  for (const cat of ach.ACHIEVEMENT_CATEGORIES) {
+    const n = ach.ACHIEVEMENTS.filter((a) => a.category === cat.id).length;
+    ok(n >= 33 && n <= 34, `étape 58 : catégorie ${cat.name} équilibrée (${n}, entre 33 et 34)`);
+  }
+  // Raretés réparties, identifiables par libellé + symbole, XP cohérente.
+  const rarityCounts = {};
+  for (const a of ach.ACHIEVEMENTS) rarityCounts[a.rarity] = (rarityCounts[a.rarity] || 0) + 1;
+  ok(rarityCounts.commun >= 150 && rarityCounts.rare >= 120 && rarityCounts.epique >= 60
+    && rarityCounts.legendaire >= 25 && rarityCounts.mythique >= 15
+    && rarityCounts.commun > rarityCounts.rare && rarityCounts.rare > rarityCounts.epique
+    && rarityCounts.epique > rarityCounts.legendaire && rarityCounts.legendaire > rarityCounts.mythique,
+    `étape 58 : raretés réparties en pyramide (${JSON.stringify(rarityCounts)})`);
+  ok(ach.RARITIES.map((r) => r.symbol).join('') === '◆★✦♛✧'
+    && ach.RARITIES.map((r) => r.xp).join(',') === '10,25,50,120,300',
+    'étape 58 : symboles ◆★✦♛✧ et XP par rareté 10/25/50/120/300');
+  for (const a of ach.ACHIEVEMENTS) {
+    const rarity = ach.rarityById(a.rarity);
+    ok(a.xp === rarity.xp && a.raritySymbol === rarity.symbol && a.rarityName === rarity.name
+      && a.icon && a.description.length >= 15 && a.condition.threshold > 0,
+      `étape 58 : ${a.id} complet (icône, description, rareté, XP, condition)`);
+    ok(!/\bQI\b|valeur personnelle|abandon/i.test(`${a.name} ${a.description}`),
+      `étape 58 : ${a.id} ne récompense ni QI ni abandon`);
+  }
+  // Seuils strictement croissants dans chaque série.
+  const bySeries = new Map();
+  for (const a of ach.ACHIEVEMENTS) {
+    if (!bySeries.has(a.seriesId)) bySeries.set(a.seriesId, []);
+    bySeries.get(a.seriesId).push(a.condition.threshold);
+  }
+  for (const [seriesId, thresholds] of bySeries) {
+    ok(thresholds.every((t, i) => i === 0 || t > thresholds[i - 1]),
+      `étape 58 : seuils monotones croissants (${seriesId})`);
+  }
+  // Secrets : ~40, avec indice, masqués avant déblocage (vue).
+  const secrets = ach.ACHIEVEMENTS.filter((a) => a.secret);
+  ok(secrets.length >= 35 && secrets.length <= 45,
+    `étape 58 : succès secrets présents (${secrets.length}, environ 40)`);
+  ok(secrets.every((a) => a.hint && a.hint.startsWith('Indice')),
+    'étape 58 : chaque secret a un indice facultatif');
+
+  // Données vides : rien ne se débloque, toutes les conditions évaluables.
+  const empty58 = ach.evaluateAchievements({ data: {}, state: null, now: new Date('2026-12-21T12:00:00Z') });
+  ok(empty58.newlyUnlocked.length === 0, 'étape 58 : données vides = aucun succès débloqué');
+  for (const a of ach.ACHIEVEMENTS) {
+    ok(a.condition.metric in empty58.metrics,
+      `étape 58 : condition évaluable à vide (${a.id} : ${a.condition.metric})`);
+  }
+
+  // Données riches réalistes (dans les plafonds de conservation :
+  // 150 évaluations, 300 entraînements, 125 laboratoires) : les 500
+  // succès sont atteignables, aucun seuil impossible.
+  const SUBS58 = {
+    logic: ['Matrices', 'Intrus', 'Suites de figures', 'Motifs', 'Complétion', 'Analogies visuelles', 'Raisonnement inductif', 'Classement de formes', 'Identification de structures', 'Logique symbolique', 'Raisonnement multiple', 'Raisonnement séquentiel', 'Détection de règles cachées', 'Raisonnement déductif'],
+    numeric: ['Suites', 'Calcul mental', 'Problèmes', 'Proportions', 'Relations entre nombres', 'Raisonnement arithmétique', 'Règles cachées'],
+    verbal: ['Similitudes', 'Définitions', 'Analogies', 'Classification sémantique', 'Compréhension', 'Raisonnement conceptuel', 'Situations'],
+    spatial: ['Rotation mentale', 'Relations spatiales', 'Transformations', 'Puzzles géométriques', 'Rotation mentale 3D', 'Matrices générées', 'Transformations spatiales'],
+    memory: ['Empan de chiffres', 'Empan de lettres', 'Positions', 'Rappel de séries', 'Empan inverse', 'Séquences mixtes', 'Manipulation mentale', 'Mémoire visuelle', 'Mémoire auditive simulée', 'Mémoire immédiate', 'Mémoire de travail', 'Mémoire spatiale', 'Mémoire séquentielle', 'Mémoire associative'],
+    speed: ['Attention sélective', 'Attention soutenue', 'Flexibilité cognitive', 'Vigilance visuelle', 'Détection d’intrus', 'Recherche visuelle'],
+  };
+  const FAMILY58 = { logic: 'reasoning', numeric: 'numeric', verbal: 'verbal', spatial: 'reasoning', memory: 'memory', speed: 'speed' };
+  const DOMAINS58 = Object.keys(SUBS58);
+  const LEVELS58 = ['Facile', 'Intermédiaire', 'Difficile', 'Expert'];
+  let counter58 = 0;
+  const detail58 = (domain, correct) => {
+    counter58 += 1;
+    const sub = SUBS58[domain][counter58 % SUBS58[domain].length];
+    return {
+      questionId: `q58-${counter58}`, family: FAMILY58[domain], domain,
+      level: LEVELS58[counter58 % 4], category: sub, subcategory: sub,
+      correct, responseMs: 3000,
+      ...(domain === 'speed' ? { attentionModule: ['selective', 'sustained', 'flexibility'][counter58 % 3] } : {}),
+    };
+  };
+  const details58 = (perDomain, ratio) => DOMAINS58.flatMap((domain) =>
+    Array.from({ length: perDomain }, (_, i) => detail58(domain, i < Math.round(perDomain * ratio))));
+  const base58 = Date.UTC(2023, 0, 2);
+  const ds58 = (offset) => new Date(base58 + offset * 86400000).toISOString().slice(0, 10);
+  const entry58 = (id, day, dets, extra = {}) => {
+    const correct = dets.filter((d) => d.correct).length;
+    return {
+      id, date: `${ds58(day)}T12:00:00.000Z`, dateStr: ds58(day),
+      total: dets.length, correct, wrong: dets.length - correct,
+      percent: dets.length ? Math.round((correct / dets.length) * 100) : 0,
+      details: dets, ...extra,
+    };
+  };
+  const history58 = [];
+  for (let i = 0; i < 150; i++) {
+    history58.push(entry58(`eval58-${i}`, i < 100 ? i * 2 : 280 + (i - 100) * 7,
+      details58(7, i < 10 ? 0.3 : (i % 3 === 0 ? 1 : 0.95)), { kind: 'evaluation' }));
+  }
+  const training58 = [];
+  for (let i = 0; i < 250; i++) {
+    training58.push(entry58(`daily58-${i}`, i, details58(1, i % 2 === 0 ? 1 : 0.85),
+      { kind: 'training', seriesType: 'daily' }));
+  }
+  for (let i = 0; i < 10; i++) {
+    training58.push(entry58(`challenge58-${i}`, i * 3, details58(2, 0.9),
+      { kind: 'training', seriesType: 'challenge', challengeId: `defi-${i % 4}` }));
+  }
+  for (let i = 0; i < 40; i++) {
+    training58.push(entry58(`train58-${i}`, 531 + i * 7, details58(2, 0.9),
+      { kind: 'training', seriesType: 'domain', domainId: DOMAINS58[i % 6] }));
+  }
+  const lab58 = [];
+  for (let i = 0; i < 125; i++) {
+    lab58.push(entry58(`lab58-${i}`, i < 80 ? i * 3 : 494 + (i - 80) * 7, details58(2, 0.9),
+      { kind: 'lab', labId: ['logique', 'memoire', 'perception', 'spatial', 'vitesse', 'numerique'][i % 6],
+        ...(i % 5 === 0 ? { challengeId: `lab-defi-${i % 6}` } : {}) }));
+  }
+  const richData58 = {
+    history: history58, trainingHistory: training58, labHistory: lab58,
+    trainingState: { domains: Object.fromEntries(DOMAINS58.map((d) => [d, { points: 200 }])) },
+    profile: { nickname: 'Testeuse' },
+  };
+  const richState58 = ach.defaultAchievementState();
+  richState58.visitedRoutes = ['#/', '#/tests', '#/test', '#/resultats', '#/rapport',
+    '#/entrainement', '#/collection', '#/profil', '#/parametres', '#/apropos',
+    '#/laboratoire', '#/compte'];
+  const rich58 = ach.evaluateAchievements({
+    data: richData58, state: richState58, now: new Date('2026-01-01T12:00:00Z'),
+  });
+  ok(rich58.newlyUnlocked.length === 500,
+    `étape 58 : données riches = 500/500 succès atteignables (${rich58.newlyUnlocked.length})`);
+  // Anti-doublon : réévaluer ne redébloque rien.
+  const again58 = ach.evaluateAchievements({
+    data: richData58, state: rich58.state, now: new Date('2026-01-02T12:00:00Z'),
+  });
+  ok(again58.newlyUnlocked.length === 0
+    && Object.keys(again58.state.unlocked).length === 500,
+    'étape 58 : anti-doublon, réévaluation sans nouveau déblocage');
+  // Rétroactif : date de première activité, résumé unique si beaucoup.
+  ok(Object.values(rich58.state.unlocked).every((d) => d === history58[0].date),
+    'étape 58 : déblocages rétroactifs datés de la première activité');
+  ok(ach.planNotifications(rich58.newlyUnlocked).kind === 'summary'
+    && ach.planNotifications(rich58.newlyUnlocked.slice(0, 2)).kind === 'individual'
+    && ach.planNotifications([]).kind === 'none',
+    'étape 58 : résumé unique si beaucoup de déblocages d’un coup');
+
+  // XP/niveaux cohérents et anti-farm.
+  ok(ach.xpForLevel(1) === 0 && ach.xpForLevel(2) === 100 && ach.xpForLevel(3) === 250
+    && ach.levelForXp(0).level === 1 && ach.levelForXp(100).level === 2
+    && ach.levelForXp(249).level === 2 && ach.levelForXp(250).level === 3,
+    'étape 58 : courbe de niveaux documentée (100 + 50×(n−1) XP par niveau)');
+  const totalXp58 = ach.ACHIEVEMENTS.reduce((s, a) => s + a.xp, 0);
+  ok(ach.totalXp(rich58.state) === totalXp58 && ach.levelForXp(totalXp58).level >= 25,
+    `étape 58 : XP totale des 500 succès cohérente (${totalXp58} XP)`);
+  let farm58 = ach.defaultAchievementState();
+  let granted58 = ach.grantActionXp(farm58, 'evaluation', '2026-12-21');
+  ok(granted58.granted === 20, 'étape 58 : première évaluation du jour +20 XP');
+  farm58 = granted58.state;
+  granted58 = ach.grantActionXp(farm58, 'evaluation', '2026-12-21');
+  ok(granted58.granted === 0, 'étape 58 : répéter l’évaluation le même jour = 0 XP (anti-farm)');
+  farm58 = granted58.state;
+  granted58 = ach.grantActionXp(farm58, 'daily', '2026-12-21');
+  ok(granted58.granted === 15 && granted58.state.actionXp.total === 35
+    && ach.DAILY_ACTION_XP_CAP === 35,
+    'étape 58 : défi du jour +15 XP, plafond quotidien 35 XP');
+  farm58 = granted58.state;
+  granted58 = ach.grantActionXp(farm58, 'daily', '2026-12-21');
+  ok(granted58.granted === 0, 'étape 58 : refaire le défi du jour = 0 XP');
+  granted58 = ach.grantActionXp(granted58.state, 'evaluation', '2026-12-22');
+  ok(granted58.granted === 20, 'étape 58 : nouveau jour = XP d’action de nouveau possible');
+
+  // Persistance : clé dédiée, sauvegarde/restauration, synchro, effacement.
+  ok(storage58.DATA_KEYS.includes('achievements'),
+    'étape 58 : clé dédiée dans DATA_KEYS (Tout effacer l’efface)');
+  storage58.saveAchievements(rich58.state);
+  ok(Object.keys(storage58.loadAchievements().unlocked).length === 500,
+    'étape 58 : persistance aller-retour (500 succès relus)');
+  const backup58 = storage58.exportAllData();
+  ok(backup58.data.achievements
+    && Object.keys(backup58.data.achievements.unlocked).length === 500
+    && storage58.validateBackup(backup58).ok,
+    'étape 58 : collection incluse dans la sauvegarde complète validée');
+  const payload58 = sync58.buildSyncPayload();
+  ok(payload58.data.achievements
+    && Object.keys(payload58.data.achievements.unlocked).length === 500,
+    'étape 58 : collection incluse dans la charge utile de synchronisation');
+  const halfA58 = ach.defaultAchievementState();
+  halfA58.unlocked = { [ach.ACHIEVEMENTS[0].id]: '2026-01-01T00:00:00.000Z' };
+  const halfB58 = ach.defaultAchievementState();
+  halfB58.unlocked = {
+    [ach.ACHIEVEMENTS[0].id]: '2026-02-01T00:00:00.000Z',
+    [ach.ACHIEVEMENTS[1].id]: '2026-02-01T00:00:00.000Z',
+  };
+  const merged58 = sync58.mergeBackups(
+    { app: 'NOETIQ', schemaVersion: 2, exportedAt: '2026-01-01T00:00:00.000Z', data: { achievements: halfA58 } },
+    { app: 'NOETIQ', schemaVersion: 2, exportedAt: '2026-02-01T00:00:00.000Z', data: { achievements: halfB58 } });
+  ok(Object.keys(merged58.data.achievements.unlocked).length === 2
+    && merged58.data.achievements.unlocked[ach.ACHIEVEMENTS[0].id] === '2026-01-01T00:00:00.000Z',
+    'étape 58 : fusion synchro par union, date la plus ancienne conservée');
+  const restored58 = storage58.importBackup({
+    app: 'NOETIQ', exportType: 'full-backup', schemaVersion: storage58.SCHEMA_VERSION,
+    data: { achievements: halfB58 },
+  });
+  ok(restored58.ok && Object.keys(storage58.loadAchievements().unlocked).length === 2,
+    'étape 58 : restauration d’une sauvegarde avec collection');
+  storage58.eraseAllData();
+  ok(Object.keys(storage58.loadAchievements().unlocked).length === 0,
+    'étape 58 : Tout effacer efface aussi la collection');
+
+  // Câblage : route, menu vertical, accueil, hooks, précache v20, CSS.
+  const app58 = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  ok(app58.includes("route === '#/collection'") && app58.includes('viewCollection(container, ctx)')
+    && app58.includes('evaluateAchievementsNow') && app58.includes('flushPendingNotifications')
+    && app58.includes('setAchievementsInTest(true)'),
+    'étape 58 : route #/collection + évaluation au rendu + notifications hors test');
+  const nav58 = readFileSync(new URL('../js/navigation.js', import.meta.url), 'utf8');
+  ok(nav58.includes("route: '#/collection'") && nav58.includes("label: 'Collection'"),
+    'étape 58 : entrée Collection dans le menu vertical');
+  const views58 = readFileSync(new URL('../js/views.js', import.meta.url), 'utf8');
+  ok(views58.includes('href="#/collection"') && views58.includes('Ma collection'),
+    'étape 58 : carte Ma collection sur l’accueil');
+  const trainingView58 = readFileSync(new URL('../js/views-training.js', import.meta.url), 'utf8');
+  const labView58 = readFileSync(new URL('../js/views-lab.js', import.meta.url), 'utf8');
+  ok(trainingView58.includes("action: seriesType === 'daily' ? 'daily' : null")
+    && labView58.includes('evaluateAchievementsNow'),
+    'étape 58 : hooks après entraînement/défi du jour et laboratoire');
+  const viewsAch58 = readFileSync(new URL('../js/views-achievements.js', import.meta.url), 'utf8');
+  ok(viewsAch58.includes("aria-live") && viewsAch58.includes('Succès secret')
+    && viewsAch58.includes('collection-filter-category')
+    && viewsAch58.includes('date-recente') && viewsAch58.includes('inTest'),
+    'étape 58 : page collection (filtres, tri par date, secrets masqués, aria-live, file hors test)');
+  const sw58 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+  ok(sw58.includes("CACHE_VERSION = 'v20'")
+    && sw58.includes('./js/achievements.js') && sw58.includes('./js/views-achievements.js'),
+    'étape 58 : nouveaux modules précachés, CACHE_VERSION v20 (étape 57)');
+  const css58 = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+  ok(css58.includes('.collection-grid') && css58.includes('.achievement-notification')
+    && css58.includes('.rarity-mythique'),
+    'étape 58 : styles collection/notifications/raretés présents');
+  console.log('  étape 58 : 500 succès, XP/niveaux, persistance et câblage OK');
+}
+
+
+console.log('== Étape 57 : refonte UX/UI, navigation 5 sections ==');
+{
+  const read57 = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  // 5 sections, dans l'ordre, menu vertical uniquement.
+  ok(NAV_ITEMS.map((i) => i.label).join('|') === 'Accueil|Tests|Défis|Collection|Profil',
+    'étape 57 : 5 sections Accueil/Tests/Défis/Collection/Profil');
+  ok(NAV_ITEMS.map((i) => i.route).join('|') === '#/|#/tests|#/defis|#/collection|#/profil',
+    'étape 57 : routes des 5 sections');
+  const nav57 = read57('js/navigation.js');
+  const css57 = read57('css/style.css');
+  const index57 = read57('index.html');
+  ok(index57.includes('vertical-menu') && !/bottomnav|bottom-nav/.test(index57 + css57 + nav57),
+    'étape 57 : menu vertical, aucune barre du bas');
+  // Exactement 1 section active par route, et c'est celle documentée.
+  for (const entry of ROUTE_PATHS) {
+    const active = NAV_ITEMS.filter((i) => i.match(entry.route));
+    ok(active.length === 1 && active[0].label === entry.section,
+      `étape 57 : ${entry.route} → 1 section active (${entry.section}) via ${entry.via}`);
+  }
+  // Chaque page secondaire (non détail) a un lien nommé sur la page
+  // de sa section : ≤ 1 clic depuis la section, ≤ 2 menu compris.
+  const sectionSrc = {
+    Accueil: read57('js/views.js'),
+    Tests: read57('js/views.js'),
+    'Défis': read57('js/views-defis.js'),
+    Collection: read57('js/views-achievements.js'),
+    Profil: read57('js/views.js'),
+  };
+  for (const entry of ROUTE_PATHS) {
+    if (entry.detail) continue;
+    if (NAV_ITEMS.some((i) => i.route === entry.route)) continue;
+    ok(sectionSrc[entry.section].includes(`href="${entry.route}"`),
+      `étape 57 : lien nommé ${entry.route} sur la page ${entry.section} (${entry.via})`);
+  }
+  // Section Défis : regroupement de l'existant, liens profonds.
+  const app57 = read57('js/app.js');
+  const defis57 = read57('js/views-defis.js');
+  ok(app57.includes("route === '#/defis'") && app57.includes('viewDefis(container, ctx)'),
+    'étape 57 : route #/defis branchée');
+  ok(defis57.includes('#/entrainement?section=defi-quotidien')
+    && defis57.includes('#/entrainement?section=objectif-hebdomadaire')
+    && defis57.includes('#/entrainement?section=defis-progressifs')
+    && defis57.includes('#/laboratoire?section=defis-speciaux')
+    && defis57.includes('trainingDashboardData') && defis57.includes('LAB_CHALLENGES'),
+    'étape 57 : Défis réutilise entraînement/laboratoire, liens profonds par section');
+  ok(read57('js/views-training.js').includes('id="defi-quotidien"')
+    && read57('js/views-training.js').includes('id="objectif-hebdomadaire"')
+    && read57('js/views-training.js').includes('id="defis-progressifs"')
+    && read57('js/views-lab.js').includes('id="defis-speciaux"')
+    && app57.includes("get('section')") && app57.includes('scrollIntoView'),
+    'étape 57 : ancres de section présentes et défilement du routeur');
+  // Accueil essentiel : salutation, niveau/XP, dernier résultat,
+  // gros COMMENCER, Défis + Collection, mode, reste replié.
+  const views57 = read57('js/views.js');
+  const home57 = views57.slice(views57.indexOf('export function viewHome'),
+    views57.indexOf('export function viewTests'));
+  ok(home57.includes('home-greeting') && home57.includes('Niveau ${level.level}')
+    && home57.includes('xpToNextLevel') && home57.includes('Dernier résultat')
+    && home57.includes('btn-start') && home57.includes('Commencer un test')
+    && home57.includes('href="#/defis"') && home57.includes('href="#/collection"')
+    && home57.includes('modeSelector(profile)'),
+    'étape 57 : accueil essentiel (salutation, niveau/XP, dernier résultat, COMMENCER, Défis, Collection, mode)');
+  ok(home57.indexOf('btn-start') < home57.indexOf('<details')
+    && home57.includes('Voir mon tableau de bord')
+    && home57.includes('Tous les tests et parcours'),
+    'étape 57 : accueil — action principale avant le contenu replié, rien de perdu');
+  // Thème sombre par défaut (nouveaux réglages), choix existant respecté.
+  ok(DEFAULT_SETTINGS.theme === 'dark'
+    && normalizeSettings({ theme: 'light' }).theme === 'light'
+    && normalizeSettings({ theme: 'auto' }).theme === 'auto'
+    && normalizeSettings(null).theme === 'dark'
+    && resolveTheme('light', true) === 'light',
+    'étape 57 : sombre par défaut, clair/automatique enregistrés respectés');
+  ok(index57.includes("s.theme === undefined") && index57.includes("s.theme || 'dark'"),
+    'étape 57 : anti-flash aligné (défaut sombre, choix respecté)');
+  // Animations désactivables partout, rien en chronométré.
+  ok(css57.includes('@keyframes card-in')
+    && css57.includes('body.reduced-motion .container .card')
+    && css57.includes('@media(prefers-reduced-motion:reduce)')
+    && css57.includes('.container:has(.layout-chronometree) .card')
+    && css57.includes('.container .card.layout-textuelle')
+    && css57.includes('.choice.selected::after'),
+    'étape 57 : animations cartes/choix, coupées si réduction demandée, aucune en chronométré');
+  ok(css57.includes('.hub-link') && css57.includes('min-height:56px')
+    && css57.includes('.btn-start') && css57.includes('min-height:64px'),
+    'étape 57 : zones tactiles hubs ≥ 56px, bouton COMMENCER ≥ 64px');
+  // Contrastes WCAG AA calculés sur les paires principales des
+  // deux thèmes (hex présents dans la feuille de style).
+  const lum57 = (hex) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio57 = (a, b) => {
+    const [x, y] = [lum57(a), lum57(b)];
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  const pairs57 = [
+    // [texte, fond, seuil, libellé] — clair puis sombre
+    ['#17233a', '#eef1f7', 7, 'clair texte/fond'],
+    ['#17233a', '#ffffff', 7, 'clair texte/carte'],
+    ['#54637c', '#eef1f7', 4.5, 'clair secondaire/fond'],
+    ['#54637c', '#ffffff', 4.5, 'clair secondaire/carte'],
+    ['#2563eb', '#ffffff', 4.5, 'clair lien/carte'],
+    ['#ffffff', '#2563eb', 4.5, 'clair bouton'],
+    ['#14713a', '#e7f6ec', 4.5, 'clair badge ok'],
+    ['#b91c1c', '#fdecec', 4.5, 'clair badge erreur'],
+    ['#b45309', '#fdf3e3', 4.5, 'clair badge avertissement'],
+    ['#edf2fa', '#070d18', 7, 'sombre texte/fond'],
+    ['#edf2fa', '#101b2e', 7, 'sombre texte/carte'],
+    ['#aebdd4', '#070d18', 4.5, 'sombre secondaire/fond'],
+    ['#aebdd4', '#101b2e', 4.5, 'sombre secondaire/carte'],
+    ['#7db1ff', '#101b2e', 4.5, 'sombre lien/carte'],
+    ['#070d18', '#7db1ff', 4.5, 'sombre bouton'],
+    ['#e2ebfa', '#1b3054', 4.5, 'sombre menu actif'],
+    ['#4ade80', '#123524', 4.5, 'sombre badge ok'],
+    ['#f87171', '#3d1a1a', 4.5, 'sombre badge erreur'],
+    ['#fbbf24', '#3a2c10', 4.5, 'sombre badge avertissement'],
+  ];
+  for (const [fg, bg, min, label] of pairs57) {
+    const r = ratio57(fg, bg);
+    ok(r >= min && css57.toLowerCase().includes(fg) && css57.toLowerCase().includes(bg),
+      `étape 57 : contraste ${label} ${r.toFixed(2)}:1 ≥ ${min}:1`);
+    console.log(`  contraste ${label} : ${r.toFixed(2)}:1`);
+  }
+  // Hors ligne / performance : v20, nouveau module précaché,
+  // aucune ressource externe dans la coquille.
+  const sw57 = read57('service-worker.js');
+  ok(sw57.includes("CACHE_VERSION = 'v20'") && sw57.includes('./js/views-defis.js'),
+    'étape 57 : CACHE_VERSION v20, views-defis.js précaché');
+  ok(!/https?:\/\//.test(index57 + css57),
+    'étape 57 : aucune dépendance externe (coquille + CSS)');
+  console.log('  étape 57 : 5 sections, chemins ≤2 clics, accueil, thème, animations, contrastes OK');
+}
+
 
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);
 if (failures) {

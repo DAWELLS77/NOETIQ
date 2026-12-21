@@ -8,16 +8,18 @@
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="light dark">
 <script>
-/* Étape 21 : thème appliqué avant le premier rendu (anti-flash).
+/* Étapes 21+57 : thème appliqué avant le premier rendu (anti-flash).
    Lit le réglage persisté (iqtestpro.settings) ; js/settings.js
-   reprend ensuite la main et synchronise tout. */
+   reprend ensuite la main et synchronise tout. Défaut (aucun réglage
+   enregistré) : sombre premium. Un choix enregistré est respecté :
+   clair reste clair, automatique suit le système. */
 try {
   var s = JSON.parse(localStorage.getItem('iqtestpro.settings') || 'null') || {};
-  var dark = s.theme === 'dark' ||
-    (s.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  var dark = s.theme === 'dark' || s.theme === undefined ||
+    (s.theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.documentElement.dataset.themePref = s.theme || 'auto';
-} catch (e) { document.documentElement.dataset.theme = 'light'; }
+  document.documentElement.dataset.themePref = s.theme || 'dark';
+} catch (e) { document.documentElement.dataset.theme = 'dark'; }
 </script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">

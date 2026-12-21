@@ -17,6 +17,7 @@ import {
   INSTRUMENTS, RESULT_CATEGORIES, RESULT_TYPE_DISTINCTION,
   CATEGORY_LABELS, LEGAL_CLASSES,
 } from './instruments.js';
+import { TEST_BANK, TEST_BANK_FIELDS, testBankSummary } from './test-bank.js';
 
 const CATEGORY_ORDER = [
   'psychometrique-autorise',
@@ -145,10 +146,63 @@ function resultsPanel() {
     fiches descriptives.</p>`;
 }
 
+/* Étape 52 — Banque de véritables tests : inventaire documenté et
+   structuré (js/test-bank.js, pendant BANQUE-TESTS.md). Aucun item,
+   aucune norme protégés : chaque fiche dit ce qui est détenu,
+   autorisé ou interdit, et si l'intégration immédiate est possible. */
+function bankCard(entry) {
+  const fields = TEST_BANK_FIELDS
+    .filter(([key]) => key !== 'officialName')
+    .map(([key, label]) => {
+      const value = key === 'integrableNow'
+        ? (entry.integrableNow ? 'Oui' : 'Non')
+        : entry[key];
+      return field(label, value);
+    }).join('');
+  const links = [
+    entry.internalUrl ? internalLink(entry.internalUrl, entry.internalLabel, true) : '',
+    entry.externalUrl && entry.externalUrl.startsWith('https://')
+      ? `<a class="btn small secondary" href="${esc(entry.externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(entry.externalLabel || 'Site externe')} ↗</a>`
+      : '',
+  ].filter(Boolean).join(' ');
+  return `
+  <article class="card">
+    <div class="meta-row" style="margin-bottom:10px">
+      <span class="badge warn" title="${esc(LEGAL_CLASSES[entry.legalClass] || '')}">Classe juridique ${esc(entry.legalClass)}</span>
+      <span class="badge ${entry.integratedInNoetiq ? 'ok' : 'bad'}">${entry.integratedInNoetiq ? 'Intégré (original NOETIQ)' : 'Non intégré'}</span>
+      <span class="badge ${entry.integrableNow ? 'ok' : 'bad'}">${entry.integrableNow ? 'Intégrable immédiatement' : 'Non intégrable immédiatement'}</span>
+    </div>
+    <h3 style="margin-top:0">${esc(entry.officialName)}</h3>
+    ${fields}
+    ${links ? `<p style="margin:14px 0 0;display:flex;flex-wrap:wrap;gap:8px">${links}</p>` : ''}
+  </article>`;
+}
+
+function bankPanel() {
+  const summary = testBankSummary();
+  return `
+    <p class="lead">Inventaire documenté des véritables instruments :
+    ${esc(summary.total)} fiches, dont ${esc(summary.integrated)} intégrées
+    (contenu original NOETIQ uniquement) et ${esc(summary.documentaryOnly)}
+    documentaires seulement. Aucun item ni aucune norme protégés ne sont
+    détenus ici : WAIS/WISC/Raven (Pearson) interdits sans licence et
+    professionnel qualifié, Mensa en lien externe seulement, ICAR
+    académique uniquement, MaRs-IB et Hagen sans confirmation = aucun
+    item. NOETIQ ne prétend pas détenir les items Sandia (non récupérés) :
+    les matrices jouables sont originales et étiquetées expérimentales.</p>
+    <div class="notice"><strong>Tu possèdes un questionnaire ou tu es
+    autorisé à l’utiliser ?</strong> Importe-le localement (JSON, CSV, PDF,
+    DOCX, image), corrige-le et valide-le : un QI n’y sera calculé que par
+    une table normative officielle autorisée importée avec lui.
+    <p style="margin:10px 0 0"><a class="btn small" href="#/importer">Importer un questionnaire</a></p></div>
+    <div class="grid grid-2">${TEST_BANK.map(bankCard).join('')}</div>`;
+}
+
 export function viewCognitiveEvaluations(container, ctx = {}) {
   void ctx;
   const tabs = [
     { id: 'resultats', label: 'Comprendre les résultats', html: resultsPanel() },
+    { id: 'banque-de-tests', label: 'Banque de tests', html: bankPanel() },
     ...CATEGORY_ORDER.map((category) => ({
       id: category,
       label: CATEGORY_LABELS[category] || category,
@@ -189,6 +243,9 @@ export function viewCognitiveEvaluations(container, ctx = {}) {
       <a class="btn small secondary" href="#/matrices">Atelier matrices</a>
       <a class="btn small secondary" href="#/non-verbal">Raisonnement non verbal</a>
       <a class="btn small secondary" href="#/entrainement">Entraînement</a>
+      <a class="btn small secondary" href="#/importer">Importer un questionnaire (local)</a>
+      <a class="btn small secondary" href="#/tests-authentiques">Tests authentiques</a>
+      <a class="btn small secondary" href="#/comparaison-instruments">Comparer entre instruments</a>
     </p>
   </section>`;
 

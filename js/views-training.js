@@ -15,6 +15,9 @@ import {
   selectChallengeQuestions, recordTrainingSession, setTrainingObjective,
   trainingLevelForPoints,
 } from './training.js';
+import {
+  evaluateAchievementsNow, setAchievementsInTest,
+} from './views-achievements.js';
 
 const SERIES_SIZES = [5, 8, 12];
 
@@ -49,9 +52,19 @@ function launchSeries(container, ctx, { title, testId, questions, seriesType, do
         ...summary, seriesType, domainId, challengeId,
       });
       renderSeriesSummary(container, ctx, entry, state, levelUps);
+      // Étape 58 : succès évalués après la série (jamais pendant) ;
+      // XP « défi du jour » une seule fois par jour si série du jour.
+      setAchievementsInTest(false);
+      try {
+        evaluateAchievementsNow({
+          action: seriesType === 'daily' ? 'daily' : null,
+          route: '#/entrainement',
+        });
+      } catch { /* silencieux : le résumé prime */ }
     },
     onExit: () => {
       cleanup();
+      setAchievementsInTest(false);
       viewTraining(container, ctx);
     },
   });
@@ -61,6 +74,7 @@ function launchSeries(container, ctx, { title, testId, questions, seriesType, do
   const onHashChange = () => { engine.destroy(); cleanup(); };
   const cleanup = () => window.removeEventListener('hashchange', onHashChange);
   window.addEventListener('hashchange', onHashChange);
+  setAchievementsInTest(true);
   engine.start();
   window.scrollTo({ top: 0 });
 }
@@ -135,7 +149,7 @@ export function viewTraining(container, ctx = {}) {
       <p class="muted">Séries d’entraînement au total<br>${data.totalExercises} exercices${data.overallPercent !== null ? ` · ${data.overallPercent} % de réussite` : ''}</p></div>
   </div>
 
-  <div class="card" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between">
+  <div class="card" id="defi-quotidien" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between">
     <div style="flex:1;min-width:240px">
       <h3 style="margin-top:0">Exercices du jour — ${esc(new Date(`${today}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
       <p class="muted" style="margin:0">${daily.questions.length} exercices, un par domaine.
@@ -170,7 +184,7 @@ export function viewTraining(container, ctx = {}) {
     </article>`).join('')}
   </div>
 
-  <h2>Défis progressifs</h2>
+  <h2 id="defis-progressifs">Défis progressifs</h2>
   <div class="grid grid-2">
     ${TRAINING_CHALLENGES.map((c) => {
       const done = data.state.challenges[c.id];
@@ -187,7 +201,7 @@ export function viewTraining(container, ctx = {}) {
     }).join('')}
   </div>
 
-  <div class="card" style="margin-top:16px">
+  <div class="card" id="objectif-hebdomadaire" style="margin-top:16px">
     <h3 style="margin-top:0">Objectif hebdomadaire personnel</h3>
     <form id="objective-form" style="display:flex;flex-wrap:wrap;gap:14px;align-items:end">
       <label class="field" style="margin:0;flex:1;min-width:160px"><span>Sessions par semaine</span>
