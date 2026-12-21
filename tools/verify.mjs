@@ -778,6 +778,8 @@ console.log('== Étapes 21-25 : accessibilité, PDF, sécurité, PWA, audit ==')
     .map((f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8')).join('\n');
   ok(!/€|\beuros?\b|\bcentimes?\b/i.test(bankSources),
     'banque : aucun euro/centime dans les exercices (gourdes uniquement)');
+  ok(!/il\/elle|lui\/elle|grand\(e\)|petit\(e\)/i.test(bankSources),
+    'banque : accord prénom-pronom strict (il garçon, elle fille, aucun il/elle)');
   ok(/gourdes/.test(bankSources), 'banque : monnaie en gourdes présente');
   const questionsSrc = readFileSync(new URL('../js/questions.js', import.meta.url), 'utf8');
   ok(questionsSrc.includes("ITEM_BANK_VERSION = '2026-12-20-ht-spatial-vitesse'"),
@@ -1279,7 +1281,7 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     '46 : export complet valide (laboratoire inclus)');
   // GitHub Pages : chemins relatifs + précache complet.
   const sw46 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw46.includes("CACHE_VERSION = 'v13'")
+  ok(sw46.includes("CACHE_VERSION = 'v14'")
     && ['passation','expert-report','lab','nonverbal','ergonomics',
       'supabase-config','auth','sync','views-account']
       .every((m) => sw46.includes(`./js/${m}.js`))
@@ -1567,7 +1569,7 @@ console.log('== Compte Google / Supabase (optionnel) ==');
 
   // 7) Service worker : précache compte + cross-origin non intercepté.
   const swAccount = src('../service-worker.js');
-  ok(swAccount.includes("CACHE_VERSION = 'v13'"), 'SW : version v11');
+  ok(swAccount.includes("CACHE_VERSION = 'v14'"), 'SW : version v11');
   for (const f of ['supabase-config', 'auth', 'sync', 'views-account']) {
     ok(swAccount.includes(`'./js/${f}.js'`), `SW : précache js/${f}.js`);
   }

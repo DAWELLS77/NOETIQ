@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v13'; // config Supabase remplie (comptes Google) : forcer le rafraîchissement du cache v10
+const CACHE_VERSION = 'v14'; // config Supabase remplie (comptes Google) : forcer le rafraîchissement du cache v10
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 

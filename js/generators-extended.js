@@ -63,6 +63,16 @@ const COLORS = [
 // culturelle du 2026-12-20, voir AUDIT.md §7).
 const NAMES = ['Naïka', 'Widson', 'Ketia', 'Jean', 'Darline', 'Stanley', 'Lovely', 'Emmanuel',
   'Wideline', 'Junior', 'Stéphanie', 'Samuel', 'Rose', 'Pierre', 'Fabiola', 'David', 'Mélissa', 'Christophe'];
+// Accord strict prénom → pronom : « il » pour un prénom de garçon,
+// « elle » pour un prénom de fille (règle du propriétaire, 2026-12-20).
+const GIRL_NAMES = new Set(['Naïka', 'Ketia', 'Darline', 'Lovely', 'Wideline',
+  'Stéphanie', 'Rose', 'Fabiola', 'Mélissa']);
+const isGirl = (name) => GIRL_NAMES.has(name);
+const pron = (name) => (isGirl(name) ? 'elle' : 'il'); // il / elle
+const Pron = (name) => (isGirl(name) ? 'Elle' : 'Il');
+const luiElle = (name) => (isGirl(name) ? 'elle' : 'lui'); // devant lui / elle
+const deLuiElle = (name) => (isGirl(name) ? 'd’elle' : 'de lui');
+const adj = (name, masc, fem) => (isGirl(name) ? fem : masc); // grand/grande…
 
 /* ---------- Fabriques d’instances ---------- */
 
@@ -522,11 +532,11 @@ function genDeductive(q, v) {
     const [a, b, c] = names;
     const askSmall = Math.random() < 0.5;
     return mcq(q,
-      `${cheer(q)}${a} est plus grand(e) que ${b}. ${b} est plus grand(e) que ${c}. `
-      + `Qui est le/la plus ${askSmall ? 'petit(e)' : 'grand(e)'} des trois ?`,
+      `${cheer(q)}${a} est plus ${adj(a, 'grand', 'grande')} que ${b}. ${b} est plus ${adj(b, 'grand', 'grande')} que ${c}. `
+      + `Qui est ${askSmall ? 'le plus petit ou la plus petite' : 'le plus grand ou la plus grande'} des trois ?`,
       askSmall ? c : a,
       [askSmall ? a : c, b, 'On ne peut pas savoir'],
-      `L’ordre est ${a} > ${b} > ${c} : le/la plus ${askSmall ? 'petit(e) est donc ' + c : 'grand(e) est donc ' + a}.`);
+      `L’ordre est ${a} > ${b} > ${c} : ${askSmall ? adj(c, 'le plus petit', 'la plus petite') + ' est donc ' + c : adj(a, 'le plus grand', 'la plus grande') + ' est donc ' + a}.`);
   }
   if (v === 2) { // élimination dans 3 boîtes
     const cols = sample(COLORS, 3);
@@ -585,11 +595,11 @@ function genDeductive(q, v) {
   }
   if (v === 6) { // ordre de 5, position demandée
     const order = names;
-    const statements = shuffle(order.slice(0, 4).map((p, i) => `${p} est plus grand(e) que ${order[i + 1]}`));
+    const statements = shuffle(order.slice(0, 4).map((p, i) => `${p} est plus ${adj(p, 'grand', 'grande')} que ${order[i + 1]}`));
     const pos = ri(1, 3); // 2e, 3e ou 4e
     return mcq(q,
       `Cinq amis comparent leurs tailles. ${statements.join('. ')}. `
-      + `Qui est le/la ${pos + 1}e plus grand(e) ?`,
+      + `Qui occupe la ${pos + 1}e place en taille ?`,
       order[pos],
       sample(order.filter((_, i) => i !== pos), 3),
       `En chaînant les comparaisons : ${order.join(' > ')}. La place n°${pos + 1} est pour ${order[pos]}.`);
@@ -1098,14 +1108,14 @@ function genSituations(q, v) {
         wrong: ['Parce qu’il a couru très vite', 'Parce que ses chaussures sont neuves', 'Parce qu’il faisait nuit'],
         why: 'La pluie a transformé la terre du champ en boue, qui s’est collée aux chaussures.' },
       { s: `${name} met un gros manteau, une écharpe et des gants avant de sortir. Dehors, l’herbe est blanche de givre.`,
-        ask: 'Pourquoi s’habille-t-il/elle si chaudement ?',
+        ask: `Pourquoi s’habille-t-${pron(name)} si chaudement ?`,
         good: 'Parce qu’il fait très froid dehors',
         wrong: ['Parce qu’il va à la piscine', 'Parce que c’est l’été', 'Parce qu’il veut se déguiser'],
         why: 'Le givre montre qu’il gèle : manteau, écharpe et gants protègent du froid.' },
-      { s: `Le ventre de ${name} gargouille pendant le cours du matin. Ce matin, il/elle est parti(e) sans prendre de petit-déjeuner.`,
+      { s: `Le ventre de ${name} gargouille pendant le cours du matin. Ce matin, ${pron(name)} est ${adj(name, 'parti', 'partie')} sans prendre de petit-déjeuner.`,
         ask: 'Pourquoi son ventre gargouille-t-il ?',
-        good: 'Parce qu’il/elle a faim, n’ayant pas mangé le matin',
-        wrong: ['Parce qu’il/elle a trop mangé', 'Parce qu’il/elle a sommeil', 'Parce que la classe est bruyante'],
+        good: `Parce qu’${pron(name)} a faim, n’ayant pas mangé le matin`,
+        wrong: [`Parce qu’${pron(name)} a trop mangé`, `Parce qu’${pron(name)} a sommeil`, 'Parce que la classe est bruyante'],
         why: 'Sans petit-déjeuner, l’estomac vide gargouille : c’est un signe de faim.' },
     ];
     const c = pick(cases);
@@ -1116,14 +1126,14 @@ function genSituations(q, v) {
     return mcq(q,
       `${cheer(q)}À la récréation, ${name} a ${food} pour le goûter. ${friend}, à côté, n’a rien à manger et regarde ${food} avec envie. Que peut faire ${name} de gentil ?`,
       `Partager son goûter avec ${friend}`,
-      ['Tout manger très vite devant lui/elle', 'Cacher son goûter', 'Se moquer de lui/d’elle'],
+      [`Tout manger très vite devant ${luiElle(friend)}`, 'Cacher son goûter', `Se moquer ${deLuiElle(friend)}`],
       'Partager quand on a assez et que l’autre n’a rien, c’est être attentif aux autres.');
   }
   if (v === 3) { // bus manqué
     const minutes = pick([5, 10, 15]);
     return mcq(q,
       `${name} arrive à l’arrêt de tap-tap à 8 h ${minutes === 5 ? '05' : minutes}, mais le tap-tap de 8 h 00 est déjà parti. `
-      + 'Il/elle doit être à l’école à 8 h 30. Quelle est la meilleure chose à faire ?',
+      + `${Pron(name)} doit être à l’école à 8 h 30. Quelle est la meilleure chose à faire ?`,
       'Attendre le prochain tap-tap et prévenir l’école si besoin',
       ['Attendre sans rien faire en espérant que le tap-tap revienne en arrière',
        'Rentrer à la maison et abandonner la journée',
@@ -1132,19 +1142,19 @@ function genSituations(q, v) {
   }
   if (v === 4) { // ami triste
     return mcq(q,
-      `${friend} est assis(e) seul(e) dans un coin de la cour, la tête baissée. Hier, son équipe a perdu le match qu’elle préparait depuis des semaines. `
+      `${friend} est ${adj(friend, 'assis seul', 'assise seule')} dans un coin de la cour, la tête baissée. Hier, son équipe a perdu le match qu’elle préparait depuis des semaines. `
       + `Que peut faire ${name} pour l’aider ?`,
-      'Aller s’asseoir près de lui/d’elle, l’écouter et lui montrer qu’il/elle n’est pas seul(e)',
+      `Aller s’asseoir près ${deLuiElle(friend)}, l’écouter et lui montrer qu’${pron(friend)} n’est pas ${adj(friend, 'seul', 'seule')}`,
       ['Lui dire que ce n’est pas grave et changer de sujet',
        'Raconter sa propre victoire de la veille',
-       'Le/la laisser complètement seul(e) sans rien dire'],
+       `${adj(friend, 'Le laisser', 'La laisser')} complètement ${adj(friend, 'seul', 'seule')} sans rien dire`],
       'Écouter et reconnaître la déception aide plus que minimiser ou comparer : la présence compte d’abord.');
   }
   if (v === 5) { // sécurité
     const cases = [
       { s: `${name} veut traverser une rue où les voitures passent vite. Le passage piéton est à une vingtaine de mètres.`,
         good: 'Marcher jusqu’au passage piéton, regarder des deux côtés, puis traverser',
-        wrong: ['Traverser en courant là où il/elle est', 'Traverser en regardant son téléphone', 'Traverser les yeux fermés pour aller vite'],
+        wrong: [`Traverser en courant là où ${pron(name)} est`, 'Traverser en regardant son téléphone', 'Traverser les yeux fermés pour aller vite'],
         why: 'Le passage piéton et le coup d’œil des deux côtés réduisent le risque : les conducteurs s’y attendent à voir des piétons.' },
       { s: `${name} part faire du vélo avec des amis. Son casque est resté à la maison.`,
         good: 'Prendre le temps de mettre son casque avant de partir',
@@ -1273,8 +1283,8 @@ function genSpatial(q, v) {
     const end = (start + turns.reduce((s, t) => s + t.delta, 0)) % 4;
     const [name] = sample(NAMES, 1);
     return mcq(q,
-      `${name} marche vers le ${dirs[start]}. Puis il/elle ${turns.map((t) => t.label).join(', puis ')}. `
-      + 'Vers quelle direction marche-t-il/elle maintenant ?',
+      `${name} marche vers le ${dirs[start]}. Puis ${pron(name)} ${turns.map((t) => t.label).join(', puis ')}. `
+      + `Vers quelle direction marche-t-${pron(name)} maintenant ?`,
       `Vers le ${dirs[end]}`,
       dirs.filter((_, i) => i !== end).map((d) => `Vers le ${d}`),
       `En tournant dans l’ordre nord → est → sud → ouest (à droite) ou l’inverse (à gauche), `
@@ -1561,15 +1571,15 @@ function genConditional(q, v) {
   const accompanied = Math.random() < 0.5;
   const allowed = (hasBadge && knowsCode) || accompanied;
   const facts = [
-    hasBadge ? 'il a un badge' : 'il n’a pas de badge',
-    knowsCode ? 'il connaît le code' : 'il ne connaît pas le code',
-    accompanied ? 'il est accompagné par un responsable' : 'il n’est pas accompagné',
+    hasBadge ? `${pron(name)} a un badge` : `${pron(name)} n’a pas de badge`,
+    knowsCode ? `${pron(name)} connaît le code` : `${pron(name)} ne connaît pas le code`,
+    accompanied ? `${pron(name)} est ${adj(name, 'accompagné', 'accompagnée')} par un responsable` : `${pron(name)} n’est pas ${adj(name, 'accompagné', 'accompagnée')}`,
   ].join(', ');
   return mcq(q,
     `Règle d’accès à l’atelier : on peut entrer si on a un badge ET qu’on connaît le code, `
-    + `OU si on est accompagné par un responsable. ${name} se présente : ${facts}. Peut-il/elle entrer ?`,
-    allowed ? 'Oui, il/elle peut entrer' : 'Non, il/elle ne peut pas entrer',
-    [allowed ? 'Non, il/elle ne peut pas entrer' : 'Oui, il/elle peut entrer',
+    + `OU si on est accompagné par un responsable. ${name} se présente : ${facts}. Peut-${pron(name)} entrer ?`,
+    allowed ? `Oui, ${pron(name)} peut entrer` : `Non, ${pron(name)} ne peut pas entrer`,
+    [allowed ? `Non, ${pron(name)} ne peut pas entrer` : `Oui, ${pron(name)} peut entrer`,
      'On ne peut pas savoir', 'Oui, mais seulement le matin'],
     accompanied
       ? 'Être accompagné par un responsable suffit à lui seul (le « ou » de la règle), donc l’accès est autorisé.'
@@ -1593,7 +1603,7 @@ function genMultiStep(q, v) {
     const bill = [250, 500, 1000, 2000].find((b) => b > total);
     const item = pick(['cahiers', 'stylos', 'mangues', 'oranges']);
     return numQ(q,
-      `${cheer(q)}${name} achète ${qty} ${item} à ${price} gourdes pièce au marché. Il/elle paie avec un billet de ${bill} gourdes. `
+      `${cheer(q)}${name} achète ${qty} ${item} à ${price} gourdes pièce au marché. ${Pron(name)} paie avec un billet de ${bill} gourdes. `
       + 'Combien de gourdes lui rend-on ?',
       bill - total,
       `Étape 1 : ${qty} × ${price} gourdes = ${total} gourdes. Étape 2 : ${bill} − ${total} = ${bill - total} gourdes de monnaie.`,
@@ -1605,10 +1615,10 @@ function genMultiStep(q, v) {
     const given = ri(3, packs * per - 5);
     const item = pick(['billes', 'autocollants', 'cartes', 'bonbons']);
     return numQ(q,
-      `${cheer(q)}${name} a ${packs} paquets de ${per} ${item}. Il/elle en donne ${given} à ${friend}. `
+      `${cheer(q)}${name} a ${packs} paquets de ${per} ${item}. ${Pron(name)} en donne ${given} à ${friend}. `
       + `Combien de ${item} lui reste-t-il ?`,
       packs * per - given,
-      `Étape 1 : ${packs} × ${per} = ${packs * per} ${item}. Étape 2 : ${packs * per} − ${given} = ${packs * per - given} ${item} restant(e)s.`,
+      `Étape 1 : ${packs} × ${per} = ${packs * per} ${item}. Étape 2 : ${packs * per} − ${given} = ${packs * per - given} ${item} restants.`,
       { unit: item });
   }
   if (v === 2) { // somme puis partage égal
@@ -1619,7 +1629,7 @@ function genMultiStep(q, v) {
     const b = total - a;
     return numQ(q,
       `${cheer(q)}${name} ramasse ${a} coquillages le matin et ${b} l’après-midi. `
-      + `Le soir, il/elle les partage en parts égales entre ${people} enfants (lui/elle compris(e)). `
+      + `Le soir, ${pron(name)} les partage en parts égales entre ${people} enfants (${luiElle(name)} ${adj(name, 'compris', 'comprise')}). `
       + 'Combien de coquillages reçoit chaque enfant ?',
       each,
       `Étape 1 : ${a} + ${b} = ${total} coquillages. Étape 2 : ${total} ÷ ${people} = ${each} par enfant.`,
@@ -1646,7 +1656,7 @@ function genMultiStep(q, v) {
     const needed = perPerson * guests;
     return numQ(q,
       `Une recette pour 4 personnes demande ${base} g de farine. ${name} cuisine pour ${guests} personnes `
-      + `et veut garder ${extra} g de farine en réserve. Combien de grammes de farine doit-il/elle avoir en tout ?`,
+      + `et veut garder ${extra} g de farine en réserve. Combien de grammes de farine doit-${pron(name)} avoir en tout ?`,
       needed + extra,
       `Étape 1 : par personne, ${base} ÷ 4 = ${perPerson} g. Étape 2 : pour ${guests} personnes, ${perPerson} × ${guests} = ${needed} g. `
       + `Étape 3 : avec la réserve, ${needed} + ${extra} = ${needed + extra} g.`,
@@ -1703,7 +1713,7 @@ function genMultiStep(q, v) {
     } while (needed < 0 || needed > 20);
     return numQ(q,
       `${name} a obtenu ${notes.join(', ')} sur 20 à trois contrôles. Il y aura un quatrième contrôle, `
-      + `et ${name} veut une moyenne d’au moins ${target} sur 20. Quelle note minimale doit-il/elle obtenir au quatrième contrôle ?`,
+      + `et ${name} veut une moyenne d’au moins ${target} sur 20. Quelle note minimale doit-${pron(name)} obtenir au quatrième contrôle ?`,
       needed,
       `Pour une moyenne de ${target} sur 4 contrôles, il faut un total de 4 × ${target} = ${4 * target} points. `
       + `Les trois premiers donnent ${notes.join(' + ')} = ${notes.reduce((a, b) => a + b, 0)}. `
