@@ -33,6 +33,8 @@ import { viewExpertReport } from './views-expert-report.js';
 import { viewLab, viewLabDetail } from './views-lab.js';
 import { viewNonverbal } from './views-nonverbal.js';
 import { viewAccount } from './views-account.js';
+import { viewCognitiveEvaluations } from './views-instruments.js';
+import { viewScientificDashboard } from './scientific-dashboard.js';
 import { handleAuthCallback } from './auth.js';
 import { syncAfterEvaluation } from './sync.js';
 import { buildNonverbalBattery } from './nonverbal.js';
@@ -489,6 +491,8 @@ function render() {
   else if (route === '#/parametres') viewSettings(container, ctx);
   else if (route === '#/confidentialite') viewPrivacy(container, ctx);
   else if (route === '#/donnees') viewDataManagement(container, ctx);
+  else if (route === '#/evaluations-cognitives') viewCognitiveEvaluations(container, ctx);
+  else if (route === '#/scientifique') viewScientificDashboard(container, ctx);
   else if (route === '#/apropos') viewAbout(container);
   else {
     container.innerHTML = `<div class="card empty"><div class="icon">🧭</div>

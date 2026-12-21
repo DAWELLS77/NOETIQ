@@ -186,24 +186,26 @@ function lineSVG(points, {
   const y = (v) => base - ((v - lo) / (hi - lo)) * (base - top);
   const gridValues = [lo, (lo + hi) / 2, hi];
   const grid = gridValues.map((v) => `
-    <line x1="${left}" y1="${y(v).toFixed(1)}" x2="${right}" y2="${y(v).toFixed(1)}" stroke="#dde4ef" stroke-width="1.5"/>
-    <text x="${left - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="12" fill="#5b6b85">${esc(formatY(v))}</text>`).join('');
+    <line x1="${left}" y1="${y(v).toFixed(1)}" x2="${right}" y2="${y(v).toFixed(1)}" stroke="var(--line)" stroke-width="1.5"/>
+    <text x="${left - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="12" fill="var(--muted)">${esc(formatY(v))}</text>`).join('');
   const pts = points
-    .map((p, i) => (num(p.value) === null ? null : { cx: x(i), cy: y(p.value) }))
+    .map((p, i) => (num(p.value) === null ? null : { cx: x(i), cy: y(p.value), v: p.value, date: p.date }))
     .filter(Boolean);
   const line = pts.length > 1
     ? `<polyline points="${pts.map((p) => `${p.cx.toFixed(1)},${p.cy.toFixed(1)}`).join(' ')}"
         fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`
     : '';
-  const dots = pts.map((p) => `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="4" fill="${color}"/>`).join('');
+  const dots = pts.map((p) => `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="4.5" fill="${color}"><title>${esc(fmtDate(p.date))} : ${esc(formatY(p.v))}</title></circle>`).join('');
+  const lastPt = pts[pts.length - 1];
+  const lastLabel = lastPt ? `<text x="${Math.min(lastPt.cx, W - 34).toFixed(1)}" y="${(lastPt.cy - 10).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="${color}">${esc(formatY(lastPt.v))}</text>` : '';
   const first = points[0];
   const last = points[points.length - 1];
   const dateLabels = points.length > 1
-    ? `<text x="${left}" y="${base + 24}" font-size="12" fill="#5b6b85">${esc(fmtDate(first.date))}</text>
-       <text x="${right}" y="${base + 24}" text-anchor="end" font-size="12" fill="#5b6b85">${esc(fmtDate(last.date))}</text>`
-    : `<text x="${(left + right) / 2}" y="${base + 24}" text-anchor="middle" font-size="12" fill="#5b6b85">${esc(fmtDate(first.date))}</text>`;
+    ? `<text x="${left}" y="${base + 24}" font-size="12" fill="var(--muted)">${esc(fmtDate(first.date))}</text>
+       <text x="${right}" y="${base + 24}" text-anchor="end" font-size="12" fill="var(--muted)">${esc(fmtDate(last.date))}</text>`
+    : `<text x="${(left + right) / 2}" y="${base + 24}" text-anchor="middle" font-size="12" fill="var(--muted)">${esc(fmtDate(first.date))}</text>`;
   return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(ariaLabel)}">
-    ${grid}${line}${dots}${dateLabels}
+    ${grid}${line}${dots}${lastLabel}${dateLabels}
   </svg>`;
 }
 
@@ -225,20 +227,20 @@ function multiDomainSVG(series) {
   };
   const y = (v) => base - (clamp100(v) / 100) * (base - top);
   const grid = [0, 25, 50, 75, 100].map((v) => `
-    <line x1="${left}" y1="${y(v)}" x2="${right}" y2="${y(v)}" stroke="#dde4ef" stroke-width="1.5"/>
-    <text x="${left - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#5b6b85">${v}</text>`).join('');
+    <line x1="${left}" y1="${y(v)}" x2="${right}" y2="${y(v)}" stroke="var(--line)" stroke-width="1.5"/>
+    <text x="${left - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--muted)">${v}</text>`).join('');
   const lines = series.map((s) => {
     const pts = s.points.map((p, i) => ({ cx: xFor(p, i, s.points.length), cy: y(p.percent) }));
     const line = pts.length > 1
       ? `<polyline points="${pts.map((p) => `${p.cx.toFixed(1)},${p.cy.toFixed(1)}`).join(' ')}"
           fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`
       : '';
-    const dots = pts.map((p) => `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="3.5" fill="${s.color}"/>`).join('');
+    const dots = s.points.map((p, i) => `<circle cx="${pts[i].cx.toFixed(1)}" cy="${pts[i].cy.toFixed(1)}" r="4" fill="${s.color}"><title>${esc(s.name)} — ${esc(fmtDate(p.date))} : ${Math.round(p.percent)} %</title></circle>`).join('');
     return line + dots;
   }).join('');
   const dateLabels = tMax > tMin
-    ? `<text x="${left}" y="${base + 24}" font-size="12" fill="#5b6b85">${esc(fmtDate(new Date(tMin).toISOString()))}</text>
-       <text x="${right}" y="${base + 24}" text-anchor="end" font-size="12" fill="#5b6b85">${esc(fmtDate(new Date(tMax).toISOString()))}</text>`
+    ? `<text x="${left}" y="${base + 24}" font-size="12" fill="var(--muted)">${esc(fmtDate(new Date(tMin).toISOString()))}</text>
+       <text x="${right}" y="${base + 24}" text-anchor="end" font-size="12" fill="var(--muted)">${esc(fmtDate(new Date(tMax).toISOString()))}</text>`
     : '';
   const legend = series.map((s) => {
     const lastPoint = s.points[s.points.length - 1];

@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v18'; // accessibilite: accueil simple, menu 7, onglets partout, pause
+const CACHE_VERSION = 'v19'; // etapes 48-51: notation justifiee, instruments, scientifique, graphiques
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
@@ -60,6 +60,10 @@ const APP_SHELL = [
   './js/pdf-report.js',
   './js/pilot-export.js',
   './js/psychometrics.js',
+  './js/scientific-dashboard.js',
+  './js/views-instruments.js',
+  './js/instruments.js',
+  './js/scoring-engine.js',
   './js/pwa.js',
   './js/questions.js',
   './js/results.js',

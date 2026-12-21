@@ -842,6 +842,8 @@ export function viewAbout(container) {
       <a class="wizard-choice" href="#/examinateur"><strong>🎓 Examinateur</strong><span>Préparer une passation pour quelqu’un d’autre (expérimental).</span></a>
       <a class="wizard-choice" href="#/formes"><strong>🔀 Formes parallèles</strong><span>Retester sans répéter les mêmes questions.</span></a>
       <a class="wizard-choice" href="#/premium"><strong>💎 Gratuit &amp; Premium</strong><span>Tout l’existant reste gratuit.</span></a>
+      <a class="wizard-choice" href="#/evaluations-cognitives"><strong>🧭 Évaluations cognitives</strong><span>Instruments réels, licences, ce qui est intégré ou non — et pourquoi aucun QI clinique.</span></a>
+      <a class="wizard-choice" href="#/scientifique"><strong>🔬 Tableau de bord scientifique</strong><span>Préparer la validation : échantillon local, indicateurs descriptifs, rien de validé pour l’instant.</span></a>
     </div>
   </div>
   <div class="card">

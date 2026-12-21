@@ -267,10 +267,10 @@ function hBarsSVG(items, { max = 100, color = '#2563eb', ariaLabel = 'Graphique 
     const v = num(item.value);
     const w = v === null ? 0 : Math.max(0, Math.min(1, v / max)) * barW;
     const label = item.label.length > 42 ? `${item.label.slice(0, 41)}…` : item.label;
-    return `<text x="${barX}" y="${y + 14}" font-size="14" font-weight="600" fill="#10243e">${esc(label)}</text>
-    <rect x="${barX}" y="${y + 20}" width="${barW}" height="14" rx="7" fill="#dde4ef"/>
-    ${w > 0 ? `<rect x="${barX}" y="${y + 20}" width="${w.toFixed(1)}" height="14" rx="7" fill="${item.color || color}"/>` : ''}
-    <text x="${W - 4}" y="${y + 32}" text-anchor="end" font-size="14" font-weight="700" fill="#10243e">${esc(item.display)}</text>`;
+    return `<text x="${barX}" y="${y + 14}" font-size="14" font-weight="600" fill="var(--ink)">${esc(label)}</text>
+    <rect x="${barX}" y="${y + 20}" width="${barW}" height="14" rx="7" fill="var(--line)"/>
+    ${w > 0 ? `<rect x="${barX}" y="${y + 20}" width="${w.toFixed(1)}" height="14" rx="7" fill="${item.color || color}"><title>${esc(label)} : ${esc(item.display)}</title></rect>` : ''}
+    <text x="${W - 4}" y="${y + 32}" text-anchor="end" font-size="14" font-weight="700" fill="var(--ink)">${esc(item.display)}</text>`;
   }).join('');
   return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(ariaLabel)}">${rows}</svg>`;
 }
@@ -294,16 +294,17 @@ function histogramSVG(percents, child) {
   const bars = bins.map((bin, i) => {
     const cx = 20 + slot * (i + 0.5);
     const h = (bin.count / maxCount) * (base - top);
-    return `<rect x="${(cx - barW / 2).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" rx="5" fill="#2563eb"/>
-    <text x="${cx}" y="${(base - h - 8).toFixed(1)}" text-anchor="middle" font-size="15" font-weight="700" fill="#10243e">${bin.count}</text>
-    <text x="${cx}" y="${base + 22}" text-anchor="middle" font-size="13" fill="#5b6b85">${esc(bin.label)}</text>`;
+    return `<rect x="${(cx - barW / 2).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" rx="5" fill="#2563eb"><title>${esc(bin.label)} : ${bin.count} session(s)</title></rect>
+    <text x="${cx}" y="${(base - h - 8).toFixed(1)}" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">${bin.count}</text>
+    <text x="${cx}" y="${base + 22}" text-anchor="middle" font-size="13" fill="var(--muted)">${esc(bin.label)}</text>`;
   }).join('');
   const axisLabel = child ? 'Réussite à chaque partie' : 'Réussite par session';
   return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img"
     aria-label="Histogramme : nombre de sessions par tranche de réussite">
-    <line x1="14" y1="${base}" x2="${W - 8}" y2="${base}" stroke="#dde4ef" stroke-width="2"/>
+    <line x1="14" y1="${base}" x2="${W - 8}" y2="${base}" stroke="var(--line)" stroke-width="2"/>
+    <text x="14" y="18" font-size="12" fill="var(--muted)">Nombre de sessions</text>
     ${bars}
-    <text x="${W / 2}" y="${H - 2}" text-anchor="middle" font-size="12" fill="#5b6b85">${esc(axisLabel)}</text>
+    <text x="${W / 2}" y="${H - 2}" text-anchor="middle" font-size="12" fill="var(--muted)">${esc(axisLabel)}</text>
   </svg>`;
 }
 
@@ -316,8 +317,8 @@ function evolutionSVG(points) {
     : left + (i / (points.length - 1)) * (right - left));
   const y = (v) => base - (clamp100(v) / 100) * (base - top);
   const grid = [0, 25, 50, 75, 100].map((v) => `
-    <line x1="${left}" y1="${y(v)}" x2="${right}" y2="${y(v)}" stroke="#dde4ef" stroke-width="1.5"/>
-    <text x="${left - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#5b6b85">${v}</text>`).join('');
+    <line x1="${left}" y1="${y(v)}" x2="${right}" y2="${y(v)}" stroke="var(--line)" stroke-width="1.5"/>
+    <text x="${left - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--muted)">${v}</text>`).join('');
   const series = (key, color) => {
     const pts = points
       .map((p, i) => (num(p[key]) === null ? null : { cx: x(i), cy: y(p[key]), v: p[key] }))
@@ -327,15 +328,17 @@ function evolutionSVG(points) {
       ? `<polyline points="${pts.map((p) => `${p.cx.toFixed(1)},${p.cy.toFixed(1)}`).join(' ')}"
           fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`
       : '';
-    const dots = pts.map((p) => `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="4" fill="${color}"/>`).join('');
-    return line + dots;
+    const dots = pts.map((p) => `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="4.5" fill="${color}"><title>${esc(key === 'percent' ? 'Réussite' : 'Indice expérimental')} : ${Math.round(p.v)}${key === 'percent' ? ' %' : ' / 100'}</title></circle>`).join('');
+    const lastPt = pts[pts.length - 1];
+    const lastLabel = lastPt ? `<text x="${Math.min(lastPt.cx, W - 34).toFixed(1)}" y="${(lastPt.cy - 10).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="${color}">${Math.round(lastPt.v)}</text>` : '';
+    return line + dots + lastLabel;
   };
   const first = points[0];
   const last = points[points.length - 1];
   const dateLabels = points.length > 1
-    ? `<text x="${left}" y="${base + 24}" font-size="12" fill="#5b6b85">${esc(fmtDate(first.date))}</text>
-       <text x="${right}" y="${base + 24}" text-anchor="end" font-size="12" fill="#5b6b85">${esc(fmtDate(last.date))}</text>`
-    : `<text x="${(left + right) / 2}" y="${base + 24}" text-anchor="middle" font-size="12" fill="#5b6b85">${esc(fmtDate(first.date))}</text>`;
+    ? `<text x="${left}" y="${base + 24}" font-size="12" fill="var(--muted)">${esc(fmtDate(first.date))}</text>
+       <text x="${right}" y="${base + 24}" text-anchor="end" font-size="12" fill="var(--muted)">${esc(fmtDate(last.date))}</text>`
+    : `<text x="${(left + right) / 2}" y="${base + 24}" text-anchor="middle" font-size="12" fill="var(--muted)">${esc(fmtDate(first.date))}</text>`;
   return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img"
       aria-label="Courbe d’évolution de la réussite et de l’indice expérimental dans le temps">
       ${grid}

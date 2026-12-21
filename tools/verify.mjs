@@ -1301,7 +1301,7 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     '46 : export complet valide (laboratoire inclus)');
   // GitHub Pages : chemins relatifs + précache complet.
   const sw46 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw46.includes("CACHE_VERSION = 'v18'")
+  ok(sw46.includes("CACHE_VERSION = 'v19'")
     && ['passation','expert-report','lab','nonverbal','ergonomics',
       'supabase-config','auth','sync','views-account']
       .every((m) => sw46.includes(`./js/${m}.js`))
@@ -1589,7 +1589,7 @@ console.log('== Compte Google / Supabase (optionnel) ==');
 
   // 7) Service worker : précache compte + cross-origin non intercepté.
   const swAccount = src('../service-worker.js');
-  ok(swAccount.includes("CACHE_VERSION = 'v18'"), 'SW : version v18');
+  ok(swAccount.includes("CACHE_VERSION = 'v19'"), 'SW : version v19');
   for (const f of ['supabase-config', 'auth', 'sync', 'views-account']) {
     ok(swAccount.includes(`'./js/${f}.js'`), `SW : précache js/${f}.js`);
   }
@@ -1741,6 +1741,54 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
   ok((views.match(/bindTabs\(container\)/g) || []).length >= 2,
     'onglets branchés dans rapport et analyse');
   console.log('  onglets rapport/analyse, corrigé séparé, impression OK');
+}
+
+
+// --- Étapes 48-51 : notation justifiée, instruments, scientifique, graphiques ---
+{
+  const se = await import('../js/scoring-engine.js');
+  const inst = await import('../js/instruments.js');
+  const sci = await import('../js/scientific-dashboard.js');
+  const entry = { title: 'T', date: '2026-12-21', correct: 8, total: 10, wrong: 2, percent: 80, experimentalIndex: 82 };
+  ok(se.classifyResult(entry) === 'Estimation expérimentale', 'étape 48 : statut estimation expérimentale');
+  ok(se.classifyResult({}) === 'Score cognitif brut', 'étape 48 : statut score brut sans indice');
+  const sr = se.scoreReport(entry);
+  ok(sr.iq === null && sr.percentile === null && sr.standardized === null,
+    'étape 48 : aucun QI/percentile/standardisé sans normes validées');
+  ok(se.canConvertToIQ().allowed === false, 'étape 48 : conversion QI interdite sans normes');
+  ok(Object.values(se.RESULT_STATUS).length === 3, 'étape 48 : trois statuts distincts');
+  const byId = Object.fromEntries(inst.INSTRUMENTS.map((i) => [i.id, i]));
+  ok(byId.wais.legalClass === 'E' && byId.wisc.legalClass === 'E' && byId.raven.legalClass === 'E'
+    && !byId.wais.integrated && !byId.raven.integrated, 'étape 49 : WAIS/WISC/Raven interdits, non intégrés');
+  ok(byId['sandia-matrices'].legalClass === 'B' && /Matzen/.test(byId['sandia-matrices'].attribution || '')
+    && /BSD/.test(byId['sandia-matrices'].attribution || ''), 'étape 49 : attribution Sandia BSD');
+  ok(byId['mensa-iq-challenge'].externalUrl === 'https://www.mensa.org/mensa-iq-challenge'
+    && !byId['mensa-iq-challenge'].integrated, 'étape 49 : Mensa lien externe seul');
+  ok(!byId.icar.integrated && !byId['mars-ib'].integrated && !byId['hagen-hmt'].integrated,
+    'étape 49 : ICAR/MaRs-IB/Hagen non intégrés');
+  ok(Object.keys(inst.RESULT_CATEGORIES).length === 4, 'étape 49 : quatre catégories de résultats');
+  const dash0 = sci.computeScientificDashboard([]);
+  ok(dash0 && /non validé/i.test(JSON.stringify(dash0)), 'étape 50 : tableau de bord sans validation acquise');
+  const dash2 = sci.computeScientificDashboard([
+    { title: 'A', date: '2026-12-20', correct: 5, total: 10, percent: 50 },
+    { title: 'A', date: '2026-12-21', correct: 7, total: 10, percent: 70 },
+  ]);
+  ok(dash2 && JSON.stringify(dash2).includes('2'), 'étape 50 : échantillon réel compté');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  ok(app.includes('#/evaluations-cognitives') && app.includes('#/scientifique'),
+    'étapes 49-50 : routes câblées');
+  const viewsSrc = readFileSync(new URL('../js/views.js', import.meta.url), 'utf8');
+  ok(viewsSrc.includes('#/evaluations-cognitives') && viewsSrc.includes('#/scientifique'),
+    'étapes 49-50 : accès depuis À propos');
+  const resultsSrc = readFileSync(new URL('../js/results.js', import.meta.url), 'utf8');
+  ok(resultsSrc.includes('Statut du résultat'), 'étape 48 : statut visible dans le rapport');
+  const profSrc = readFileSync(new URL('../js/views-profile.js', import.meta.url), 'utf8');
+  ok(profSrc.includes('<title>') && profSrc.includes('var(--ink)'),
+    'étape 51 : infobulles graphiques + couleurs de thème');
+  const instrumentsMd = readFileSync(new URL('../INSTRUMENTS.md', import.meta.url), 'utf8');
+  ok(/BSD 3-Clause/.test(instrumentsMd) && /psychologue qualifié/.test(instrumentsMd),
+    'étape 49 : INSTRUMENTS.md documente licences et orientation');
+  console.log('  étapes 48-51 notation/instruments/scientifique/graphiques OK');
 }
 
 console.log(`\n${checks} contrôles, ${failures} échec(s).`);

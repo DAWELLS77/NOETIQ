@@ -23,7 +23,7 @@ export const NAV_ITEMS = [
   { route: '#/entrainement', label: 'Entraînement', icon: 'play', match: (r) => r.startsWith('#/entrainement') },
   { route: '#/profil', label: 'Profil', icon: 'user', match: (r) => r === '#/profil' || r === '#/compte' },
   { route: '#/parametres', label: 'Paramètres', icon: 'info', match: (r) => r.startsWith('#/parametres') || r.startsWith('#/confidentialite') || r.startsWith('#/donnees') },
-  { route: '#/apropos', label: 'À propos', icon: 'info', match: (r) => r.startsWith('#/apropos') || r.startsWith('#/editeur') || r.startsWith('#/statistiques') || r.startsWith('#/examinateur') || r.startsWith('#/premium') },
+  { route: '#/apropos', label: 'À propos', icon: 'info', match: (r) => r.startsWith('#/apropos') || r.startsWith('#/editeur') || r.startsWith('#/statistiques') || r.startsWith('#/examinateur') || r.startsWith('#/premium') || r.startsWith('#/evaluations-cognitives') || r.startsWith('#/scientifique') },
 ];
 
 let menuOpen = false;

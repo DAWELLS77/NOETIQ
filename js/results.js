@@ -6,6 +6,7 @@ import { familyById } from './config.js';
 import { calibrationStatus, describeNormStatus } from './psychometrics.js';
 import { accessibilitySummary, accessibilityDifferences } from './settings.js';
 import { behaviorReportSectionHTML } from './views-behavior.js';
+import { scoreReport } from './scoring-engine.js';
 
 // Nombres affichés : toujours coercés (une entrée d'historique
 // importée/corrompue ne doit jamais injecter de HTML via un champ
@@ -24,13 +25,13 @@ export function radarSVG(profile, secondProfile = null, size = 320) {
   let grid = '';
   for (const level of [25, 50, 75, 100]) {
     const pts = DOMAINS.map((_, i) => point(i, level).join(',')).join(' ');
-    grid += `<polygon points="${pts}" fill="none" stroke="#dde4ef" stroke-width="1.5"/>`;
+    grid += `<polygon points="${pts}" fill="none" stroke="var(--line)" stroke-width="1.5"/>`;
   }
   let axes = '';
   let labels = '';
   DOMAINS.forEach((d, i) => {
     const [x, y] = point(i, 100);
-    axes += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#dde4ef" stroke-width="1.5"/>`;
+    axes += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="var(--line)" stroke-width="1.5"/>`;
     // Étiquettes à 118 % du rayon, police 12, nom sur 2 lignes et
     // valeur sur une 3e : tout tient dans le viewBox 400 de large
     // (à droite x≈302 + ~80 de texte < 400 ; à gauche x≈98 − 80 > 0).
@@ -40,9 +41,9 @@ export function radarSVG(profile, secondProfile = null, size = 320) {
     const value = entry && entry.total > 0 ? `${entry.percent} %` : 'non testé';
     const words = d.name.split(' ');
     const mid = Math.ceil(words.length / 2);
-    labels += `<text x="${lx}" y="${ly - 12}" text-anchor="${anchor}" font-size="12" font-weight="700" fill="#10243e">${esc(words.slice(0, mid).join(' '))}</text>`;
-    labels += `<text x="${lx}" y="${ly + 2}" text-anchor="${anchor}" font-size="12" font-weight="700" fill="#10243e">${esc(words.slice(mid).join(' '))}</text>`;
-    labels += `<text x="${lx}" y="${ly + 17}" text-anchor="${anchor}" font-size="12" fill="#5b6b85">${esc(value)}</text>`;
+    labels += `<text x="${lx}" y="${ly - 12}" text-anchor="${anchor}" font-size="12" font-weight="700" fill="var(--ink)">${esc(words.slice(0, mid).join(' '))}</text>`;
+    labels += `<text x="${lx}" y="${ly + 2}" text-anchor="${anchor}" font-size="12" font-weight="700" fill="var(--ink)">${esc(words.slice(mid).join(' '))}</text>`;
+    labels += `<text x="${lx}" y="${ly + 17}" text-anchor="${anchor}" font-size="12" fill="var(--muted)">${esc(value)}</text>`;
   });
   const polygon = (prof, fill, stroke) => {
     const pts = DOMAINS.map((d, i) => {
@@ -135,7 +136,8 @@ export function reportHTML(entry, { previous = null, showReview = true } = {}) {
 
     ${tabsHTML('rapport', 'Sections du rapport', [
       { id: 'resume', label: 'Résumé', html: `
-    <div class="grid grid-4">
+    ${(() => { const sr = scoreReport(entry); return `<div class="notice" role="status"><strong>Statut du résultat : ${esc(sr.statusLabel)}</strong> — ${esc(sr.statusDescription)}<br><span class="muted">Population normative : ${esc(sr.normativePopulation)} · Version du test : ${esc(sr.testVersion || 'non précisée')} · Notation : ${esc(sr.scoringVersion || '')}</span></div>`; })()}
+    <div class="grid grid-4" style="margin-top:16px">
       <div class="card"><div class="stat-num">${num(entry.correct)}/${num(entry.total)}</div><p class="muted">Bonnes réponses</p></div>
       <div class="card"><div class="stat-num">${num(entry.wrong)}</div><p class="muted">Mauvaises réponses</p></div>
       <div class="card"><div class="stat-num">${num(entry.percent)} %</div><p class="muted">Réussite</p></div>
