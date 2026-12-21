@@ -26,11 +26,15 @@ export const FREQ_MAX = 6000;
 export const VOLUME_MAX = 0.9;
 export const VOLUME_DEFAULT = 0.6;
 
-let ctx = null;
+let ctx = null; // AudioContext UNIQUE, réutilisé pour toute la session
 let master = null;
 let volume = VOLUME_DEFAULT;
 let playToken = 0; // incrémenté à chaque arrêt : annule les lectures en cours
 let activeNodes = [];
+let voicesCache = []; // voix SpeechSynthesis (chargement asynchrone Android)
+let voicesListenerBound = false;
+let lastCancelAt = 0; // dernier cancel() : un speak() trop proche peut être avalé
+let speechPrimed = false; // amorçage vocal dans un geste utilisateur (Android)
 
 export function audioSupport() {
   return {
@@ -72,8 +76,63 @@ function ensureContext() {
       master.connect(ctx.destination);
     }
   }
-  if (ctx.state === 'suspended') ctx.resume().catch(() => { /* geste requis */ });
+  if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+    ctx.resume().catch(() => { /* geste requis */ });
+  }
   return ctx;
+}
+
+/* Attend (brièvement) que le contexte unique tourne réellement.
+   Sans cela, un contexte suspendu fige currentTime : les sons sont
+   programmés mais jamais joués, et onended ne vient jamais. */
+async function ensureContextReady(timeoutMs = 800) {
+  const c = ensureContext();
+  if (!c) return false;
+  if (c.state === 'running') return true;
+  try {
+    await Promise.race([
+      c.resume().catch(() => { /* geste requis */ }),
+      sleep(timeoutMs),
+    ]);
+  } catch { /* ignore */ }
+  return c.state === 'running';
+}
+
+/* À appeler de façon SYNCHRONE dans un handler de clic/toucher.
+   Android Chrome peut bloquer silencieusement un AudioContext ou un
+   SpeechSynthesis démarré hors geste utilisateur (ou après une chaîne
+   d'await) : on crée/reprend le contexte unique, on débloque la
+   sortie par un buffer silencieux, on recharge les voix et on sort
+   la synthèse vocale de l'état paused. Avec primeSpeech, une
+   utterance silencieuse amorce le moteur vocal dans le geste
+   (technique standard Android) avant le premier vrai stimulus. */
+export function unlockAudio({ primeSpeech = false } = {}) {
+  const c = ensureContext();
+  bindVoicesListener();
+  refreshVoices();
+  const synth = speechSynth();
+  if (synth) {
+    try { if (synth.paused) synth.resume(); } catch { /* ignore */ }
+    if (primeSpeech && !speechPrimed
+      && !synth.speaking && !synth.pending) {
+      speechPrimed = true;
+      try {
+        const utter = new window.SpeechSynthesisUtterance('.');
+        utter.volume = 0;
+        utter.rate = 2;
+        synth.speak(utter);
+      } catch { /* ignore */ }
+    }
+  }
+  if (c && master) {
+    try {
+      const src = c.createBufferSource();
+      src.buffer = c.createBuffer(1, 1, c.sampleRate);
+      src.connect(master);
+      src.start();
+    } catch { /* ignore */ }
+  }
+  return { contextState: audioContextState(), speech: speechStatus() };
 }
 
 export function audioContextState() {
@@ -106,7 +165,15 @@ function track(node) {
    Renvoie une promesse résolue à la fin du son. */
 function toneAt({ freq = 440, durMs = 400, wave = 'sine', gain = 0.5,
   pan = 0, delayMs = 0, glideTo = null, harmonics = null }) {
-  return new Promise((resolve) => {
+  return new Promise((resolveRaw) => {
+    let settled = false;
+    const resolve = (ok) => {
+      if (!settled) { settled = true; clearTimeout(timer); resolveRaw(ok); }
+    };
+    // Filet de sécurité : contexte suspendu = onended jamais appelé.
+    // On résout false (échec signalé) au lieu de bloquer l'exercice.
+    const timer = setTimeout(() => resolve(false),
+      Math.max(0, delayMs) + durMs + 1800);
     if (!ensureContext()) { resolve(false); return; }
     const start = ctx.currentTime + Math.max(0, delayMs) / 1000;
     const dur = Math.max(0.03, durMs / 1000);
@@ -148,7 +215,13 @@ function toneAt({ freq = 440, durMs = 400, wave = 'sine', gain = 0.5,
 /* Bruit filtré (pluie, vent, percussion, tonnerre…). */
 function noiseAt({ durMs = 600, gain = 0.4, pan = 0, delayMs = 0,
   filterType = 'lowpass', filterFreq = 1200, filterTo = null, q = 0.8 }) {
-  return new Promise((resolve) => {
+  return new Promise((resolveRaw) => {
+    let settled = false;
+    const resolve = (ok) => {
+      if (!settled) { settled = true; clearTimeout(timer); resolveRaw(ok); }
+    };
+    const timer = setTimeout(() => resolve(false),
+      Math.max(0, delayMs) + durMs + 1800);
     if (!ensureContext()) { resolve(false); return; }
     const start = ctx.currentTime + Math.max(0, delayMs) / 1000;
     const dur = Math.max(0.03, durMs / 1000);
@@ -259,56 +332,210 @@ export const SYNTH_KINDS = Object.keys(SYNTH_RECIPES);
 
 /* ---------- Voix française (SpeechSynthesis) ---------- */
 
+function speechSynth() {
+  return audioSupport().speech ? window.speechSynthesis : null;
+}
+
+/* Sur Android Chrome, getVoices() renvoie souvent une liste vide au
+   premier appel : les voix arrivent de façon asynchrone via
+   l'événement voiceschanged. Sans écoute de cet événement, on
+   conclut à tort « aucune voix française » et on prononce avec une
+   langue que le moteur ne sait pas servir : échec silencieux. */
+export function refreshVoices() {
+  const synth = speechSynth();
+  if (!synth) { voicesCache = []; return voicesCache; }
+  try { voicesCache = synth.getVoices() || []; } catch { voicesCache = []; }
+  return voicesCache;
+}
+
+function bindVoicesListener() {
+  if (voicesListenerBound) return;
+  const synth = speechSynth();
+  if (!synth || typeof synth.addEventListener !== 'function') return;
+  voicesListenerBound = true;
+  synth.addEventListener('voiceschanged', () => { refreshVoices(); });
+  refreshVoices();
+}
+bindVoicesListener();
+
+/* Attend brièvement les voix si la liste est encore vide, avant de
+   conclure qu'aucune voix française n'existe. À appeler depuis un
+   écran de préparation (pas juste avant un stimulus, pour ne pas
+   casser la chaîne du geste utilisateur). */
+export function ensureVoices(timeoutMs = 900) {
+  bindVoicesListener();
+  if (refreshVoices().length) return Promise.resolve(voicesCache);
+  const synth = speechSynth();
+  if (!synth) return Promise.resolve(voicesCache);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearInterval(poll);
+      if (typeof synth.removeEventListener === 'function') {
+        synth.removeEventListener('voiceschanged', onChange);
+      }
+      resolve(refreshVoices());
+    };
+    const onChange = () => { if (refreshVoices().length) finish(); };
+    if (typeof synth.addEventListener === 'function') {
+      synth.addEventListener('voiceschanged', onChange);
+    }
+    const poll = setInterval(() => {
+      if (refreshVoices().length) finish();
+    }, 100);
+    setTimeout(finish, Math.max(0, timeoutMs));
+  });
+}
+
 export function frenchVoice() {
-  if (!audioSupport().speech) return null;
-  try {
-    const voices = window.speechSynthesis.getVoices() || [];
-    return voices.find((v) => /^fr([-_]|$)/i.test(v.lang || '')) || null;
-  } catch { return null; }
+  if (!speechSynth()) return null;
+  const voices = voicesCache.length ? voicesCache : refreshVoices();
+  return voices.find((v) => /^fr([-_]|$)/i.test(v.lang || '')) || null;
 }
 
 export function speechStatus() {
   const support = audioSupport();
-  if (!support.speech) return { available: false, french: false, voiceName: null };
+  if (!support.speech) {
+    return { available: false, french: false, voiceName: null,
+      voicesLoaded: false, voiceCount: 0 };
+  }
   const voice = frenchVoice();
   return {
     available: true,
     french: Boolean(voice),
     voiceName: voice ? voice.name : null,
+    voicesLoaded: voicesCache.length > 0,
+    voiceCount: voicesCache.length,
   };
 }
 
-/* Prononce un texte en français. Repli honnête : sans voix française,
-   on prononce quand même avec la voix par défaut en lang fr-FR (la
-   prononciation peut être imparfaite, l'interface le signale), ou on
-   résout false si SpeechSynthesis est absent. */
-export function speak(text, { rate = 0.92, pitch = 1 } = {}) {
+/* Une tentative de prononciation. Renvoie un détail honnête :
+   { ok, started, cancelled, error } — jamais un faux succès.
+   - resume() systématique si le moteur est paused (bug connu
+     Chrome Android : la file reste figée en silence) ;
+   - aucun cancel() juste avant speak() : après un cancel récent,
+     on laisse passer un court délai, sinon Android peut avaler la
+     nouvelle utterance ;
+   - détection du non-démarrage : si onstart n'arrive pas et que le
+     moteur ne parle pas, c'est un échec (langue/voix indisponible,
+     file bloquée…), pas un succès silencieux. */
+function speakOnce(text, { rate = 0.92, pitch = 1, french = true } = {}) {
   return new Promise((resolve) => {
-    if (!audioSupport().speech) { resolve(false); return; }
+    const synth = speechSynth();
+    if (!synth) {
+      resolve({ ok: false, started: false, cancelled: false,
+        error: 'unsupported' });
+      return;
+    }
+    let started = false;
+    let done = false;
+    const timers = [];
+    const finish = (detail) => {
+      if (done) return;
+      done = true;
+      timers.forEach((t) => { clearTimeout(t); clearInterval(t); });
+      resolve({ started, cancelled: false, error: null, ...detail });
+    };
     try {
       const utter = new window.SpeechSynthesisUtterance(String(text));
-      utter.lang = 'fr-FR';
-      const voice = frenchVoice();
-      if (voice) utter.voice = voice;
+      if (french) {
+        utter.lang = 'fr-FR';
+        const voice = frenchVoice();
+        if (voice) utter.voice = voice;
+      }
       utter.rate = Math.min(1.4, Math.max(0.5, Number(rate) || 0.92));
       utter.pitch = Math.min(1.6, Math.max(0.5, Number(pitch) || 1));
       utter.volume = Math.min(1, volume + 0.25);
-      let done = false;
-      const finish = (ok) => { if (!done) { done = true; resolve(ok); } };
-      utter.onend = () => finish(true);
-      utter.onerror = () => finish(false);
-      // Filet de sécurité : certaines voix Android ne déclenchent
-      // jamais onend ; on borne l'attente selon la longueur du texte.
+      utter.onstart = () => { started = true; };
+      utter.onend = () => finish({ ok: true, started: true });
+      utter.onerror = (event) => {
+        const error = (event && event.error) || 'error';
+        if (error === 'interrupted' || error === 'canceled'
+          || error === 'cancelled') {
+          finish({ ok: false, cancelled: true, error });
+        } else {
+          finish({ ok: false, error });
+        }
+      };
       const words = String(text).split(/\s+/).filter(Boolean).length;
-      setTimeout(() => finish(true), 2500 + words * 900);
-      window.speechSynthesis.speak(utter);
-    } catch { resolve(false); }
+      // Non-démarrage : ni onstart, ni parole en cours après 1,6 s.
+      timers.push(setTimeout(() => {
+        if (started || done) return;
+        if (synth.speaking) { started = true; return; }
+        finish({ ok: false, error: synth.pending ? 'stuck-queue' : 'no-start' });
+      }, 1600));
+      // Filet de sécurité : certaines voix Android ne déclenchent
+      // jamais onend. Si la parole a démarré, on borne l'attente en
+      // succès ; sinon c'est un échec, pas un succès masqué.
+      timers.push(setTimeout(() => {
+        if (started || synth.speaking) finish({ ok: true, started: true });
+        else finish({ ok: false, error: 'no-start' });
+      }, 3000 + words * 1000));
+      // Moteur qui se met en pause tout seul pendant une longue
+      // utterance (bug Chrome) : on le relance périodiquement.
+      timers.push(setInterval(() => {
+        try { if (synth.paused) synth.resume(); } catch { /* ignore */ }
+      }, 4000));
+      const doSpeak = () => {
+        if (done) return;
+        try {
+          if (synth.paused) synth.resume();
+          synth.speak(utter);
+        } catch {
+          finish({ ok: false, error: 'exception' });
+        }
+      };
+      const sinceCancel = Date.now() - lastCancelAt;
+      if (lastCancelAt && sinceCancel < 300) {
+        timers.push(setTimeout(doSpeak, 300 - sinceCancel));
+      } else {
+        doSpeak();
+      }
+    } catch {
+      finish({ ok: false, error: 'exception' });
+    }
   });
 }
 
+/* Prononce un texte en français. Si la première tentative échoue
+   AVANT tout démarrage (voix/langue française indisponible sur
+   l'appareil, file bloquée), on vide la file, on attend un court
+   instant, puis on réessaie une fois avec la voix par défaut sans
+   forcer le français : mieux vaut une prononciation imparfaite
+   audible qu'un silence total — l'interface signale l'absence de
+   voix française. Si la parole a démarré, on ne réessaie jamais
+   (pas de double exposition au stimulus en évaluation).
+   Renvoie { ok, started, cancelled, error, retried }. */
+export async function speak(text, options = {}) {
+  bindVoicesListener();
+  const first = await speakOnce(text, { ...options, french: true });
+  if (first.ok || first.cancelled || first.started) {
+    return { ...first, retried: false };
+  }
+  const synth = speechSynth();
+  if (!synth) return { ...first, retried: false };
+  try { synth.cancel(); } catch { /* ignore */ }
+  lastCancelAt = Date.now();
+  await sleep(350);
+  try { if (synth.paused) synth.resume(); } catch { /* ignore */ }
+  const second = await speakOnce(text, { ...options, french: false });
+  return { ...second, retried: true, firstError: first.error };
+}
+
 export function stopSpeech() {
+  const synth = speechSynth();
+  if (!synth) return;
   try {
-    if (audioSupport().speech) window.speechSynthesis.cancel();
+    // Ne pas cancel() à vide : un cancel juste avant le prochain
+    // speak() peut faire avaler l'utterance suivante sur Android.
+    if (synth.speaking || synth.pending || synth.paused) {
+      synth.cancel();
+      lastCancelAt = Date.now();
+      // Après un cancel, Android laisse parfois le moteur paused.
+      try { synth.resume(); } catch { /* ignore */ }
+    }
   } catch { /* ignore */ }
 }
 
@@ -316,35 +543,80 @@ export function stopSpeech() {
    Étapes : {type:'tone'|'noise'|'synth'|'speech'|'pause', ...,
    gapAfterMs}. Lecture séquentielle, annulable via stopAll().
    onStep(index, step, elapsedMs) permet à l'interface de suivre
-   (détection en temps réel) sans afficher le stimulus. */
+   (détection en temps réel) sans afficher le stimulus.
+   Renvoie { completed, ok, failures, durationMs } : chaque échec
+   technique (voix non démarrée, contexte audio suspendu, son jamais
+   terminé) est rapporté honnêtement à l'interface au lieu d'être
+   masqué en « écoute terminée » silencieuse. */
 export async function playStimulus(steps, { onStep = null } = {}) {
   const token = ++playToken;
   ensureContext();
   const startedAt = Date.now();
   const list = Array.isArray(steps) ? steps : [];
+  const failures = [];
   for (let i = 0; i < list.length; i += 1) {
-    if (token !== playToken) return { completed: false, durationMs: Date.now() - startedAt };
+    if (token !== playToken) {
+      return { completed: false, ok: false, failures,
+        durationMs: Date.now() - startedAt };
+    }
     const step = list[i];
     if (onStep) {
       try { onStep(i, step, Date.now() - startedAt); } catch { /* affichage seulement */ }
     }
-    if (step.type === 'tone') {
-      await toneAt(step);
-    } else if (step.type === 'noise') {
-      await noiseAt(step);
-    } else if (step.type === 'synth') {
-      const recipe = SYNTH_RECIPES[step.kind];
-      if (recipe) await recipe(clampPan(step.pan));
-      else await toneAt({ freq: 440, durMs: 300, pan: step.pan });
+    if (step.type === 'tone' || step.type === 'noise'
+      || step.type === 'synth') {
+      // Contexte suspendu = sons programmés mais jamais entendus.
+      if (audioContextState() !== 'running'
+        && !(await ensureContextReady())) {
+        failures.push({ index: i, type: step.type,
+          error: `context-${audioContextState()}` });
+        break;
+      }
+      let played = false;
+      if (step.type === 'tone') {
+        played = await toneAt(step);
+      } else if (step.type === 'noise') {
+        played = await noiseAt(step);
+      } else {
+        const recipe = SYNTH_RECIPES[step.kind];
+        if (recipe) {
+          const results = await Promise.allSettled(
+            [recipe(clampPan(step.pan))]);
+          const flat = results[0].status === 'fulfilled'
+            ? [results[0].value].flat(Infinity) : [false];
+          played = !flat.includes(false);
+        } else {
+          played = await toneAt({ freq: 440, durMs: 300, pan: step.pan });
+        }
+      }
+      if (!played && token === playToken) {
+        failures.push({ index: i, type: step.type, error: 'tone-timeout' });
+        break;
+      }
     } else if (step.type === 'speech') {
-      await speak(step.text, { rate: step.rate, pitch: step.pitch });
+      const detail = await speak(step.text,
+        { rate: step.rate, pitch: step.pitch });
+      if (detail.cancelled || token !== playToken) {
+        return { completed: false, ok: false, failures,
+          durationMs: Date.now() - startedAt };
+      }
+      if (!detail.ok) {
+        failures.push({ index: i, type: 'speech',
+          error: detail.error || 'speech-failed' });
+        // Voix en échec : les étapes suivantes échoueraient aussi.
+        // On s'arrête pour laisser l'interface proposer un réessai
+        // depuis un geste direct, sans consommer la réécoute.
+        break;
+      }
     } else if (step.type === 'pause') {
       await sleep(step.durMs || 300);
     }
     const gap = Number(step.gapAfterMs) || 0;
     if (gap > 0 && token === playToken) await sleep(gap);
   }
-  return { completed: token === playToken, durationMs: Date.now() - startedAt };
+  const completed = token === playToken;
+  return { completed, ok: completed && failures.length === 0, failures,
+    durationMs: Date.now() - startedAt };
 }
 
 function sleep(ms) {
@@ -378,18 +650,27 @@ export function stopAll() {
 }
 
 /* Test sonore de calibration : deux notes douces + une phrase courte.
-   Ne démarre que sur geste explicite de l'utilisateur. */
+   Ne démarre que sur geste explicite de l'utilisateur. Le résultat
+   distingue les notes (Web Audio) et la voix (SpeechSynthesis) :
+   annoncer « tu as entendu une phrase » quand la voix n'a pas
+   démarré masquait exactement le bug des exercices silencieux. */
 export async function testSound({ withVoice = true } = {}) {
-  ensureContext();
+  unlockAudio();
+  await ensureVoices(700);
   const result = await playStimulus([
     { type: 'tone', freq: 523.25, durMs: 350, gain: 0.4, gapAfterMs: 120 },
     { type: 'tone', freq: 783.99, durMs: 450, gain: 0.4, gapAfterMs: 200 },
   ]);
   let voiceOk = null;
+  let voiceError = null;
   if (withVoice && audioSupport().speech) {
-    voiceOk = await speak('NOETIQ. Le son fonctionne.', { rate: 0.95 });
+    const detail = await speak('NOETIQ. Le son fonctionne.', { rate: 0.95 });
+    voiceOk = detail.ok;
+    voiceError = detail.ok ? null : (detail.error || 'speech-failed');
   }
-  return { tonesOk: result.completed, voiceOk, state: audioContextState() };
+  return { tonesOk: result.completed && result.failures.length === 0,
+    voiceOk, voiceError, failures: result.failures,
+    speech: speechStatus(), state: audioContextState() };
 }
 
 /* Calibration stéréo : gauche, centre, droite (écouteurs requis). */

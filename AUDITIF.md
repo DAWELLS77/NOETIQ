@@ -71,6 +71,24 @@ depuis Défis, Tests et le Laboratoire cognitif).
   complète et la synchronisation compte optionnelle, effacées par
   « Tout effacer ».
 
+## Robustesse audio Android (cache v23)
+
+Correctif après retour terrain (Galaxy A15) : le test sonore
+fonctionnait mais les exercices étaient silencieux. Causes traitées :
+voix SpeechSynthesis chargées en asynchrone (`voiceschanged` écouté,
+attente bornée avant de conclure), moteur vocal figé en `paused`
+(`resume()` avant chaque énoncé), `cancel()` trop proche du `speak()`
+suivant (délai + pas d'annulation à vide), déblocage/amorçage audio
+et vocal synchrones dans le geste utilisateur, AudioContext unique
+dont la reprise est vérifiée avant les sons. Un échec de lecture est
+détecté (non-démarrage de la voix, contexte suspendu) et signalé :
+l'écoute n'est pas consommée, réessai depuis un geste direct,
+passage sans pénalité ; affichage du stimulus proposé en
+entraînement guidé seulement, jamais en évaluation ni en Challenge.
+Si la voix française échoue avant tout démarrage, un réessai unique
+avec la voix par défaut évite le silence total (prononciation
+imparfaite possible, signalée).
+
 ## Fichiers
 
 - `js/audio-engine.js` — moteur audio centralisé.

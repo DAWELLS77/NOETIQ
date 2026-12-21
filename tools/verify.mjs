@@ -1301,7 +1301,7 @@ console.log('== Étapes 41-46 : passation, rapport expert, laboratoire, non verb
     '46 : export complet valide (laboratoire inclus)');
   // GitHub Pages : chemins relatifs + précache complet.
   const sw46 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw46.includes("CACHE_VERSION = 'v22'")
+  ok(sw46.includes("CACHE_VERSION = 'v23'")
     && ['passation','expert-report','lab','nonverbal','ergonomics',
       'supabase-config','auth','sync','views-account']
       .every((m) => sw46.includes(`./js/${m}.js`))
@@ -1589,7 +1589,7 @@ console.log('== Compte Google / Supabase (optionnel) ==');
 
   // 7) Service worker : précache compte + cross-origin non intercepté.
   const swAccount = src('../service-worker.js');
-  ok(swAccount.includes("CACHE_VERSION = 'v22'"), 'SW : version v22 (laboratoire auditif)');
+  ok(swAccount.includes("CACHE_VERSION = 'v23'"), 'SW : version v23 (correctif audio Android)');
   for (const f of ['supabase-config', 'auth', 'sync', 'views-account']) {
     ok(swAccount.includes(`'./js/${f}.js'`), `SW : précache js/${f}.js`);
   }
@@ -1842,11 +1842,11 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
   ok(viewsSrc52.includes('#/importer') && viewsSrc52.includes('Banque de tests'),
     'étapes 52-53 : accès depuis À propos / outils avancés');
   const swSrc = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(swSrc.includes("CACHE_VERSION = 'v22'")
+  ok(swSrc.includes("CACHE_VERSION = 'v23'")
     && swSrc.includes('./js/test-bank.js')
     && swSrc.includes('./js/questionnaire-import.js')
     && swSrc.includes('./js/views-import.js'),
-    'étapes 52-54 : nouveaux modules précachés, CACHE_VERSION v22 (corrections visuelles QA)');
+    'étapes 52-54 : nouveaux modules précachés, CACHE_VERSION v23 (corrections visuelles QA)');
 
   // Étape 53 : JSON strict, manques signalés, jamais inventés.
   const demoMeta = {
@@ -2216,10 +2216,10 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
     && viewsImport55.includes('temps restant') && viewsImport55.includes('Durée déclarée écoulée'),
     'étape 55 : familiarisation non notée + chronomètre conforme à la durée déclarée');
   const sw55 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw55.includes("CACHE_VERSION = 'v22'")
+  ok(sw55.includes("CACHE_VERSION = 'v23'")
     && sw55.includes('./js/authentic-tests.js') && sw55.includes('./js/views-authentic.js')
     && sw55.includes('./js/instrument-comparison.js') && sw55.includes('./js/views-comparison.js'),
-    'étapes 55-56 : nouveaux modules précachés, CACHE_VERSION v22 (corrections visuelles QA)');
+    'étapes 55-56 : nouveaux modules précachés, CACHE_VERSION v23 (corrections visuelles QA)');
   const css55 = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
   ok(css55.includes('.authentic-card') && css55.includes('.tab-panel[hidden]{display:block!important}'),
     'étapes 55-56 : cartes mobile sans débordement, impression tout visible');
@@ -2516,7 +2516,7 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
   ok(Object.keys(storage58.loadAchievements().unlocked).length === 0,
     'étape 58 : Tout effacer efface aussi la collection');
 
-  // Câblage : route, menu vertical, accueil, hooks, précache v22, CSS.
+  // Câblage : route, menu vertical, accueil, hooks, précache v23, CSS.
   const app58 = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   ok(app58.includes("route === '#/collection'") && app58.includes('viewCollection(container, ctx)')
     && app58.includes('evaluateAchievementsNow') && app58.includes('flushPendingNotifications')
@@ -2539,9 +2539,9 @@ console.log('== Onglets nommés rapport + analyse (accessibilité) ==');
     && viewsAch58.includes('date-recente') && viewsAch58.includes('inTest'),
     'étape 58 : page collection (filtres, tri par date, secrets masqués, aria-live, file hors test)');
   const sw58 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  ok(sw58.includes("CACHE_VERSION = 'v22'")
+  ok(sw58.includes("CACHE_VERSION = 'v23'")
     && sw58.includes('./js/achievements.js') && sw58.includes('./js/views-achievements.js'),
-    'étape 58 : nouveaux modules précachés, CACHE_VERSION v22 (corrections visuelles QA)');
+    'étape 58 : nouveaux modules précachés, CACHE_VERSION v23 (corrections visuelles QA)');
   const css58 = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
   ok(css58.includes('.collection-grid') && css58.includes('.achievement-notification')
     && css58.includes('.rarity-mythique'),
@@ -2678,8 +2678,8 @@ console.log('== Étape 57 : refonte UX/UI, navigation 5 sections ==');
   // Hors ligne / performance : v22, nouveau module précaché,
   // aucune ressource externe dans la coquille.
   const sw57 = read57('service-worker.js');
-  ok(sw57.includes("CACHE_VERSION = 'v22'") && sw57.includes('./js/views-defis.js'),
-    'étape 57 : CACHE_VERSION v22, views-defis.js précaché');
+  ok(sw57.includes("CACHE_VERSION = 'v23'") && sw57.includes('./js/views-defis.js'),
+    'étape 57 : CACHE_VERSION v23, views-defis.js précaché');
   ok(!/https?:\/\//.test(index57 + css57),
     'étape 57 : aucune dépendance externe (coquille + CSS)');
   console.log('  étape 57 : 5 sections, chemins ≤2 clics, accueil, thème, animations, contrastes OK');
@@ -2725,8 +2725,8 @@ console.log('== Étape 57 : refonte UX/UI, navigation 5 sections ==');
     && cssQa.includes('animation:card-in .18s ease both')
     && cssQa.includes('body.reduced-motion .container,'),
     'QA visuel : fondu d’entrée adouci, coupé si animations réduites');
-  ok(swQa.includes("CACHE_VERSION = 'v22'"),
-    'QA visuel : CACHE_VERSION v22');
+  ok(swQa.includes("CACHE_VERSION = 'v23'"),
+    'QA visuel : CACHE_VERSION v23');
   console.log('  QA visuel : toasts, textes, fondu OK');
 }
 
@@ -2735,7 +2735,7 @@ console.log('== Étape 57 : refonte UX/UI, navigation 5 sections ==');
    15 familles, 150 exercices originaux distincts, générateurs
    déterministes par graine, réponses correctes uniques et
    vérifiables, séparation entraînement/évaluation, historiques
-   séparés, aucun QI, cache v22 et précache complet. */
+   séparés, aucun QI, cache v23 et précache complet. */
 {
   const aud = await import('../js/auditory.js');
   const audio = await import('../js/audio-engine.js');
@@ -2941,7 +2941,7 @@ console.log('== Étape 57 : refonte UX/UI, navigation 5 sections ==');
   const merged = aud.mergeAuditoryStates(state, aud.defaultAuditoryState());
   ok(merged.training.length === 2 && merged.evaluation.length === 1,
     'étape 60 : fusion sync préserve la séparation des historiques');
-  // Câblage : routes, navigation, cartes, stockage, précache v22.
+  // Câblage : routes, navigation, cartes, stockage, précache v23.
   const appAud = readAud('js/app.js');
   const navAud = readAud('js/navigation.js');
   const viewsAud = readAud('js/views-auditory.js');
@@ -2971,17 +2971,58 @@ console.log('== Étape 57 : refonte UX/UI, navigation 5 sections ==');
     && storageAud.includes('loadAuditoryState')
     && storageAud.includes('auditoryLab: loadAuditoryState()'),
     'étapes 59-60 : stockage séparé, sauvegarde complète incluse');
-  ok(swAud.includes("CACHE_VERSION = 'v22'")
+  ok(swAud.includes("CACHE_VERSION = 'v23'")
     && swAud.includes('./js/audio-engine.js')
     && swAud.includes('./js/auditory.js')
     && swAud.includes('./js/views-auditory.js'),
-    'étapes 59-60 : cache v22, nouveaux modules précachés');
+    'étapes 59-60 : cache v23, nouveaux modules précachés');
   ok(cssAud.includes('.auditory-mode-card')
     && cssAud.includes('.auditory-tap-pad')
     && cssAud.includes('min-height:110px'),
     'étapes 59-60 : styles laboratoire auditif, grandes zones tactiles');
   ok(!/IQ TEST PRO|EIDON/.test(viewsAud),
     'étapes 59-60 : nom NOETIQ uniquement dans l’interface');
+  // Correctif audio Android (v23) : le test sonore passait mais les
+  // exercices étaient silencieux sur Galaxy A15. Garde-fous source :
+  const engineAud = readAud('js/audio-engine.js');
+  ok(engineAud.includes("addEventListener('voiceschanged'")
+    && engineAud.includes('ensureVoices')
+    && engineAud.includes('refreshVoices'),
+    'correctif audio : voix rechargées via voiceschanged, attente bornée');
+  ok(engineAud.includes('if (synth.paused) synth.resume()')
+    && engineAud.includes('export function unlockAudio')
+    && engineAud.includes('primeSpeech'),
+    'correctif audio : resume() avant speak, déblocage/amorçage dans le geste');
+  ok(!/function speakOnce[\s\S]*?synth\.cancel\(\)[\s\S]*?synth\.speak/.test(
+      engineAud.slice(engineAud.indexOf('function speakOnce'),
+        engineAud.indexOf('export async function speak')))
+    && engineAud.includes('lastCancelAt')
+    && engineAud.includes('synth.speaking || synth.pending || synth.paused'),
+    'correctif audio : pas de cancel immédiat avant speak, pas de cancel à vide');
+  ok((engineAud.match(/new AudioCtor\(\)/g) || []).length === 1
+    && engineAud.includes('ensureContextReady')
+    && engineAud.includes("ctx.state === 'interrupted'"),
+    'correctif audio : AudioContext unique réutilisé, reprise vérifiée');
+  ok(engineAud.includes("'no-start'") && engineAud.includes('retried')
+    && engineAud.includes('failures.push')
+    && engineAud.includes('voiceError'),
+    'correctif audio : échecs de voix détectés, réessai voix par défaut, rapportés');
+  ok(viewsAud.includes('unlockAudio({ primeSpeech: true })')
+    && viewsAud.includes('showSoundFailure')
+    && viewsAud.includes('Réessayer l’écoute')
+    && viewsAud.includes('Passer sans pénalité')
+    && viewsAud.includes('data-sound-problem'),
+    'correctif audio : amorçage aux démarrages, réessai et passage sans pénalité');
+  ok(viewsAud.includes("session.mode === 'training'")
+    && viewsAud.includes("session.rules.explanation === 'immediate'")
+    && viewsAud.includes('data-reveal-stimulus')
+    && viewsAud.includes('En évaluation, le stimulus ne peut pas être affiché'),
+    'correctif audio : affichage du stimulus en entraînement guidé seulement, jamais en évaluation');
+  ok(viewsAud.includes('current.replays = Math.max(0, current.replays - 1)')
+    && viewsAud.includes('↻ Réécouter'),
+    'correctif audio : écoute en échec remboursée, bouton Réécouter présent');
+  ok(swAud.includes("CACHE_VERSION = 'v23'"),
+    'correctif audio : cache v23');
   console.log(`  étapes 59-60 : ${aud.AUDITORY_EXERCISES.length} exercices, `
     + `${aud.AUDITORY_FAMILIES.length} familles, double mode OK`);
 }

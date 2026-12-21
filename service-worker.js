@@ -27,7 +27,7 @@
  * à l'activation.
  */
 
-const CACHE_VERSION = 'v22'; // etapes 59-60 : laboratoire auditif (150 exercices, double mode)
+const CACHE_VERSION = 'v23'; // correctif audio Android : voix/sons des exercices (etapes 59-60)
 const CACHE_NAME = `noetiq-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'noetiq-shell-';
 
